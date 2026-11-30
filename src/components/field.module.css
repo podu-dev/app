@@ -1,0 +1,9 @@
+.label { display: block; font: 600 14px/21px var(--body); color: var(--ink); margin-bottom: 6px; }
+.input {
+  display: block; width: 100%; min-height: 44px; padding: 10px 14px;
+  border: 1.5px solid var(--muted); border-radius: 6px; background: var(--surface); color: var(--ink);
+  font: 400 16px/24px var(--body);
+}
+.input[aria-invalid="true"] { border-color: var(--danger); }
+.hint { margin: 6px 0 0; font-size: 14px; line-height: 21px; color: var(--muted); }
+.error { margin: 6px 0 0; font-size: 14px; line-height: 21px; color: var(--danger); font-weight: 600; }

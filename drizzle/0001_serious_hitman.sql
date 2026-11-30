@@ -1,0 +1,2 @@
+ALTER TABLE "pods" DROP CONSTRAINT "pods_status_check";--> statement-breakpoint
+ALTER TABLE "pods" ADD CONSTRAINT "pods_status_check" CHECK ("pods"."status" in ('pending','active','broken','suspended','deleting'));

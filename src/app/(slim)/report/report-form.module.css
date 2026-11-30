@@ -1,0 +1,71 @@
+/* The abuse report form (.field, .claimbox, .choices, .panel-foot). Podu tokens only. */
+
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.label, .legend { font: 600 14px/20px var(--body); color: var(--ink); }
+.labelNote { font-weight: 400; color: var(--muted); }
+.hint { font-size: 13.5px; line-height: 20px; color: var(--muted); }
+
+/*
+ * Pod field: input plus the fixed .podu.dev suffix, in mono. The input fills the box's
+ * height and carries the left padding, so a click anywhere left of the suffix lands in it.
+ */
+.podField {
+  display: flex; align-items: stretch; min-height: 48px; min-width: 0; padding-right: 18px;
+  background: var(--surface); border: 1px solid var(--control); border-radius: 999px; font: 500 17px/30px var(--mono);
+}
+.podField:focus-within { outline: 2px solid var(--bridge); outline-offset: 2px; }
+.podField:has([aria-invalid="true"]) { border-color: var(--danger); }
+.podInput {
+  flex: 1 1 auto; width: 100%; min-width: 0; min-height: 44px; border: 0; padding: 0 0 0 18px;
+  background: transparent; border-radius: 999px 0 0 999px; font: inherit; color: var(--pea-text);
+}
+.podInput:focus, .podInput:focus-visible { outline: none; }
+.podInput::placeholder { color: var(--faint); opacity: 1; }
+.suffix { flex: none; align-self: center; color: var(--muted); }
+
+/* Reasons: three across, two on tablets, one on small phones. */
+.reasons { margin: 0; padding: 0; border: 0; min-width: 0; }
+.legend { padding: 0; margin-bottom: 8px; }
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.choice {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; min-width: 0;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface);
+  font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ink); cursor: pointer;
+}
+.choice:hover { border-color: var(--control); }
+.choice input { accent-color: var(--ink); margin: 0; width: 16px; height: 16px; flex: none; }
+.choice input:focus-visible { outline: none; }
+.choice:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--paper-2); }
+.choice:has(input:focus-visible) { outline: 2px solid var(--bridge); outline-offset: 2px; }
+.choices[data-invalid="true"] .choice { border-color: var(--danger); }
+
+.textarea, .input {
+  display: block; width: 100%; min-width: 0; border: 1px solid var(--control); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font: 400 16px/24px var(--body);
+}
+.textarea { padding: 10px 12px; resize: vertical; min-height: 112px; }
+.input { min-height: 44px; padding: 0 12px; }
+.textarea:hover, .input:hover { border-color: var(--muted); }
+.textarea:focus-visible, .input:focus-visible { outline: 2px solid var(--bridge); outline-offset: 1px; border-color: var(--bridge); }
+.textarea[aria-invalid="true"], .input[aria-invalid="true"] { border-color: var(--danger); }
+
+.error {
+  display: flex; gap: 8px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--bad-bg);
+  font-size: 14px; line-height: 21px; font-weight: 600; color: var(--danger);
+}
+.error > svg { margin-top: 2px; }
+.error:focus { outline: none; }
+.error:focus-visible { outline: 2px solid var(--bridge); outline-offset: 2px; }
+
+.foot { justify-content: flex-start; }
+.notice { flex: 1 1 240px; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+/* Inline links get a 44px-tall hit area without changing the line height. */
+.notice a { display: inline-block; padding: 13px 0; margin: -13px 0; }
+
+/* "Report received" */
+.sent:focus { outline: none; }
+.sent:focus-visible { outline: 2px solid var(--bridge); outline-offset: 2px; }
+.monoName { font-family: var(--mono); font-weight: 500; overflow-wrap: anywhere; }
+
+@media (max-width: 1080px) { .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 419px) { .choices { grid-template-columns: minmax(0, 1fr); } }

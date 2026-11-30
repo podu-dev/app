@@ -1,0 +1,28 @@
+/* Confirm dialog: a modal over a scrim, actions bottom right. */
+.scrim {
+  position: fixed; inset: 0; z-index: 50; background: var(--scrim);
+  display: flex; align-items: center; justify-content: center; padding: 16px; overflow-y: auto;
+}
+.dialog {
+  width: 440px; max-width: 100%; max-height: calc(100dvh - 32px); overflow-y: auto; margin: auto;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
+  display: flex; flex-direction: column;
+}
+.dialog:focus { outline: none; }
+.body { padding: 24px 24px 8px; display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+.title { margin: 0; font: 500 20px/26px var(--display); letter-spacing: -0.2px; overflow-wrap: anywhere; }
+.desc { font-size: 15px; line-height: 22px; color: var(--muted); overflow-wrap: anywhere; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.label { font: 600 14px/20px var(--body); color: var(--ink); overflow-wrap: anywhere; }
+.input {
+  width: 100%; min-height: 44px; border: 1px solid var(--control); border-radius: 8px; background: var(--surface);
+  padding: 0 12px; font: 400 14px/20px var(--mono); color: var(--ink);
+}
+.input:focus-visible { outline: 2px solid var(--bridge); outline-offset: 1px; border-color: var(--bridge); }
+.textarea { min-height: 96px; padding: 10px 12px; font-family: var(--body); resize: vertical; }
+.hint { margin: 0; font-size: 13px; line-height: 19px; color: var(--muted); }
+.error { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--danger); }
+.foot { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 24px 20px; flex-wrap: wrap; }
+/* A long name in the button ("Release <63-character name>") wraps instead of running out of the dialog. */
+.foot > * { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; padding-block: 10px; line-height: 1.25; }
+@media (max-width: 419px) { .foot > * { flex: 1 1 auto; } }

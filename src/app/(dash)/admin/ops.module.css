@@ -1,0 +1,132 @@
+/* Admin registry operations pages (.page, .page-head, .panel, .list, .tabs, .addr, .code). Podu tokens only. */
+
+.page {
+  display: flex; flex-direction: column; gap: 24px; min-width: 0;
+  width: 100%; max-width: 1120px; padding: 20px 16px 48px;
+}
+.page > * { min-width: 0; max-width: 100%; }
+@media (min-width: 820px) { .page { padding: 28px 32px 64px; } }
+
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; }
+.headText { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.h1 { margin: 0; font: 500 28px/34px var(--display); letter-spacing: -0.4px; color: var(--ink); overflow-wrap: anywhere; }
+@media (max-width: 819px) { .h1 { font-size: 24px; line-height: 30px; } }
+.sub { margin: 0; font-size: 15px; line-height: 22px; color: var(--muted); max-width: 68ch; }
+
+.section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sectionHead { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+.h2 { margin: 0; font: 500 20px/26px var(--display); letter-spacing: -0.2px; color: var(--ink); }
+.h3 { margin: 0; font: 600 16px/24px var(--body); color: var(--ink); }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.panelHead {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
+  padding: 12px 20px; min-height: 56px; border-bottom: 1px solid var(--line);
+}
+.panelBody { padding: 20px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.noTop { padding-top: 0; }
+.panelFoot { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+@media (max-width: 419px) { .panelHead, .panelBody, .panelFoot { padding-left: 16px; padding-right: 16px; } }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px; }
+
+/* Rows in a panel (design .list): text left, time right. */
+.list { list-style: none; margin: 0; padding: 0; }
+.list > li {
+  display: flex; gap: 4px 12px; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
+  padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 20px; min-width: 0;
+}
+.list > li:last-child { border-bottom: 0; }
+.list .grow { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.when { font-size: 12.5px; line-height: 18px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 419px) { .list > li { padding-left: 16px; padding-right: 16px; } }
+
+/* Needs-you rows: a tone bar, the words, then the link. */
+.need { align-items: center !important; }
+.need::before { content: ''; flex: none; align-self: stretch; width: 3px; border-radius: 2px; background: var(--dot-warn); }
+.needBad::before { background: var(--danger); }
+.needText { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.needTitle { font-weight: 600; color: var(--ink); }
+.detail { color: var(--muted); font-size: 13.5px; line-height: 20px; }
+
+/* Tabs (design .tabs) as links; 44 px targets. */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: thin; }
+.tab {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; margin-bottom: -1px;
+  border-bottom: 2px solid transparent; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 500; white-space: nowrap;
+}
+.tab:hover { color: var(--ink); }
+.tab[aria-current='page'] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.tabCount { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* A pod address: name in the pea colour, the zone muted (design .addr). */
+.addr { font: 500 15px/22px var(--mono); overflow-wrap: anywhere; }
+.addrMd { font-size: 17px; line-height: 24px; }
+.addrN { color: var(--pea-text); }
+.addrD { color: var(--muted); }
+
+.mono { font-family: var(--mono); font-size: 13.5px; overflow-wrap: anywhere; }
+.code {
+  margin: 0; font: 400 13px/20px var(--mono); background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px 12px; color: var(--ink); overflow-x: auto; white-space: pre;
+}
+.details {
+  margin: 0; font: 400 14px/21px var(--body); background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px 12px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.muted { color: var(--muted); }
+.small { font-size: 13.5px; line-height: 20px; color: var(--muted); }
+.cellSub { display: block; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.wrapText { white-space: normal; overflow-wrap: anywhere; min-width: 160px; max-width: 360px; }
+.badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.textLink { color: var(--bridge); text-underline-offset: 3px; }
+/* Table cells that may hold long pod names or logins: wrap instead of widening the table. */
+.podCell { white-space: normal !important; min-width: 160px; max-width: 280px; overflow-wrap: anywhere; }
+.ownerCell { white-space: normal !important; min-width: 120px; max-width: 200px; overflow-wrap: anywhere; }
+/* A link alone in a table cell: a 44 px tall target. */
+.cellLink { display: inline-flex; align-items: center; min-height: 44px; color: var(--bridge); text-underline-offset: 3px; }
+/* A link that is a target of its own (not inside a sentence): 44 px tall. */
+.tapLink { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 6px; justify-content: center; color: var(--bridge); text-underline-offset: 3px; font-size: 14px; font-weight: 500; }
+.actionsRow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* Filters above a table: a GET form. */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.filters > * { flex: 0 1 auto; }
+
+/* The queue note field (design .field). */
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 620px; }
+.label { font: 600 14px/20px var(--body); color: var(--ink); }
+.hint { margin: 0; font-size: 13px; line-height: 19px; color: var(--muted); }
+.input {
+  width: 100%; min-height: 44px; border: 1px solid var(--control); border-radius: 8px; background: var(--surface);
+  padding: 10px 12px; font: 400 14.5px/20px var(--body); color: var(--ink); resize: vertical;
+}
+.input:focus-visible { outline: 2px solid var(--bridge); outline-offset: 1px; border-color: var(--bridge); }
+.input[aria-invalid='true'] { border-color: var(--danger); }
+.err { margin: 0; font-size: 13px; line-height: 19px; font-weight: 600; color: var(--danger); }
+.ok { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--pea-text); }
+.presets { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* 10b: filter dates, page notes, the countdown line under a state. */
+.dateField { display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
+.dateLabel { font-size: 14px; color: var(--muted); white-space: nowrap; }
+.dateInput {
+  min-height: 44px; border: 1px solid var(--control); border-radius: 8px; background: var(--surface);
+  padding: 0 10px; font: 400 15px/20px var(--body); color: var(--ink); min-width: 0; color-scheme: light dark;
+}
+.dateInput:focus-visible { outline: 2px solid var(--bridge); outline-offset: 1px; border-color: var(--bridge); }
+@media (max-width: 519px) { .dateField { flex: 1 1 100%; } .dateInput { flex: 1 1 auto; } }
+.countdown { display: block; font-size: 12.5px; line-height: 18px; color: var(--muted); margin-top: 4px; }
+.countdownSoon { color: var(--amber); font-weight: 600; }
+.note { margin: 0; font-size: 13.5px; line-height: 20px; color: var(--muted); }
+.formRow { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+.formRow > .field { flex: 1 1 200px; }
+.fieldNarrow { flex: 0 1 140px !important; }
+.select {
+  width: 100%; min-height: 44px; border: 1px solid var(--control); border-radius: 8px; background: var(--surface);
+  padding: 0 12px; font: 400 14.5px/20px var(--body); color: var(--ink);
+}
+.select:focus-visible { outline: 2px solid var(--bridge); outline-offset: 1px; border-color: var(--bridge); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.nameList { margin: 8px 0 0; font: 400 13px/20px var(--mono); color: var(--ink); overflow-wrap: anywhere; white-space: normal; }
+.disclosure summary { cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; color: var(--bridge); font-size: 14px; }

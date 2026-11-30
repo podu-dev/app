@@ -1,0 +1,7 @@
+/* The slim header: wordmark left, one action right. */
+.header {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px;
+  padding: 0 32px; border-bottom: 1px solid var(--line); background: var(--paper);
+}
+.logo { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; border-radius: 6px; }
+@media (max-width: 819px) { .header { padding: 0 16px; } }

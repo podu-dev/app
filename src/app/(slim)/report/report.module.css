@@ -1,0 +1,8 @@
+/* /report: the form panel and the side notes. Podu tokens only. */
+/* Inline links keep a 44px-tall hit area without moving the text. */
+.alt a {
+  display: inline-block; padding: 12px 0; margin: -12px 0; overflow-wrap: anywhere;
+  /* Exactly 44px tall at any line height (1lh = the link's line height); the negative margin keeps the line in place. */
+  padding-block: calc((44px - 1lh) / 2); margin-block: calc((1lh - 44px) / 2);
+}
+.anchor { min-width: 0; scroll-margin-top: 16px; }

@@ -1,0 +1,36 @@
+/* Table box: a panel whose table scrolls sideways inside it. */
+.box { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.scroll { position: relative; overflow-x: auto; }
+.box table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
+.box caption { text-align: left; }
+.box th {
+  font: 600 11.5px/16px var(--body); letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted);
+  text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--paper-2); white-space: nowrap;
+}
+.box td { padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+.box tbody tr:last-child td { border-bottom: 0; }
+.box tbody tr:hover td { background: color-mix(in srgb, var(--paper-2) 55%, transparent); }
+.box :is(td, th).r { text-align: right; }
+.box :is(td, th).wrap { white-space: normal; min-width: 220px; }
+.sortable { padding-top: 0; padding-bottom: 0; }
+.sort {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: 0 -6px; padding: 0 6px;
+  border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; letter-spacing: inherit;
+  text-transform: inherit; text-decoration: none; cursor: pointer;
+}
+.sort:hover { color: var(--ink); }
+.sorted .sort { color: var(--ink); }
+.sortIcon { opacity: 0.45; display: inline-flex; }
+.sorted .sortIcon { opacity: 1; }
+.pager {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 8px 16px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted);
+}
+.range { font-variant-numeric: tabular-nums; }
+.pages { display: flex; gap: 4px; }
+.pageBtn {
+  display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; text-decoration: none;
+}
+.pageBtn:hover { border-color: var(--control); }
+.pageBtn:disabled { background: var(--paper-2); color: var(--faint); border-color: var(--line); cursor: not-allowed; }

@@ -1,0 +1,1 @@
+ALTER TABLE "mail_connection" ADD COLUMN "granted_scopes" text;

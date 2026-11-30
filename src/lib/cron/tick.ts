@@ -1,0 +1,152 @@
+import { eq, sql } from 'drizzle-orm';
+import type { Db } from '@/db/client';
+import { cronRuns } from '@/db/schema';
+import { backupStore, dnsProvider } from '@/lib/deps';
+import type { Deps } from '@/lib/pods/service';
+import { hasStatus, type CronResult, type WithStatus } from './auth';
+import { BACKUP_NOT_CONFIGURED, backupAnswer } from './backup';
+import { clockOf, DAY_MS, logFailure } from './common';
+import { runInactive } from './inactive';
+import { runBackupJob } from './onedrive';
+import { runReserveCron } from './reserve';
+import { cronRunFailed, cronRunOk, errorCode, type CronRun } from './runs';
+import { runScan } from './scan';
+import { driftDue, runSync } from './sync';
+
+export const TICK_JOBS = ['sync', 'backup', 'inactive', 'release', 'scan'] as const;
+export type TickJob = (typeof TICK_JOBS)[number];
+
+export const TICK_BUDGET_MS = 50_000;
+export const MIN_START_MS = 15_000;
+export const HEADROOM_MS = 10_000;
+export const JOB_BUDGET_MS: Record<TickJob, number> = { sync: 25_000, backup: 40_000, inactive: 25_000, release: 40_000, scan: 30_000 };
+export const PRUNE_BUDGET_MS = 20_000;
+export const CLAIM_HOLD_MS = 90_000;
+export const SCAN_EVERY_MS = 30 * 60_000;
+export const INACTIVE_HOUR_UTC = 3;
+export const RELEASE_HOUR_UTC = 4;
+export const BACKUP_HOUR_UTC = 2;
+
+export type JobStatus = 'ran' | 'skipped-not-due' | 'skipped-budget' | 'skipped-busy' | 'error';
+export type JobReport = { status: JobStatus; summary?: unknown; error?: string };
+export type TickBody = { ok: boolean; jobs: Record<TickJob, JobReport> };
+
+export type JobContext = { deps: Deps; now: Date; url: URL; budget: { budgetMs: number; elapsedMs: () => number } };
+export type JobRunner = (ctx: JobContext) => Promise<CronResult | WithStatus>;
+
+export type TickOptions = {
+  url?: URL;
+  elapsedMs?: () => number;
+  runners?: Partial<Record<TickJob, JobRunner>>;
+};
+
+const RUNNERS: Record<TickJob, JobRunner> = {
+  sync: ({ deps, now, url, budget }) => runSync({ ...deps, dns: dnsProvider() }, { drift: driftDue(url, now), ...budget }),
+  backup: async ({ deps, budget }) => {
+    const store = backupStore();
+    return store ? runBackupJob(deps, store, budget) : backupAnswer(BACKUP_NOT_CONFIGURED);
+  },
+  inactive: ({ deps, budget }) => runInactive(deps, { releases: budget, prune: { ...budget, budgetMs: Math.min(budget.budgetMs, PRUNE_BUDGET_MS) } }),
+  release: ({ deps, budget }) => runReserveCron(deps, budget),
+  scan: ({ deps, budget }) => runScan(deps, budget),
+};
+
+const utcDay = (d: Date) => d.toISOString().slice(0, 10);
+const dayStart = (d: Date) => Date.parse(`${utcDay(d)}T00:00:00Z`);
+
+function latestBoundary(now: Date, hour: number): number {
+  const today = dayStart(now) + hour * 3_600_000;
+  return now.getTime() >= today ? today : today - DAY_MS;
+}
+
+function backupDoneToday(run: Pick<CronRun, 'lastOkAt' | 'lastSummary'>, now: Date): boolean {
+  const s = run.lastSummary;
+  if (!run.lastOkAt || run.lastOkAt.getTime() < dayStart(now) || !s || typeof s !== 'object') return false;
+  const { status, day, onedrive } = s as Record<string, unknown>;
+  return (status === 'complete' || status === 'exists') && day === utcDay(now) && onedrive !== 'skipped-budget';
+}
+
+export function isDue(job: TickJob, run: Pick<CronRun, 'lastOkAt' | 'lastSummary'> | undefined, now: Date): boolean {
+  const okAt = run?.lastOkAt?.getTime() ?? null;
+  switch (job) {
+    case 'sync':
+      return true;
+    case 'scan':
+      return okAt === null || now.getTime() - okAt >= SCAN_EVERY_MS;
+    case 'inactive':
+      return okAt === null || okAt < latestBoundary(now, INACTIVE_HOUR_UTC);
+    case 'release':
+      return okAt === null || okAt < latestBoundary(now, RELEASE_HOUR_UTC);
+    case 'backup':
+      if (now.getUTCHours() === BACKUP_HOUR_UTC) return true;
+      if (now.getTime() < dayStart(now) + BACKUP_HOUR_UTC * 3_600_000) return false;
+      return !run || !backupDoneToday(run, now);
+  }
+}
+
+const ts = (d: Date | null) => (d ? sql`${d.toISOString()}::timestamptz` : sql`null::timestamptz`);
+
+export async function claimJob(db: Db, job: TickJob, now: Date, seenOkAt: Date | null): Promise<boolean> {
+  const c = cronRuns;
+  const running = sql`(${c.lastStartedAt} is not null and ${c.lastStartedAt} > ${ts(new Date(now.getTime() - CLAIM_HOLD_MS))}
+    and ${c.lastStartedAt} > coalesce(${c.lastOkAt}, '-infinity'::timestamptz)
+    and ${c.lastStartedAt} > coalesce(${c.lastErrorAt}, '-infinity'::timestamptz))`;
+  const rows = await db
+    .insert(c)
+    .values({ job, lastStartedAt: now })
+    .onConflictDoUpdate({ target: c.job, set: { lastStartedAt: now }, setWhere: sql`not ${running} and date_trunc('milliseconds', ${c.lastOkAt}) is not distinct from ${ts(seenOkAt)}` })
+    .returning({ job: c.job });
+  return rows.length === 1;
+}
+
+const ERROR_WORD = /^[a-z][a-z ]{0,39}$/;
+
+function answerCode(r: WithStatus): string {
+  const word = r.body.error;
+  return typeof word === 'string' && ERROR_WORD.test(word) ? word : `http_${r.status}`;
+}
+
+async function runJob(deps: Deps, job: TickJob, runner: JobRunner, url: URL, elapsed: () => number): Promise<JobReport> {
+  const db = () => deps.db;
+  const now = clockOf(deps);
+  try {
+    const [run] = await deps.db.select().from(cronRuns).where(eq(cronRuns.job, job));
+    if (!isDue(job, run, now)) return { status: 'skipped-not-due' };
+    const left = TICK_BUDGET_MS - elapsed();
+    if (left < MIN_START_MS) return { status: 'skipped-budget' };
+    if (!(await claimJob(deps.db, job, now, run?.lastOkAt ?? null))) return { status: 'skipped-busy' };
+    const start = elapsed();
+    const budget = { budgetMs: Math.min(JOB_BUDGET_MS[job], left - HEADROOM_MS), elapsedMs: () => elapsed() - start };
+    let r: CronResult | WithStatus;
+    try {
+      r = await runner({ deps, now, url, budget });
+    } catch (e) {
+      logFailure(`Cron tick: ${job} failed`, e);
+      await cronRunFailed(db, job, errorCode(e), undefined, clockOf(deps));
+      return { status: 'error', error: errorCode(e) };
+    }
+    if (!hasStatus(r)) {
+      await cronRunOk(db, job, r, clockOf(deps));
+      return { status: 'ran', summary: r };
+    }
+    if (r.status >= 400) {
+      await cronRunFailed(db, job, `http_${r.status}`, r.body, clockOf(deps));
+      return { status: 'error', error: answerCode(r) };
+    }
+    await cronRunOk(db, job, r.body, clockOf(deps));
+    return { status: 'ran', summary: r.body };
+  } catch (e) {
+    logFailure(`Cron tick: ${job} could not start`, e);
+    return { status: 'error', error: errorCode(e) };
+  }
+}
+
+export async function runTick(deps: Deps, opts: TickOptions = {}): Promise<{ status: number; body: TickBody }> {
+  const started = Date.now();
+  const elapsed = opts.elapsedMs ?? (() => Date.now() - started);
+  const url = opts.url ?? new URL('https://localhost/api/cron/tick');
+  const jobs = {} as Record<TickJob, JobReport>;
+  for (const job of TICK_JOBS) jobs[job] = await runJob(deps, job, opts.runners?.[job] ?? RUNNERS[job], url, elapsed);
+  const ok = TICK_JOBS.every((j) => jobs[j].status !== 'error');
+  return { status: ok ? 200 : 500, body: { ok, jobs } };
+}

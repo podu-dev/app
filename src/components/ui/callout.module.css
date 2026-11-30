@@ -1,0 +1,23 @@
+/* Callouts: an icon, a message, an optional action on the right. */
+.callout {
+  display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px;
+  background: var(--neutral-bg); font-size: 14px; line-height: 21px; color: var(--ink);
+}
+.icon { margin-top: 2px; color: var(--muted); display: inline-flex; }
+.warn { background: var(--warn-bg); }
+.warn .icon { color: var(--amber); }
+.bad { background: var(--bad-bg); }
+.bad .icon { color: var(--danger); }
+.ok { background: var(--ok-bg); }
+.ok .icon { color: var(--pea-text); }
+.body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.title { font-weight: 600; }
+/*
+ * The action lines up with the first line of text: actions are 44 px targets on a 21 px line, so they hang 11.5 px
+ * above and below it without making a one-line callout taller.
+ */
+.action { flex: none; align-self: flex-start; margin: -11.5px 0; white-space: nowrap; }
+@media (max-width: 519px) {
+  .callout { flex-wrap: wrap; }
+  .action { margin: 0 0 0 30px; }
+}

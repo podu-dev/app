@@ -1,0 +1,48 @@
+/* New request: one form per kind in a panel, notes in the side column. */
+.body { display: flex; flex-direction: column; gap: 20px; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.label { font: 600 14px/20px var(--body); color: var(--ink); }
+.hint { font-size: 13.5px; line-height: 20px; color: var(--muted); }
+.err { display: flex; gap: 6px; align-items: flex-start; font-size: 14px; line-height: 20px; color: var(--danger); font-weight: 600; overflow-wrap: anywhere; }
+.err > svg { flex: none; margin-top: 2px; }
+.input, .textarea, .selectEl {
+  display: block; width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--control); border-radius: 8px;
+  background: var(--surface); color: var(--ink); font: 400 16px/24px var(--body); padding: 0 12px;
+}
+.textarea { padding: 10px 12px; min-height: 104px; resize: vertical; }
+.mono { font-family: var(--mono); font-size: 15px; }
+.textarea.mono { white-space: pre; overflow-x: auto; }
+.input::placeholder, .textarea::placeholder { color: var(--faint); opacity: 1; }
+.input:hover, .textarea:hover, .selectEl:hover { border-color: var(--muted); }
+.input:focus-visible, .textarea:focus-visible, .selectEl:focus-visible { outline: 2px solid var(--bridge); outline-offset: 1px; border-color: var(--bridge); }
+.input[aria-invalid='true'], .textarea[aria-invalid='true'], .selectEl[aria-invalid='true'] { border-color: var(--danger); }
+.input:disabled, .textarea:disabled, .selectEl:disabled { background: var(--paper-2); color: var(--muted); cursor: not-allowed; }
+.select { position: relative; display: block; min-width: 0; max-width: 420px; }
+.selectEl { appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer; }
+.select::after {
+  content: ''; position: absolute; right: 16px; top: 50%; width: 6px; height: 6px; margin-top: -5px; pointer-events: none;
+  border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg);
+}
+/* The name and its .podu.dev suffix in one box. */
+.nameBox { display: flex; align-items: stretch; max-width: 420px; border: 1px solid var(--control); border-radius: 8px; background: var(--surface); }
+.nameBox:focus-within { outline: 2px solid var(--bridge); outline-offset: 1px; border-color: var(--bridge); }
+.nameBox:has([aria-invalid='true']) { border-color: var(--danger); }
+.nameInput { flex: 1 1 auto; min-width: 0; min-height: 44px; border: 0; background: transparent; padding: 0 0 0 12px; font: 500 16px/24px var(--mono); color: var(--ink); border-radius: 8px 0 0 8px; }
+.nameInput:focus { outline: none; }
+.suffix { flex: none; align-self: center; padding: 0 12px 0 2px; font: 500 16px/24px var(--mono); color: var(--muted); }
+.check { min-height: 20px; font-size: 14px; line-height: 20px; }
+.ok { display: flex; gap: 8px; align-items: center; color: var(--ink); font-weight: 600; }
+.okDot { width: 8px; height: 8px; border-radius: 999px; background: var(--bridge); flex: none; }
+.v2 { min-height: 78px; max-width: 100%; overflow: hidden; }
+.foot { justify-content: flex-start; }
+.block { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 21px; color: var(--muted); flex-basis: 100%; }
+.block > svg { flex: none; }
+.adminText { flex: 1 1 240px; font-size: 13.5px; line-height: 20px; color: var(--muted); }
+.notice { font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.notice a, .hint a, .small a { display: inline-block; padding: 12px 0; margin: -12px 0; }
+.small { font-size: 14px; line-height: 21px; color: var(--muted); }
+.linkOut { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: 14px; color: var(--bridge); align-self: flex-start; }
+.sentTitle:focus { outline: none; }
+.sentTitle:focus-visible { outline: 2px solid var(--bridge); outline-offset: 2px; }
+.full { flex-basis: 100%; }
+.full:focus { outline: none; }

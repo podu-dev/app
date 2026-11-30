@@ -1,0 +1,5 @@
+/*
+ * Loaded only by pages that use reCAPTCHA. The v3 badge would float over the page (and partly off-screen);
+ * Google allows hiding it when the "Protected by reCAPTCHA" notice is shown next to the form, which it is.
+ */
+.grecaptcha-badge { visibility: hidden; }

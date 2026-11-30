@@ -1,0 +1,2 @@
+/* Row actions: buttons at the end of a table row or list row. */
+.actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; white-space: nowrap; }

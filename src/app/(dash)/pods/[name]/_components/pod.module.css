@@ -1,0 +1,201 @@
+/*
+ * One pod's page: panels, the jump list, the host picker, the records table,
+ * forms. Podu tokens only, so light and dark follow prefers-color-scheme. Every control is at least 44 px. Sections
+ * that change shape with their own width (records table, host picker, form rows) use container queries, because the
+ * same section sits in a wide main column, a narrow one beside the aside, or a phone.
+ */
+
+.small { font-size: 14px; line-height: 21px; color: var(--muted); }
+.muted { color: var(--muted); }
+.ink { color: var(--ink); }
+.mono { font-family: var(--mono); font-weight: 500; overflow-wrap: anywhere; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.grow { flex: 1 1 100%; min-width: 0; }
+.statusLine { font-size: 14px; line-height: 21px; font-weight: 600; color: var(--ink); }
+.statusLine:empty { display: none; }
+/* The text of a Remove confirmation: the record's value, then what removing it does. */
+.confirmText { display: flex; flex-direction: column; gap: 8px; }
+.h3 { font: 600 16px/24px var(--body); }
+
+/* Page head: the address as the h1, the state and the pointing clock under it. */
+.headLine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+
+/* Jump list: one link per section. It wraps instead of scrolling, so no link is ever off screen. */
+.jump { border-bottom: 1px solid var(--line); min-width: 0; }
+.jumpList { list-style: none; margin: 0; padding: 0 0 6px; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.jumpLink {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 8px;
+  color: var(--muted); text-decoration: none; font: 500 14px/1.2 var(--body); white-space: nowrap;
+}
+.jumpLink:hover { color: var(--ink); background: var(--paper-2); }
+.jumpDanger { color: var(--danger); }
+.jumpDanger:hover { color: var(--danger); }
+
+/* A section panel (design .panel + .panel-head). */
+.panel { scroll-margin-top: 72px; container-type: inline-size; }
+.panelHead {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap;
+  padding: 16px 20px; border-bottom: 1px solid var(--line);
+}
+.panelTitle { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 240px; }
+.h2 { font: 500 20px/26px var(--display); letter-spacing: -0.2px; }
+.strong { border-color: var(--ink); }
+.anchor { scroll-margin-top: 72px; }
+.footNote { flex: 1 1 260px; min-width: 0; }
+
+
+/* Point it: the host picker (design .choices / .choice). The whole card is the target; the radio inside names it. */
+.hosts { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.legend { font: 600 14px/20px var(--body); color: var(--ink); padding: 0; margin-bottom: 10px; }
+.choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.choice {
+  position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink);
+  font: 500 14px/20px var(--body); cursor: pointer; min-width: 0;
+}
+.choice:hover { border-color: var(--control); }
+.choice input { accent-color: var(--ink); margin: 0; width: 18px; height: 18px; flex: none; cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--paper-2); }
+.choice:has(input:focus-visible) { outline: 2px solid var(--bridge); outline-offset: 2px; }
+.choice input:focus-visible { outline: none; }
+.choiceText { overflow-wrap: anywhere; min-width: 0; }
+@container (max-width: 640px) { .choices { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 480px) { .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.field { display: flex; flex-direction: column; min-width: 0; max-width: 640px; }
+
+/* DNS records: a table while the panel is wide enough to read every value, else one stacked card per record. */
+.tableWrap { min-width: 0; }
+.table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; line-height: 20px; }
+.table th {
+  font: 600 11.5px/16px var(--body); letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted);
+  text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--paper-2);
+}
+.table td { padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; min-width: 0; }
+.table tbody tr:last-child td { border-bottom: 0; }
+.colType { width: 92px; }
+.colName { width: 26%; }
+.colActions { width: 152px; }
+.kbd {
+  display: inline-block; font: 500 12px/18px var(--mono); padding: 1px 6px; border-radius: 6px;
+  background: var(--paper-2); border: 1px solid var(--line); color: var(--ink);
+}
+.nameCell { font: 500 13.5px/20px var(--mono); color: var(--ink); }
+.valueCell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.value { font: 400 13px/20px var(--mono); color: var(--ink); overflow-wrap: anywhere; word-break: break-all; }
+.valueNone { font: 400 14px/20px var(--body); color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; line-height: 18px; color: var(--muted); }
+.sync { display: inline-flex; align-items: baseline; gap: 6px; font-weight: 600; min-width: 0; }
+.sync i { width: 7px; height: 7px; border-radius: 999px; flex: none; align-self: center; }
+.syncLive { color: var(--pea-text); }
+.syncLive i { background: var(--pea); }
+.syncWaiting { color: var(--amber); }
+.syncWaiting i { background: var(--dot-warn); }
+.syncRefused { color: var(--danger); }
+.syncRefused i { background: var(--danger); }
+.syncShared { color: var(--muted); }
+.syncShared i { background: var(--bridge); }
+.actionsCell { text-align: right; }
+.rowActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 2px; margin: -12px -8px -12px 0; }
+@container (max-width: 600px) {
+  /* The header row stays for screen readers only; its cells keep their own width (no column widths, no row grid), so
+     none of them runs out of its box. */
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .table thead th { width: auto; }
+  .table, .table tbody { display: block; }
+  .table tbody tr {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 12px;
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+  }
+  .table tbody tr:last-child { border-bottom: 0; }
+  .table td { display: block; padding: 0; border: 0; }
+  .table td.valueTd { grid-column: 1 / -1; }
+  .table td.actionsCell { grid-column: 3; grid-row: 1; }
+  .table td.emptyTd { grid-column: 1 / -1; }
+  .rowActions { margin: -10px -8px -10px 0; }
+}
+
+/* The TXT picker: "What is it for?", the name it sets (read-only chip), the value. */
+.form { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 16px; border-radius: 10px; background: var(--paper-2); }
+.nameChip {
+  display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; min-width: 0;
+  font-size: 13px; line-height: 18px; color: var(--muted);
+}
+.nameChip code {
+  font: 500 13px/20px var(--mono); color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 6px; padding: 2px 8px; overflow-wrap: anywhere; word-break: break-all;
+}
+.formActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.confirm { background: var(--surface); border: 1.5px solid var(--danger); }
+
+/* Lists of records or requests inside a section */
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.item {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-width: 0;
+  padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px;
+}
+.itemText { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; font-size: 14px; line-height: 21px; }
+.itemValue { font: 400 13px/20px var(--mono); overflow-wrap: anywhere; word-break: break-all; color: var(--ink); }
+
+/* Shared verification (_vercel.podu.dev): the tick is a 44 px card with a real checkbox inside. */
+.check {
+  align-self: flex-start;
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong);
+  border-radius: 8px; background: var(--surface); font: 500 14px/20px var(--body); color: var(--ink); cursor: pointer; min-width: 0;
+}
+.check:hover { border-color: var(--control); }
+.check input { accent-color: var(--ink); width: 18px; height: 18px; margin: 0; flex: none; cursor: pointer; }
+.check:has(input:checked) { border-color: var(--ink); background: var(--paper-2); }
+.check:has(input:focus-visible) { outline: 2px solid var(--bridge); outline-offset: 2px; }
+.check input:focus-visible { outline: none; }
+.check span { overflow-wrap: anywhere; min-width: 0; }
+
+/* Request forms (nameservers, mail servers) and SPF/DMARC/DKIM */
+.set { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.setLegend { font: 600 14px/21px var(--body); color: var(--ink); padding: 0; margin-bottom: 6px; }
+.nsRow { display: flex; align-items: center; gap: 4px 8px; min-width: 0; }
+.nsRow > input { flex: 1 1 auto; min-width: 0; }
+.nsRow > button { flex: none; }
+.addRow { align-self: flex-start; }
+/* An MX row: a narrow priority, the mail server, then Remove when there is more than one row. */
+.mxRow { display: grid; grid-template-columns: minmax(56px, 80px) minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; }
+.reason { min-height: 88px; resize: vertical; }
+.dkimRow {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 8px 12px; min-width: 0;
+  padding-bottom: 12px; border-bottom: 1px solid var(--line);
+}
+.dkimValue { grid-column: 1 / -1; min-width: 0; }
+.dkimRow > button { grid-column: 1 / -1; justify-self: start; }
+@container (max-width: 420px) { .dkimRow { grid-template-columns: minmax(0, 1fr); } }
+
+/* Check now result */
+.checks { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+
+/* Activity (aside) */
+.activity { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.activity li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; min-width: 0; }
+.activity li:first-child { border-top: 0; padding-top: 0; }
+.activity time { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.actor { font-weight: 600; }
+
+/* Public record (aside) */
+.pre {
+  margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--paper-2); border: 1px solid var(--line);
+  font: 400 12.5px/19px var(--mono); overflow: auto; max-height: 320px; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.details summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--bridge); overflow-wrap: anywhere; }
+/* display: flex drops the native disclosure marker: draw a chevron that points right when closed and down when open. */
+.details summary::-webkit-details-marker { display: none; }
+.details summary::before {
+  content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px 0 2px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+.details[open] > summary::before { transform: rotate(45deg); }
+.extLink { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+
+/* Danger zone */
+.danger { display: flex; gap: 16px 24px; align-items: center; justify-content: space-between; flex-wrap: wrap; scroll-margin-top: 72px; }
+/* A button that names a pod: a 63-character name wraps instead of running off the screen. */
+.wrapBtn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; padding-block: 10px; line-height: 1.25; }
+.dangerText { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 320px; }

@@ -1,0 +1,21 @@
+/* A switch: 44 px target, 40 × 24 track, the word beside it. Podu tokens only. */
+.switch {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; min-width: 44px; padding: 0 4px; border: 0;
+  border-radius: 999px; background: none; color: var(--ink); font: 600 14px/20px var(--body); cursor: pointer;
+}
+.switch:focus-visible { outline: 2px solid var(--bridge); outline-offset: 2px; }
+.track {
+  position: relative; width: 40px; height: 24px; border-radius: 999px; flex: none;
+  background: var(--paper-2); box-shadow: inset 0 0 0 1.5px var(--control); transition: background-color 0.15s;
+}
+.thumb {
+  position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 999px; background: var(--muted);
+  transition: transform 0.15s, background-color 0.15s;
+}
+.switch[aria-checked='true'] .track { background: var(--pea); box-shadow: none; }
+.switch[aria-checked='true'] .thumb { transform: translateX(16px); background: var(--on-pea); }
+.word { min-width: 3ch; text-align: left; }
+.switch:disabled { cursor: not-allowed; color: var(--muted); }
+.switch:disabled .track { opacity: 0.55; }
+@media (prefers-reduced-motion: reduce) { .track, .thumb { transition: none; } }
+.switch[aria-busy='true'] { cursor: progress; }

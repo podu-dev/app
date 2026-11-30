@@ -1,0 +1,76 @@
+/* /signin: night panel | sign-in column. Podu tokens only. */
+
+.page { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+@media (min-width: 820px) { .page { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+/* The night panel: its own token values, so the shared parts inside read light on dark. */
+.hero {
+  --ink: #E7EEE9; --muted: #9AAAA1; --faint: #869790; --pea-text: #5FDC8F; --bridge: #A893FF;
+  --line: #26342D; --line-strong: #34443B; --ok-bg: #143322; --pea: #4FD483;
+  min-width: 0; min-height: 520px; padding: 40px clamp(24px, 4vw, 56px) 48px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 56px;
+  background: var(--night); color: var(--ink);
+}
+.heroText { display: flex; flex-direction: column; gap: 16px; max-width: 520px; }
+.heroTitle { font: 500 clamp(34px, 3.4vw, 44px)/1.14 var(--display); letter-spacing: -1px; color: var(--ink); }
+.heroLead { font-size: 17px; line-height: 27px; color: var(--muted); }
+.heroSmall { font-size: 14px; line-height: 21px; color: var(--muted); white-space: nowrap; }
+.examples { list-style: none; margin: 0; padding: 0; max-width: 560px; border-top: 1px solid var(--line); }
+.examples li {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap;
+  padding: 14px 0; border-bottom: 1px solid var(--line);
+}
+
+/* The sign-in column: main#main. */
+.side { min-width: 0; display: flex; align-items: center; justify-content: center; padding: 56px 32px; }
+.signin { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 24px; }
+.head { display: flex; flex-direction: column; gap: 8px; }
+.h1 { font: 500 28px/34px var(--display); letter-spacing: -0.4px; }
+.intro { color: var(--muted); font-size: 16px; line-height: 25px; }
+.error {
+  border-radius: 10px; padding: 12px 14px; background: var(--bad-bg);
+  color: var(--danger); font-size: 15px; line-height: 23px; font-weight: 600;
+}
+
+.form { display: flex; }
+/* The sign-in buttons: ink on paper in both themes (the night fill would vanish on the dark page). */
+.github {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 52px; padding: 0 24px; border-radius: 999px; border: 1.5px solid var(--ink);
+  background: var(--ink); color: var(--paper); font: 600 17px/1 var(--body); cursor: pointer;
+}
+.github:hover { background: color-mix(in srgb, var(--ink) 88%, var(--paper)); }
+
+.small { font-size: 14px; line-height: 21px; color: var(--muted); }
+.rules { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.rules li {
+  display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line);
+  font-size: 15px; line-height: 22px; color: var(--ink);
+}
+.rules li > svg { margin-top: 3px; color: var(--muted); }
+.terms { padding-top: 4px; }
+/* Inline links keep a 44px-tall hit area without moving the text. */
+.links a {
+  display: inline-block; padding: 12px 0; margin: -12px 0;
+  /* Exactly 44px tall at any line height (1lh = the link's line height); the negative margin keeps the line in place. */
+  padding-block: calc((44px - 1lh) / 2); margin-block: calc((1lh - 44px) / 2);
+}
+
+/* Phones and narrow tablets: the panel shrinks to the wordmark, the title and one example. */
+@media (max-width: 819px) {
+  .hero { min-height: 0; padding: 28px 20px 32px; gap: 20px; }
+  .heroTitle { font-size: 28px; line-height: 33px; letter-spacing: -0.6px; }
+  /* .examples li sets display: flex, so the second example needs the list in its selector to hide. */
+  .heroLead, .examples .secondExample { display: none; }
+  .examples { border-top: 0; }
+  .examples li { padding: 0; border-bottom: 0; }
+  .side { padding: 28px 20px 48px; align-items: flex-start; }
+}
+
+/* Dark theme: the page is already night-dark, so the panel steps up to the surface colour with an edge. */
+@media (prefers-color-scheme: dark) {
+  .hero { background: var(--surface); border-right: 1px solid var(--line); }
+}
+@media (prefers-color-scheme: dark) and (max-width: 819px) {
+  .hero { border-right: 0; border-bottom: 1px solid var(--line); }
+}

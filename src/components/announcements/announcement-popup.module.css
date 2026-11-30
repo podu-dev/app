@@ -1,0 +1,24 @@
+.dialog {
+  width: min(440px, calc(100vw - 2 * var(--gutter)));
+  padding: 28px 28px 24px; border: 1px solid var(--line); border-radius: 20px;
+  background: var(--surface); color: var(--ink);
+  box-shadow: 0 24px 64px rgb(15 27 22 / 0.24);
+}
+.dialog::backdrop { background: rgb(15 27 22 / 0.55); }
+.kicker { margin: 0 0 8px; font: 600 13px/1.4 var(--body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--pea-text); }
+.title { margin: 0; font: 600 26px/1.2 var(--display); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.warning { color: var(--amber); }
+.body { margin: 12px 0 0; font-size: 16px; line-height: 1.55; color: var(--muted); overflow-wrap: anywhere; }
+.linkLine { margin: 4px 0 0; }
+.link {
+  display: inline-flex; align-items: center; min-height: 44px;
+  color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere;
+}
+.actions { display: flex; justify-content: flex-end; margin-top: 24px; }
+@media (max-width: 480px) {
+  .dialog { padding: 24px 20px 20px; }
+  .title { font-size: 22px; }
+  .actions > button { width: 100%; }
+}
+/* The admin form's preview: the same box in the page flow. */
+.inline { display: block; max-width: 100%; margin: 0; }

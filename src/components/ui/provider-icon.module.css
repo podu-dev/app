@@ -1,0 +1,6 @@
+/* Provider marks and "@login" with its mark. Colour comes from the text (currentColor). */
+.mark { flex: none; display: inline-block; vertical-align: -3px; }
+.named { display: inline-flex; align-items: center; gap: 6px; }
+.login { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; vertical-align: middle; }
+.text { min-width: 0; overflow-wrap: anywhere; }
+.truncate .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

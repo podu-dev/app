@@ -1,0 +1,19 @@
+/* Account and data: setting rows in panels. */
+.section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.h2 { font: 500 20px/26px var(--display); letter-spacing: -0.2px; }
+.kv { margin-top: 8px; }
+.meter { max-width: 420px; margin-top: 6px; }
+.small { font-size: 14px; line-height: 21px; color: var(--muted); }
+.small a, .foot a { display: inline-block; padding: 12px 0; margin: -12px 0; }
+.ink { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.pods { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.pod { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.pod > a { display: inline-flex; align-items: center; min-height: 44px; }
+.podState { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13.5px; line-height: 20px; color: var(--muted); }
+.status { min-height: 21px; font-size: 14px; line-height: 21px; color: var(--muted); }
+.status:empty { display: none; }
+.error { color: var(--danger); font-weight: 600; }
+.foot { padding: 0 20px 20px; font-size: 14px; line-height: 21px; color: var(--muted); }
+.signout { margin: 0; }
+.signIns { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; min-width: 0; }
+.signIns li { display: flex; min-width: 0; max-width: 100%; }

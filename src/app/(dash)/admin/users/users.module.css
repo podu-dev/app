@@ -1,0 +1,12 @@
+/*
+ * Admin › Users table. The table scrolls sideways inside its box (TableBox) on narrow screens, never the page. Cells
+ * that hold free text wrap; the actions column shrinks to its buttons. `.table td.x` beats the box's `td` nowrap.
+ */
+.table td.userCell { white-space: normal; min-width: 180px; max-width: 260px; }
+.name { display: block; overflow-wrap: anywhere; }
+.signIns { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; }
+.signIn { display: flex; min-width: 0; max-width: 100%; font-size: 13px; line-height: 20px; color: var(--muted); }
+.table td.podsCell { white-space: nowrap; }
+.table td.statusCell { white-space: normal; min-width: 104px; max-width: 220px; }
+.reason { overflow-wrap: anywhere; margin-top: 4px; }
+.table .actionsCol { width: 1%; }

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="podu">
+  <rect width="512" height="512" rx="120" fill="#0F1B16"/>
+  <g transform="translate(160 -20) scale(3)">
+    <g fill="none" stroke="#F6F8F4" stroke-width="14" stroke-linecap="round"><circle cx="32" cy="72" r="25"/><path d="M7 47V137"/></g>
+    <circle cx="32" cy="72" r="9" fill="#34C46A"/>
+  </g>
+</svg>

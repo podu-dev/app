@@ -1,0 +1,5 @@
+/* Key/value list: a grid of small facts. */
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px 24px; margin: 0; }
+.item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.k { font-size: 13px; line-height: 18px; color: var(--muted); }
+.v { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink); overflow-wrap: anywhere; }

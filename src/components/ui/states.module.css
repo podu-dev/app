@@ -1,0 +1,22 @@
+/* States: empty, loading and error in a panel. */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 40px 24px; }
+.ring {
+  width: 44px; height: 44px; border-radius: 999px; border: 1.5px solid var(--line-strong);
+  display: flex; align-items: center; justify-content: center; color: var(--muted); flex: none;
+}
+.bad .ring { border-color: var(--danger); color: var(--danger); }
+.title { margin: 0; font: 600 16px/22px var(--display); color: var(--ink); }
+.text { font-size: 14px; line-height: 21px; color: var(--muted); max-width: 48ch; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+
+.skel { display: block; height: 12px; border-radius: 999px; background: var(--paper-2); }
+@media (prefers-reduced-motion: no-preference) { .skel { animation: pulse 1.6s ease-in-out infinite; } }
+@keyframes pulse { 50% { opacity: 0.55; } }
+.loading { overflow: hidden; }
+.loadRow {
+  display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; align-items: center;
+  min-height: 68px; padding: 10px 20px; border-bottom: 1px solid var(--line);
+}
+.loadRow:last-child { border-bottom: 0; }
+@media (max-width: 519px) { .loadRow { grid-template-columns: 2fr 1fr; } .loadRow > :nth-child(3) { display: none; } }

@@ -1,0 +1,84 @@
+/* Claim a pod (.claimbox, .check). Podu tokens only. */
+
+.left { font-size: 13.5px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mutedSmall { color: var(--muted); font-size: 14px; line-height: 21px; }
+.wrapAnywhere { overflow-wrap: anywhere; min-width: 0; }
+.fieldLabel { font: 600 14px/20px var(--body); color: var(--ink); }
+.field { display: flex; flex-direction: column; gap: 6px; }
+
+/*
+ * The name box: a pill holding the input, the fixed .podu.dev suffix and the Claim button. The
+ * input fills the box's height and carries the left padding, so a click anywhere left of the suffix lands in it.
+ * Below 520 px the button moves under the box at full width, so a long name keeps the room.
+ */
+.claimbox {
+  display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px;
+  background: var(--surface); border: 1.5px solid var(--ink); border-radius: 999px;
+}
+.claimbox:focus-within { outline: 2px solid var(--bridge); outline-offset: 2px; }
+.claimbox:has([aria-invalid="true"]) { border-color: var(--danger); }
+.box { flex: 1 1 auto; display: flex; align-items: stretch; min-width: 0; padding-right: 12px; font: 500 22px/30px var(--mono); }
+.box { cursor: text; }
+/*
+ * The input is as wide as the name so .podu.dev follows it. Browsers without field-sizing
+ * (Firefox) size it from --chars, the name's length set by the form: the font is monospaced, so 1ch is one letter.
+ */
+.boxInput {
+  flex: 0 1 auto; field-sizing: content; min-width: 9ch; max-width: 100%; min-height: 44px; border: 0; padding: 0 0 0 16px; background: transparent;
+  border-radius: 999px 0 0 999px; font: inherit; color: var(--pea-text);
+}
+@supports not (field-sizing: content) {
+  .boxInput { width: calc(max(var(--chars, 8), 9) * 1ch + 16px + 1ch); }
+}
+.boxInput:focus, .boxInput:focus-visible { outline: none; }
+.boxInput::placeholder, .textarea::placeholder { color: var(--faint); opacity: 1; }
+.suffix { flex: none; align-self: center; color: var(--muted); }
+.submit { flex: none; min-height: 48px; padding: 0 22px; }
+
+/* Reserved height for the name check so a message never pushes the form around. */
+.status { min-height: 20px; font: 600 14px/20px var(--body); }
+.free { display: flex; align-items: center; gap: 8px; color: var(--pea-text); min-width: 0; }
+.dot { width: 8px; height: 8px; border-radius: 999px; background: var(--pea); flex: none; }
+.onRequest { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.requestDot { width: 8px; height: 8px; border-radius: 999px; background: var(--bridge); flex: none; }
+.error { display: flex; align-items: flex-start; gap: 6px; color: var(--danger); overflow-wrap: anywhere; }
+.error > svg { margin-top: 2px; }
+
+.textarea {
+  display: block; width: 100%; min-width: 0; min-height: 112px; padding: 10px 12px; resize: vertical;
+  border: 1px solid var(--control); border-radius: 8px; background: var(--surface); color: var(--ink); font: 400 16px/24px var(--body);
+}
+.textarea:hover { border-color: var(--muted); }
+.textarea:focus-visible { outline: 2px solid var(--bridge); outline-offset: 1px; border-color: var(--bridge); }
+
+.v2 { min-height: 78px; max-width: 100%; overflow: hidden; }
+.formError {
+  display: flex; gap: 8px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--bad-bg);
+  color: var(--danger); font-size: 14px; line-height: 21px; font-weight: 600;
+}
+.formError > svg { margin-top: 2px; }
+.formError:focus { outline: none; }
+.formError:focus-visible { outline: 2px solid var(--bridge); outline-offset: 2px; }
+
+.blockReason { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 21px; color: var(--muted); }
+.blockReason > svg { flex: none; }
+.notice { font-size: 12.5px; line-height: 18px; color: var(--muted); }
+/* Inline links get a 44px-tall hit area without changing the line height. */
+.notice a, .mutedSmall a {
+  display: inline-block; padding: 13px 0; margin: -13px 0;
+  /* Exactly 44px tall at any line height (1lh = the link's line height); the negative margin keeps the line in place. */
+  padding-block: calc((44px - 1lh) / 2); margin-block: calc((1lh - 44px) / 2);
+}
+.adminText { flex: 1 1 240px; font-size: 13.5px; line-height: 20px; color: var(--muted); }
+.noteLink { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; font-size: 14px; color: var(--bridge); }
+
+/* Success: the deadline with its countdown badge */
+.deadline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.deadline > :last-child { flex: 1 1 240px; }
+
+@media (max-width: 519px) {
+  .claimbox { flex-direction: column; align-items: stretch; border-radius: 20px; padding: 6px; }
+  .box { font-size: 18px; line-height: 28px; min-height: 48px; }
+  .boxInput { padding-left: 12px; }
+  .submit { width: 100%; }
+}

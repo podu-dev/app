@@ -1,0 +1,144 @@
+/*
+ * Dashboard chrome: left sidebar, breadcrumb bar,
+ * account menu; on phones a slim header, the Admin sections strip and the bottom tab bar. Podu tokens only
+ * (globals.css), so light and dark follow prefers-color-scheme.
+ * One breakpoint, 820 px: below it the sidebar goes and the phone chrome takes over.
+ */
+
+/* Frame: sidebar | page column */
+.frame { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.column { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.main { flex: 1; min-width: 0; padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px)); }
+.logo { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; border-radius: 6px; flex: none; }
+
+/* Sidebar (wide screens only) */
+.side { display: none; }
+.sideBrand { min-height: 56px; display: flex; align-items: center; padding: 0 20px; border-bottom: 1px solid var(--line); flex: none; }
+.sideNav { display: flex; flex-direction: column; padding: 12px 12px 16px; }
+.sideList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.sideGroup { font: 600 12px/16px var(--body); color: var(--faint); padding: 16px 10px 6px; }
+.navItem {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: 8px;
+  color: var(--muted); text-decoration: none; font: 500 14px/20px var(--body);
+}
+.navItem:hover { background: var(--paper-2); color: var(--ink); }
+.navItem[aria-current='page'] { background: var(--paper-2); color: var(--ink); font-weight: 600; }
+.navLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count { margin-left: auto; font-size: 12.5px; font-weight: 500; color: var(--faint); font-variant-numeric: tabular-nums; }
+.hot { color: var(--danger); font-weight: 600; }
+.sideFoot { margin-top: auto; border-top: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.sideFoot .navItem svg:last-of-type { color: var(--faint); }
+
+/* Account button and menu */
+.acct { position: relative; }
+.me {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; border: 0;
+  border-radius: 8px; background: transparent; color: var(--ink); font: 600 14px/18px var(--body); text-align: left; cursor: pointer;
+}
+.me:hover, .me[aria-expanded='true'] { background: var(--paper-2); }
+.who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.login { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The provider's mark before the login, the login cut with an ellipsis. */
+.loginRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.loginRow > svg { color: var(--muted); }
+.role { font-weight: 400; font-size: 12.5px; line-height: 16px; color: var(--muted); }
+.updown { color: var(--muted); }
+.avatar {
+  width: 30px; height: 30px; flex: none; border-radius: 999px; background: var(--night);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--on-night); font: 600 14px/1 var(--display);
+}
+.meIcon {
+  display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 999px; background: transparent; cursor: pointer;
+}
+.meIcon:hover, .meIcon[aria-expanded='true'] { background: var(--paper-2); }
+.menu {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); z-index: 30;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; padding: 4px;
+}
+.acctPhone .menu { left: auto; right: 0; bottom: auto; top: calc(100% + 4px); width: min(260px, calc(100vw - 24px)); }
+.menu[hidden] { display: none; }
+.menuList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.menuList form { margin: 0; }
+.menuItem {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 10px; border: 0;
+  border-radius: 6px; background: none; color: var(--ink); text-decoration: none; text-align: left;
+  font: 500 14px/20px var(--body); cursor: pointer;
+}
+.menuItem:hover, .menuItem[aria-current='page'] { background: var(--paper-2); }
+.menuText { display: flex; flex-direction: column; min-width: 0; padding: 4px 0; }
+.menuHint { font-size: 12.5px; line-height: 16px; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
+.menuSep { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+
+/* Phone header (phones only) */
+.phoneHeader {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px;
+  padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); background: var(--surface);
+}
+
+/* Breadcrumb bar */
+.bar {
+  display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-height: 44px; padding: 4px 16px;
+  border-bottom: 1px solid var(--line); background: var(--paper);
+}
+/* On phones a lone crumb only repeats the page title: the bar shows from two levels down (My Pods / alice). */
+.bar:has(.crumbs[data-depth='1']):not(:has(.flags)) { display: none; }
+.crumbs { flex: 1; min-width: 0; }
+.crumbList { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; font-size: 14px; line-height: 20px; color: var(--muted); }
+.crumb { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.sep { color: var(--line-strong); }
+.crumbLink {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px;
+  color: var(--muted); text-decoration: none;
+}
+.crumbLink:hover { color: var(--ink); text-decoration: underline; }
+.crumbHere { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.flags { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Admin sections strip (phones, admin pages) */
+.strip { border-bottom: 1px solid var(--line); background: var(--surface); }
+/* position: relative makes the scroller the containing block of the absolute .sr-only counts, so they scroll with it */
+.stripList {
+  position: relative; list-style: none; margin: 0; padding: 6px 12px; display: flex; gap: 4px;
+  overflow-x: auto; scrollbar-width: thin;
+}
+.stripItem {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 8px;
+  color: var(--muted); text-decoration: none; font: 500 14px/20px var(--body); white-space: nowrap;
+}
+.stripItem:hover { background: var(--paper-2); color: var(--ink); }
+.stripItem[aria-current='page'] { background: var(--paper-2); color: var(--ink); font-weight: 600; }
+.stripItem .count { margin-left: 2px; }
+
+/* Phone tab bar */
+.tabBar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--surface); border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.tab {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; padding: 0 4px;
+  color: var(--muted); text-decoration: none; font: 500 12px/16px var(--body); text-align: center;
+}
+.tab[aria-current='page'] { color: var(--ink); font-weight: 600; }
+.tab[aria-current='page'] svg { color: var(--pea-text); }
+
+@media (min-width: 820px) {
+  .frame { flex-direction: row; }
+  .side {
+    display: flex; flex-direction: column; flex: 0 0 216px; width: 216px; position: sticky; top: 0;
+    height: 100vh; height: 100dvh; overflow-y: auto; background: var(--surface); border-right: 1px solid var(--line);
+  }
+  /* Below the sticky 36 px announcement bar while it shows (announcements/announcement-bar.module.css). */
+  :global(body:has(> [data-launch-bar])) .side { top: 36px; height: calc(100vh - 36px); height: calc(100dvh - 36px); }
+  .phoneHeader, .strip, .tabBar { display: none; }
+  .main { padding-bottom: 0; }
+  .bar { min-height: 56px; padding: 0 32px; }
+  .bar:has(.crumbs[data-depth='1']):not(:has(.flags)) { display: flex; }
+}
+@media (min-width: 1200px) {
+  .side { flex-basis: 248px; width: 248px; }
+}

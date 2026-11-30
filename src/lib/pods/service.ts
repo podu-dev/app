@@ -1,0 +1,384 @@
+import { and, count, eq, gte, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm';
+import type { Db } from '@/db/client';
+import type { ProviderId } from '@/lib/auth/provider-ids';
+import { isUniqueViolation } from '@/db/errors';
+import { githubLogin } from '@/lib/account/sign-ins';
+import { isPrelaunch } from '@/lib/launch';
+import { auditLog, pods, reservedNames, users } from '@/db/schema';
+import { DnsError, type DnsProvider } from '@/lib/dns/types';
+import { notifyUser } from '@/lib/mail/notify';
+import { podLive, podReserved } from '@/lib/mail/templates';
+import type { Mailer } from '@/lib/mail/types';
+import { LIMITS, PERMANENT_DNS_ERROR, RESERVE_DAYS } from './constants';
+import { buildOverrides, classifyName, type Overrides } from './policy';
+import { buildRecords, buildUnpointedRecords, isPointing, resolveEdit, toRecordSets, type BuildOptions, type ClaimTarget, type PodEdit, type PodRecords, type TxtContext } from './records';
+import { removePodSharedTxt } from './shared-sync';
+
+export type DeskOptions = { fetchImpl?: typeof fetch; timeoutMs?: number };
+export type Deps = {
+  db: Db;
+  dns: DnsProvider;
+  now?: () => Date;
+  reservedCacheMs?: number;
+  isUnsafeTarget?: (target: string) => Promise<boolean>;
+  mailer?: Mailer;
+  desk?: DeskOptions;
+};
+export type SessionUser = { id: number; login: string };
+export type SignedInUser = SessionUser & { provider: ProviderId; providerAccountId: string };
+export type ServiceError = { ok: false; status: 400 | 403 | 404 | 409 | 429; error: string; retryAfter?: number };
+export { LIMITS, PERMANENT_DNS_ERROR, RESERVE_DAYS };
+
+export function effectivePodLimit(u: { podLimit: number | null }): number {
+  return u.podLimit ?? (isPrelaunch() ? LIMITS.earlyAccessPods : LIMITS.podsPerUser);
+}
+
+export async function podLimitFor(deps: Pick<Deps, 'db'>, userId: number): Promise<number> {
+  const [u] = await deps.db.select({ podLimit: users.podLimit }).from(users).where(eq(users.id, userId));
+  return effectivePodLimit(u ?? { podLimit: null });
+}
+
+export async function podLimitInfo(deps: Pick<Deps, 'db'>, userId: number): Promise<{ limit: number; personal: boolean }> {
+  const [u] = await deps.db.select({ podLimit: users.podLimit }).from(users).where(eq(users.id, userId));
+  const podLimit = u?.podLimit ?? null;
+  return { limit: effectivePodLimit({ podLimit }), personal: podLimit !== null };
+}
+
+export function limitMessage(limit: number): string {
+  if (limit <= 0) return "Your account can't claim pods right now. Contact support@podu.dev.";
+  if (limit === 1) return "You've used your 1 pod. Delete it to claim another.";
+  return `You've used all ${limit} pods. Delete one to claim another.`;
+}
+
+const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+const MUTATING = ['claim', 'update', 'delete'];
+const err = (status: ServiceError['status'], error: string): ServiceError => ({ ok: false, status, error });
+export const TAKEN_DOWN = "This pod was taken down. Contact abuse@podu.dev.";
+const BANNED_CHANGE = "Your account can't change pods.";
+export const LOCKED = ['suspended', 'deleting'];
+const NOT_FOUND = err(404, 'Pod not found.');
+const DNS_REFUSED = "That name can't be used right now. Try another.";
+export const normName = (n: string) => n.trim().toLowerCase();
+const clock = (d: Deps) => (d.now ?? (() => new Date()))();
+const actorOf = (u: SessionUser) => '@' + u.login;
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+export type Writer = Db | Tx;
+
+const isNameTaken = (e: unknown): boolean => isUniqueViolation(e, 'pods_name_unique');
+
+function audit(w: Writer, now: Date, u: SessionUser, action: string, podName: string, before: unknown, after: unknown) {
+  return w.insert(auditLog).values({ userId: u.id, actor: actorOf(u), action, podName, before, after, createdAt: now });
+}
+
+export async function guardUser(deps: Deps, user: SessionUser): Promise<ServiceError | null> {
+  const [u] = await deps.db.select().from(users).where(eq(users.id, user.id));
+  if (!u || u.bannedAt) return err(403, "Your account can't claim pods.");
+  const eligible = new Date(u.ghCreatedAt.getTime() + LIMITS.minAccountAgeDays * DAY_MS);
+  if (eligible > clock(deps)) {
+    return err(403, `Your GitHub or GitLab account needs to be ${LIMITS.minAccountAgeDays} days old. You can claim from ${eligible.toISOString().slice(0, 10)}.`);
+  }
+  return null;
+}
+
+export type ChangeLimit = { actions: string[]; perHour: number };
+const POD_CHANGES: ChangeLimit = { actions: MUTATING, perHour: LIMITS.changesPerHour };
+
+export async function rateLimited(tx: Writer, deps: Deps, user: SessionUser, limit: ChangeLimit = POD_CHANGES): Promise<ServiceError | null> {
+  const since = new Date(clock(deps).getTime() - HOUR_MS);
+  const rows = await tx
+    .select({ at: auditLog.createdAt })
+    .from(auditLog)
+    .where(and(eq(auditLog.userId, user.id), inArray(auditLog.action, limit.actions), gte(auditLog.createdAt, since)))
+    .orderBy(auditLog.createdAt);
+  if (rows.length < limit.perHour) return null;
+  const free = new Date(rows[rows.length - limit.perHour].at.getTime() + HOUR_MS);
+  const retryAfter = Math.max(1, Math.ceil((free.getTime() - clock(deps).getTime()) / 1000));
+  return { ...err(429, `Too many changes in the last hour. Try again at ${free.toISOString().slice(11, 16)} UTC.`), retryAfter };
+}
+
+export async function lockedChange<T>(
+  deps: Deps,
+  user: SessionUser,
+  banMsg: string,
+  body: (tx: Tx, locked: { podLimit: number | null }) => Promise<T | ServiceError>,
+  limit: ChangeLimit = POD_CHANGES,
+): Promise<T | ServiceError> {
+  return deps.db.transaction(async (tx) => {
+    const [u] = await tx.select({ bannedAt: users.bannedAt, podLimit: users.podLimit }).from(users).where(eq(users.id, user.id)).for('update');
+    if (!u || u.bannedAt) return err(403, banMsg);
+    const limited = await rateLimited(tx, deps, user, limit);
+    return limited ?? body(tx, u);
+  });
+}
+
+type NameProblem = { status: 'invalid' | 'reserved' | 'request'; message: string };
+
+const OVERRIDES_CACHE_MS = 60_000;
+const overridesCache = new WeakMap<Db, { at: number; overrides: Overrides }>();
+
+async function loadOverrides(deps: Deps): Promise<Overrides> {
+  const ttl = deps.reservedCacheMs ?? OVERRIDES_CACHE_MS;
+  const nowMs = clock(deps).getTime();
+  const hit = overridesCache.get(deps.db);
+  if (ttl > 0 && hit && nowMs - hit.at < ttl) return hit.overrides;
+  const overrides = buildOverrides(await deps.db.select().from(reservedNames));
+  overridesCache.set(deps.db, { at: nowMs, overrides });
+  return overrides;
+}
+
+async function nameProblem(deps: Deps, name: string): Promise<NameProblem | null> {
+  const v = classifyName(name, await loadOverrides(deps));
+  if (v.kind === 'ok') return null;
+  return { status: v.kind === 'blocked' ? 'reserved' : v.kind, message: v.message };
+}
+
+export async function checkTarget(deps: Deps, input: ClaimTarget, opts: BuildOptions = {}): Promise<{ records: PodRecords } | ServiceError> {
+  const built = buildRecords(input, opts);
+  if (!built.ok) return err(400, built.error);
+  const at = built.records['@'];
+  const targets = at.CNAME !== undefined ? [at.CNAME] : (at.A ?? []);
+  for (const target of targets) {
+    if (deps.isUnsafeTarget && (await deps.isUnsafeTarget(target))) {
+      return err(400, "We can't point a pod at that address. It's flagged by Google Safe Browsing.");
+    }
+  }
+  return { records: { ...built.records } };
+}
+
+export async function applyDns(deps: Deps, id: number, name: string, records: PodRecords): Promise<'ok' | DnsError> {
+  try {
+    await deps.dns.applyPod(id, name, toRecordSets(name, records));
+    return 'ok';
+  } catch (e) {
+    if (e instanceof DnsError) return e;
+    throw e;
+  }
+}
+
+const FRESH_SCAN = { brokenSince: null, unresolvedSince: null, inactiveWarnedAt: null };
+export const dnsErrorText = (e: DnsError): string => (e.retryable ? e.message : PERMANENT_DNS_ERROR + e.message);
+
+export async function settle(deps: Deps, id: number, outcome: 'ok' | DnsError, onlyIf?: SQL, freshStart = false): Promise<'active' | 'pending' | null> {
+  const now = clock(deps);
+  const fresh = freshStart ? FRESH_SCAN : {};
+  const set = outcome === 'ok'
+    ? { status: 'active', dnsSyncedAt: now, dnsError: null, updatedAt: now, ...fresh }
+    : { status: 'pending', dnsError: dnsErrorText(outcome), updatedAt: now };
+  const rows = await deps.db.update(pods).set(set).where(and(eq(pods.id, id), notInArray(pods.status, LOCKED), onlyIf)).returning({ id: pods.id });
+  return rows.length ? (outcome === 'ok' ? 'active' : 'pending') : null;
+}
+
+export async function settleFirst(deps: Deps, id: number, outcome: 'ok' | DnsError, onlyIf?: SQL, freshStart = false): Promise<{ status: 'active' | 'pending' | null; first: boolean }> {
+  if (outcome === 'ok' && (await settle(deps, id, 'ok', and(isNull(pods.dnsSyncedAt), onlyIf), freshStart)) === 'active') return { status: 'active', first: true };
+  return { status: await settle(deps, id, outcome, onlyIf, freshStart), first: false };
+}
+
+export async function announceLive(deps: Deps, podId: number): Promise<void> {
+  const [p] = await deps.db.select({ name: pods.name, email: users.email }).from(pods).innerJoin(users, eq(users.id, pods.userId)).where(eq(pods.id, podId));
+  if (p) await notifyUser(deps, p.email, podLive(p.name));
+}
+
+async function dropDns(deps: Deps, id: number): Promise<void> {
+  try {
+    await deps.dns.deletePod(id);
+  } catch (e) {
+    if (!(e instanceof DnsError)) throw e;
+  }
+}
+
+async function lostRace(deps: Deps, id: number): Promise<ServiceError> {
+  await dropDns(deps, id);
+  return lockedError(deps.db, id);
+}
+
+const mxJson = (r: PodRecords): string | null => (r['@']?.MX ? JSON.stringify(r['@'].MX) : null);
+
+async function editRaced(w: Writer, id: number): Promise<ServiceError> {
+  const [p] = await w.select({ status: pods.status }).from(pods).where(eq(pods.id, id));
+  return p && !LOCKED.includes(p.status) ? err(409, 'Your email (MX) records changed while you were editing. Reload and try again.') : lockedError(w, id);
+}
+
+async function lockedError(w: Writer, id: number): Promise<ServiceError> {
+  const [p] = await w.select({ status: pods.status }).from(pods).where(eq(pods.id, id));
+  return p?.status === 'deleting' ? err(409, 'This pod is being deleted.') : p ? err(403, TAKEN_DOWN) : NOT_FOUND;
+}
+
+export const reserveUntil = (now: Date): Date => new Date(now.getTime() + RESERVE_DAYS * DAY_MS);
+
+export const reservedAudit = (reservedUntil: Date) => ({ status: 'reserved', reservedUntil: reservedUntil.toISOString() });
+
+async function insertReserved(deps: Deps, user: SessionUser, name: string): Promise<{ reservedUntil: Date } | ServiceError> {
+  try {
+    return await lockedChange(deps, user, "Your account can't claim pods.", async (tx, locked) => {
+      const limit = effectivePodLimit(locked);
+      const [{ n }] = await tx.select({ n: count() }).from(pods).where(eq(pods.userId, user.id));
+      if (n >= limit) return err(403, limitMessage(limit));
+      const now = clock(deps);
+      const reservedUntil = reserveUntil(now);
+      await tx.insert(pods).values({ name, userId: user.id, host: null, records: {}, status: 'reserved', reservedUntil, createdAt: now, updatedAt: now });
+      await audit(tx, now, user, 'claim', name, null, reservedAudit(reservedUntil));
+      return { reservedUntil };
+    });
+  } catch (e) {
+    if (isNameTaken(e)) return err(409, `Taken. Try ${name}-dev or ${name}codes.`);
+    throw e;
+  }
+}
+
+export type NameCheck = { status: 'free' } | { status: 'taken' | 'reserved' | 'invalid' | 'request'; message: string };
+
+export async function checkName(deps: Deps, name: string): Promise<NameCheck> {
+  const n = normName(name);
+  const problem = await nameProblem(deps, n);
+  if (problem && problem.status !== 'request') return problem;
+  const [p] = await deps.db.select({ id: pods.id }).from(pods).where(eq(pods.name, n));
+  return p ? { status: 'taken', message: 'Taken.' } : (problem ?? { status: 'free' });
+}
+
+export async function claimPod(
+  deps: Deps,
+  user: SessionUser,
+  input: { name: string },
+): Promise<{ ok: true; status: 'reserved'; pod: { name: string; reservedUntil: Date } } | ServiceError> {
+  const name = normName(input.name);
+  const blocked = (await guardUser(deps, user)) ?? (await rateLimited(deps.db, deps, user));
+  if (blocked) return blocked;
+  const problem = await nameProblem(deps, name);
+  if (problem) return err(problem.status === 'request' ? 403 : 400, problem.message);
+  const ins = await insertReserved(deps, user, name);
+  if ('ok' in ins) return ins;
+  const [u] = await deps.db.select({ email: users.email }).from(users).where(eq(users.id, user.id));
+  await notifyUser(deps, u?.email, podReserved(name, ins.reservedUntil));
+  return { ok: true, status: 'reserved', pod: { name, reservedUntil: ins.reservedUntil } };
+}
+
+export async function ownedPod(deps: Deps, user: SessionUser, name: string) {
+  const [p] = await deps.db.select().from(pods).where(eq(pods.name, name));
+  return p && p.userId === user.id ? p : null;
+}
+
+type PodRow = typeof pods.$inferSelect;
+const NEEDS_TARGET = err(400, 'Choose where the pod points.');
+export const pointedNow = (now: Date) => ({ pointedAt: sql`coalesce(${pods.pointedAt}, ${now.toISOString()}::timestamptz)`, reservedUntil: null, reminder7At: null, reminder1At: null });
+
+export async function updatePod(deps: Deps, user: SessionUser, name: string, input: PodEdit): Promise<{ ok: true; status: 'active' | 'pending' | 'reserved' } | ServiceError> {
+  const n = normName(name);
+  const pod = await ownedPod(deps, user, n);
+  if (!pod) return NOT_FOUND;
+  if (pod.status === 'suspended') return err(403, TAKEN_DOWN);
+  if (pod.status === 'deleting') return err(409, 'This pod is being deleted.');
+  if (!isPointing(input) && pod.status !== 'reserved') return NEEDS_TARGET;
+  const limitedEarly = await rateLimited(deps.db, deps, user);
+  if (limitedEarly) return limitedEarly;
+  return isPointing(input) ? pointPod(deps, user, pod, input) : editReserved(deps, user, pod, input);
+}
+
+async function txtContext(deps: Deps, user: SessionUser, podName: string): Promise<TxtContext> {
+  return { login: await githubLogin(deps.db, user.id, user.login), podName };
+}
+
+async function pointPod(deps: Deps, user: SessionUser, pod: PodRow, input: ClaimTarget): Promise<{ ok: true; status: 'active' | 'pending' } | ServiceError> {
+  const n = pod.name;
+  const edit = resolveEdit(input, pod.records['@']?.MX ?? [], await txtContext(deps, user, n), pod.records);
+  if (!edit.ok) return err(400, edit.error);
+  const checked = await checkTarget(deps, edit.target, edit.opts);
+  if ('ok' in checked) return checked;
+  const before = { host: pod.host, records: pod.records };
+  const after = { host: input.host, records: checked.records };
+  const mxSame = input.mx === undefined ? sql`${pods.records}->'@'->'MX' is not distinct from ${mxJson(pod.records)}::jsonb` : undefined;
+  const saved = await lockedChange(deps, user, BANNED_CHANGE, async (tx) => {
+    const rows = await tx.update(pods).set({ ...after, status: 'pending', dnsError: null, ...FRESH_SCAN, ...pointedNow(clock(deps)), updatedAt: clock(deps) })
+      .where(and(eq(pods.id, pod.id), notInArray(pods.status, LOCKED), mxSame)).returning({ id: pods.id });
+    if (!rows.length) return editRaced(tx, pod.id);
+    await audit(tx, clock(deps), user, 'update', n, before, after);
+    return { ok: true as const };
+  });
+  if (!saved.ok) return saved;
+  const outcome = await applyDns(deps, pod.id, n, checked.records);
+  if (outcome !== 'ok' && !outcome.retryable) {
+    const scanDates = { brokenSince: pod.brokenSince, unresolvedSince: pod.unresolvedSince, inactiveWarnedAt: pod.inactiveWarnedAt };
+    const clockState = { pointedAt: pod.pointedAt, reservedUntil: pod.reservedUntil, reminder7At: pod.reminder7At, reminder1At: pod.reminder1At };
+    const status = pod.status === 'reserved' ? 'reserved' : 'pending';
+    const restored = await deps.db.update(pods).set({ ...before, ...scanDates, ...clockState, status, dnsError: outcome.message, updatedAt: clock(deps) })
+      .where(and(eq(pods.id, pod.id), notInArray(pods.status, LOCKED))).returning({ id: pods.id });
+    await audit(deps.db, clock(deps), user, 'update_failed', n, before, { ...after, error: outcome.message });
+    return restored.length ? err(409, DNS_REFUSED) : lostRace(deps, pod.id);
+  }
+  const { status, first } = await settleFirst(deps, pod.id, outcome, undefined, true);
+  if (!status) return lostRace(deps, pod.id);
+  if (first) await announceLive(deps, pod.id);
+  return { ok: true, status };
+}
+
+async function editReserved(deps: Deps, user: SessionUser, pod: PodRow, input: PodEdit): Promise<{ ok: true; status: 'reserved' } | ServiceError> {
+  const built = buildUnpointedRecords(input, await txtContext(deps, user, pod.name));
+  if (!built.ok) return err(400, built.error);
+  const records = built.records;
+  const reserved = and(eq(pods.id, pod.id), eq(pods.status, 'reserved'));
+  const saved = await lockedChange(deps, user, BANNED_CHANGE, async (tx) => {
+    const rows = await tx.update(pods).set({ records, dnsError: null, updatedAt: clock(deps) }).where(reserved).returning({ id: pods.id });
+    if (!rows.length) return changedMeanwhile(tx, pod.id);
+    await audit(tx, clock(deps), user, 'update', pod.name, { records: pod.records }, { records });
+    return { ok: true as const };
+  });
+  if (!saved.ok) return saved;
+  const outcome = await applyDns(deps, pod.id, pod.name, records);
+  const same = and(reserved, sql`${pods.records} = ${JSON.stringify(records)}::jsonb`);
+  if (outcome !== 'ok' && !outcome.retryable) {
+    const restored = await deps.db.update(pods).set({ records: pod.records, dnsError: outcome.message, updatedAt: clock(deps) }).where(same).returning({ id: pods.id });
+    await audit(deps.db, clock(deps), user, 'update_failed', pod.name, { records: pod.records }, { records, error: outcome.message });
+    return restored.length ? err(409, DNS_REFUSED) : afterReservedRace(deps, pod.id);
+  }
+  const rows = await deps.db.update(pods).set({ dnsError: outcome === 'ok' ? null : dnsErrorText(outcome) }).where(same).returning({ id: pods.id });
+  return rows.length ? { ok: true, status: 'reserved' } : afterReservedRace(deps, pod.id);
+}
+
+async function changedMeanwhile(w: Writer, id: number): Promise<ServiceError> {
+  const [p] = await w.select({ status: pods.status }).from(pods).where(eq(pods.id, id));
+  return p && !LOCKED.includes(p.status) ? err(409, 'This pod changed while you were editing. Reload and try again.') : lockedError(w, id);
+}
+
+async function afterReservedRace(deps: Deps, id: number): Promise<{ ok: true; status: 'reserved' } | ServiceError> {
+  const [p] = await deps.db.select({ status: pods.status }).from(pods).where(eq(pods.id, id));
+  if (!p || LOCKED.includes(p.status)) return lostRace(deps, id);
+  return err(409, 'This pod changed while you were editing. Reload and try again.');
+}
+
+export const unpublished = (p: PodRow): boolean => p.status === 'reserved' && Object.keys(p.records).length === 0 && p.dnsError === null;
+
+async function deleteLost(deps: Deps, user: SessionUser, name: string, id: number): Promise<{ ok: true; status: 'deleted' } | ServiceError> {
+  const [p] = await deps.db.select({ id: pods.id }).from(pods).where(eq(pods.id, id));
+  if (!p) return { ok: true, status: 'deleted' };
+  await audit(deps.db, clock(deps), user, 'delete_failed', name, null, { reason: 'taken down during delete' });
+  return lockedError(deps.db, id);
+}
+
+export async function deletePod(deps: Deps, user: SessionUser, name: string): Promise<{ ok: true; status: 'deleted' | 'deleting' } | ServiceError> {
+  const n = normName(name);
+  const pod = await ownedPod(deps, user, n);
+  if (!pod) return NOT_FOUND;
+  if (pod.status === 'suspended') return err(403, TAKEN_DOWN);
+  const limitedEarly = await rateLimited(deps.db, deps, user);
+  if (limitedEarly) return limitedEarly;
+  const claimed = await lockedChange(deps, user, BANNED_CHANGE, async (tx) => {
+    const [row] = await tx.select().from(pods).where(and(eq(pods.id, pod.id), eq(pods.userId, user.id))).for('update');
+    if (!row) return NOT_FOUND;
+    if (row.status === 'suspended') return err(403, TAKEN_DOWN);
+    await tx.update(pods).set({ status: 'deleting', dnsError: null, updatedAt: clock(deps) }).where(eq(pods.id, pod.id));
+    await audit(tx, clock(deps), user, 'delete', n, { host: row.host, records: row.records, status: row.status }, null);
+    return { ok: true as const, row };
+  });
+  if (!claimed.ok) return claimed;
+  const isDeleting = and(eq(pods.id, pod.id), eq(pods.status, 'deleting'));
+  await removePodSharedTxt(deps, pod.id);
+  try {
+    if (!unpublished(claimed.row)) await deps.dns.deletePod(pod.id);
+  } catch (e) {
+    if (!(e instanceof DnsError)) throw e;
+    const rows = await deps.db.update(pods).set({ dnsError: e.message, updatedAt: clock(deps) }).where(isDeleting).returning({ id: pods.id });
+    return rows.length ? { ok: true, status: 'deleting' } : deleteLost(deps, user, n, pod.id);
+  }
+  const gone = await deps.db.delete(pods).where(isDeleting).returning({ id: pods.id });
+  return gone.length ? { ok: true, status: 'deleted' } : deleteLost(deps, user, n, pod.id);
+}

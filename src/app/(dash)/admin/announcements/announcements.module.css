@@ -1,0 +1,57 @@
+/* Admin › Announcements: the form, its choices and the live preview. Podu tokens only. */
+
+/* Form and preview side by side on wide screens (the preview stays in view); stacked below that. */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (min-width: 1100px) {
+  .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .previewCol { position: sticky; top: 56px; }
+}
+
+.form { display: flex; flex-direction: column; min-width: 0; }
+
+/* A row of radio choices: the whole card is the 44 px target, the radio inside names it. */
+.set { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.legend { font: 600 14px/20px var(--body); color: var(--ink); padding: 0; margin-bottom: 6px; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink);
+  font: 500 14px/20px var(--body); cursor: pointer; min-width: 0;
+}
+.choice:hover { border-color: var(--control); }
+.choice input { accent-color: var(--ink); margin: 0; width: 18px; height: 18px; flex: none; cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--paper-2); }
+.choice:has(input:focus-visible) { outline: 2px solid var(--bridge); outline-offset: 2px; }
+.choice input:focus-visible { outline: none; }
+.choice:has(input:disabled) { cursor: default; opacity: 0.7; }
+
+/* Label on the left, counter on the right. */
+.labelRow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.count { font-size: 12.5px; line-height: 18px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.textarea { min-height: 88px; }
+
+/* On/off with its label; a checkbox card for show once. */
+.onRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.check {
+  align-self: flex-start; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); font: 500 14px/20px var(--body);
+  color: var(--ink); cursor: pointer; min-width: 0;
+}
+.check input { accent-color: var(--ink); width: 18px; height: 18px; margin: 0; flex: none; cursor: pointer; }
+.check:has(input:focus-visible) { outline: 2px solid var(--bridge); outline-offset: 2px; }
+.check input:focus-visible { outline: none; }
+
+/* Datetime boxes: full width of their field. */
+.date { color-scheme: light dark; }
+
+/* The preview: the real bar or popup on a paper backdrop. */
+.stage { display: flex; flex-direction: column; gap: 16px; padding: 16px; background: var(--paper-2); border-radius: 0 0 12px 12px; min-width: 0; }
+.stagePopup { align-items: center; padding: 24px 16px; }
+.stageBar { padding: 0; overflow: hidden; }
+.stageNote { margin: 0; padding: 0 20px 16px; font-size: 13px; line-height: 19px; color: var(--muted); }
+
+/* The list: status words under the chip, row actions side by side. */
+.when { display: block; margin-top: 4px; font-size: 12.5px; line-height: 18px; color: var(--muted); white-space: nowrap; }
+.rowActions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.rowError { margin: 4px 0 0; font-size: 13px; line-height: 19px; font-weight: 600; color: var(--danger); white-space: normal; text-align: right; max-width: 260px; margin-left: auto; }
+.titleCell { white-space: normal !important; min-width: 180px; max-width: 320px; overflow-wrap: anywhere; }

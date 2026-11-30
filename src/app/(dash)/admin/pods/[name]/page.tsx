@@ -1,0 +1,383 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { PageCrumb } from '@/components/dash/page-crumb';
+import { StateChip } from '@/components/dash/state-chip';
+import { Badge, type BadgeTone } from '@/components/ui/badge';
+import { Callout } from '@/components/ui/callout';
+import { KvList } from '@/components/ui/kv-list';
+import { EmptyState } from '@/components/ui/states';
+import { TableBox, tableCell } from '@/components/ui/table-box';
+import { agoText } from '@/app/(dash)/pods/pod-summary';
+import { HOST_LABEL } from '@/app/(dash)/pods/[name]/_components/pod-view';
+import { requireAdminPage } from '@/lib/auth/require';
+import { auditKind, auditText } from '@/lib/admin/audit-text';
+import { getAdminPodDetail, type AdminPodDetail, type AdminRecord, type AdminRequest } from '@/lib/admin/pod-detail';
+import { routeName } from '@/lib/admin/route';
+import { getDeps } from '@/lib/deps';
+import { daysLeftText } from '@/lib/pods/lifecycle';
+import { syncLabel } from '@/lib/pods/sync-state';
+import { REASON_LABEL, REPORT_STATUS } from '../../reports/labels';
+import { adminMetaFor } from '../../shell';
+import { AdminPage, Panel, Section, When, fullDay } from '../../ops-ui';
+import { PodActions } from './pod-actions';
+import s from '../../ops.module.css';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+export async function generateMetadata({ params }: { params: Promise<{ name: string }> }) {
+  const name = routeName((await params).name);
+  return adminMetaFor(name ? `${name}.podu.dev` : 'Pod');
+}
+
+const SYNC_TONE: Record<AdminRecord['sync']['kind'], BadgeTone> = { live: 'ok', waiting: 'info', refused: 'bad', removed: 'outline' };
+const syncWord = (r: AdminRecord) => (r.sync.kind === 'removed' ? 'Out of DNS (taken down)' : syncLabel(r.sync));
+const REQUEST_KIND: Record<AdminRequest['kind'], string> = { ns: 'Nameservers', mx: 'Email (MX)', name: 'Name' };
+const REQUEST_STATUS: Record<AdminRequest['status'], { word: string; tone: BadgeTone }> = {
+  open: { word: 'Open', tone: 'info' },
+  approved: { word: 'Approved', tone: 'ok' },
+  rejected: { word: 'Declined', tone: 'outline' },
+};
+
+function scanText(d: AdminPodDetail, now: Date) {
+  const scan = d.pod.lastScan;
+  if (!scan) return <span className={s.muted}>Not scanned yet</span>;
+  const words = [scan.resolves ? 'resolves' : 'does not resolve', scan.reaches === false ? 'not reaching a site' : scan.reaches ? 'reaches a site' : null, scan.safe_browsing ? 'flagged by Safe Browsing' : null]
+    .filter(Boolean)
+    .join(', ');
+  return (
+    <>
+      <When iso={scan.at} text={agoText(scan.at, now)} />: {words}
+    </>
+  );
+}
+
+function pointsTo(d: AdminPodDetail): React.ReactNode {
+  const root = d.pod.records['@'];
+  if (d.pod.host === null || !root) return <span className={s.muted}>Not pointed yet</span>;
+  const value = root.CNAME ?? root.A?.join(', ') ?? root.NS?.join(', ');
+  return value ? <span className={s.mono}>{value}</span> : <span className={s.muted}>Nothing at the pod name</span>;
+}
+
+function Facts({ d, now }: { d: AdminPodDetail; now: Date }) {
+  const p = d.pod;
+  const reserved = p.state.key === 'reserved' && p.reservedUntil;
+  return (
+    <KvList
+      items={[
+        {
+          key: 'owner',
+          label: 'Owner',
+          value: (
+            <span className={s.badges}>
+              <Link href={`/admin/users?q=${encodeURIComponent(d.owner.login)}`} className={s.cellLink}>
+                @{d.owner.login}
+              </Link>
+              {d.owner.banned && <Badge tone="bad">Banned</Badge>}
+            </span>
+          ),
+        },
+        { key: 'state', label: 'State', value: <StateChip state={p.state} /> },
+        { key: 'host', label: 'Host', value: p.host ? (HOST_LABEL[p.host] ?? p.host) : <span className={s.muted}>Not chosen yet</span> },
+        { key: 'points', label: 'Points to', value: pointsTo(d) },
+        { key: 'claimed', label: 'Claimed', value: <When iso={p.createdAt} /> },
+        { key: 'pointed', label: 'First pointed', value: p.pointedAt ? <When iso={p.pointedAt} /> : <span className={s.muted}>Not yet</span> },
+        {
+          key: 'reserved',
+          label: 'Reserved until',
+          value: reserved ? (
+            <>
+              <When iso={p.reservedUntil} text={fullDay(p.reservedUntil!)} />
+              <span className={s.cellSub}>{daysLeftText(p.state.daysLeft ?? 0)}</span>
+            </>
+          ) : (
+            <span className={s.muted}>–</span>
+          ),
+        },
+        { key: 'synced', label: 'Last DNS sync', value: p.dnsSyncedAt ? <When iso={p.dnsSyncedAt} text={agoText(p.dnsSyncedAt, now)} /> : <span className={s.muted}>Not yet</span> },
+        { key: 'scan', label: 'Last scan', value: scanText(d, now) },
+        {
+          key: 'error',
+          label: 'DNS error',
+          value: p.dnsError ? (
+            <span className={s.mono}>
+              {p.dnsError.permanent ? 'Refused: ' : 'Retrying: '}
+              {p.dnsError.text}
+            </span>
+          ) : (
+            <span className={s.muted}>None</span>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+function RecordsTable({ d }: { d: AdminPodDetail }) {
+  if (d.records.length === 0) {
+    return (
+      <EmptyState title="No records" icon="globe" level={3}>
+        {d.pod.state.key === 'reserved' ? 'Reserved and not pointed yet.' : 'This pod has no records stored.'}
+      </EmptyState>
+    );
+  }
+  return (
+    <TableBox label="Records table">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Type</th>
+            <th scope="col">Value</th>
+            <th scope="col">In DNS</th>
+          </tr>
+        </thead>
+        <tbody>
+          {d.records.map((r, i) => (
+            <tr key={`${r.type}-${r.name}-${i}`}>
+              <td>
+                <span className={s.mono}>{r.name}</span>
+              </td>
+              <td>
+                <Badge tone="outline">{r.type}</Badge>
+              </td>
+              <td className={tableCell.wrap}>
+                <span className={`${s.mono} ${s.wrapText}`}>{r.value}</span>
+              </td>
+              <td className={tableCell.wrap}>
+                <Badge tone={SYNC_TONE[r.sync.kind]}>{syncWord(r)}</Badge>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableBox>
+  );
+}
+
+function JournalTable({ d, now }: { d: AdminPodDetail; now: Date }) {
+  if (d.journal.length === 0) {
+    return (
+      <p className={s.note}>
+        {d.journaled
+          ? 'No journal rows: Podu has written nothing for this pod yet, or everything was removed.'
+          : 'The DNS provider in use keeps no write journal (Azure DNS until the cutover). The pod’s own state shows whether its records are in DNS.'}
+      </p>
+    );
+  }
+  return (
+    <TableBox label="DNS journal table">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Type</th>
+            <th scope="col">Name</th>
+            <th scope="col">Value</th>
+            <th scope="col">Written</th>
+          </tr>
+        </thead>
+        <tbody>
+          {d.journal.map((j) => (
+            <tr key={j.id}>
+              <td>
+                <Badge tone="outline">{j.type}</Badge>
+              </td>
+              <td>
+                <span className={s.mono}>{j.name}</span>
+              </td>
+              <td className={tableCell.wrap}>
+                <span className={`${s.mono} ${s.wrapText}`}>{j.value}</span>
+              </td>
+              <td>
+                <When iso={j.writtenAt} text={agoText(j.writtenAt, now)} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableBox>
+  );
+}
+
+export default async function AdminPodPage({ params }: { params: Promise<{ name: string }> }) {
+  const { name: raw } = await params;
+  await requireAdminPage(`/admin/pods/${encodeURIComponent(raw)}`);
+  const name = routeName(raw);
+  if (name === null) notFound();
+  const now = new Date();
+  const d = await getAdminPodDetail(getDeps(), name, now);
+  if (!d) notFound();
+  const p = d.pod;
+  const addr = `${p.name}.podu.dev`;
+  return (
+    <AdminPage
+      title={addr}
+      sub={
+        <>
+          Owned by @{d.owner.login}. Claimed {agoText(p.createdAt, now)}.
+        </>
+      }
+    >
+      <PageCrumb label={addr} />
+      <PodActions name={p.name} {...d.actions} />
+
+      {p.state.key === 'reserved' && p.reservedUntil && (
+        <Callout tone="info" title="Not pointed yet.">
+          Released on {fullDay(p.reservedUntil)} ({daysLeftText(p.state.daysLeft ?? 0).toLowerCase()}) unless the owner points it first.
+        </Callout>
+      )}
+      {p.status === 'suspended' && (
+        <Callout
+          tone="bad"
+          title="Taken down."
+          action={
+            d.owner.banned ? (
+              <Link href={`/admin/users?q=${encodeURIComponent(d.owner.login)}&filter=banned`} className={s.tapLink}>
+                Open in Users
+              </Link>
+            ) : undefined
+          }
+        >
+          {d.owner.banned
+            ? 'Its records are out of DNS. The owner is banned: lift the ban before you can restore it. Release frees the name.'
+            : 'Its records are out of DNS. Restore puts them back; Release frees the name.'}
+        </Callout>
+      )}
+      {p.dnsError?.permanent && p.status !== 'suspended' && (
+        <Callout tone="warn" title="The DNS provider refused its records.">
+          The sync won’t retry this one. Fix the cause, then Re-sync.
+        </Callout>
+      )}
+
+      <Panel id="facts" title="The pod">
+        <div className={s.panelBody}>
+          <Facts d={d} now={now} />
+        </div>
+      </Panel>
+
+      <Section id="records" title="Records">
+        <RecordsTable d={d} />
+      </Section>
+
+      {d.shared.length > 0 && (
+        <Section id="shared" title="Shared verification values">
+          <TableBox label="Shared verification values table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Value</th>
+                  <th scope="col">Expires</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.shared.map((v) => (
+                  <tr key={v.id}>
+                    <td>
+                      <span className={s.mono}>{v.name}</span>
+                    </td>
+                    <td className={tableCell.wrap}>
+                      <span className={`${s.mono} ${s.wrapText}`}>{v.value}</span>
+                    </td>
+                    <td>
+                      <When iso={v.expiresAt} text={fullDay(v.expiresAt)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableBox>
+        </Section>
+      )}
+
+      <Section id="journal" title="DNS journal" aside={<Link href={`/admin/dns?q=${encodeURIComponent(p.name)}#journal`} className={s.tapLink}>Whole journal</Link>}>
+        <JournalTable d={d} now={now} />
+      </Section>
+
+      <div className={s.grid}>
+        <Panel id="reports" title="Reports">
+          {d.reports.length === 0 ? (
+            <div className={s.panelBody}>
+              <p className={s.note}>No abuse reports about this name.</p>
+            </div>
+          ) : (
+            <ul className={s.list}>
+              {d.reports.map((r) => (
+                <li key={r.id}>
+                  <span className={s.grow}>
+                    <Link href={`/admin/reports/${r.id}`} className={s.cellLink}>
+                      Report {r.id}
+                    </Link>
+                    : {REASON_LABEL[r.reason] ?? r.reason} <Badge tone={REPORT_STATUS[r.status].tone}>{REPORT_STATUS[r.status].word}</Badge>
+                  </span>
+                  <span className={s.when}>
+                    <When iso={r.createdAt} text={agoText(r.createdAt, now)} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel id="requests" title="Requests">
+          {d.requests.length === 0 ? (
+            <div className={s.panelBody}>
+              <p className={s.note}>No name, nameserver or email requests.</p>
+            </div>
+          ) : (
+            <ul className={s.list}>
+              {d.requests.map((r) => (
+                <li key={`${r.kind}-${r.id}`}>
+                  <span className={s.grow}>
+                    <b>{REQUEST_KIND[r.kind]}</b> <Badge tone={REQUEST_STATUS[r.status].tone}>{REQUEST_STATUS[r.status].word}</Badge>
+                    <span className={`${s.cellSub} ${s.mono}`}>{r.summary}</span>
+                    {r.note && <span className={s.cellSub}>Note: {r.note}</span>}
+                  </span>
+                  <span className={s.when}>
+                    <When iso={r.createdAt} text={agoText(r.createdAt, now)} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+
+      <Section id="history" title="History" aside={<Link href={`/admin/audit?pod=${encodeURIComponent(p.name)}`} className={s.tapLink}>Full audit log</Link>}>
+        {d.audit.length === 0 ? (
+          <p className={s.note}>Nothing in the audit log for this name (it keeps 30 days).</p>
+        ) : (
+          <TableBox label="History table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">When</th>
+                  <th scope="col">Who</th>
+                  <th scope="col">What</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.audit.map((a) => {
+                  const k = auditKind(a.action);
+                  return (
+                    <tr key={a.id}>
+                      <td>
+                        <When iso={a.at} text={agoText(a.at, now)} />
+                      </td>
+                      <td className={s.ownerCell}>{a.actor}</td>
+                      <td className={tableCell.wrap}>
+                        <span className={s.badges}>
+                          <Badge tone={k.tone}>{k.word}</Badge>
+                          <span className={s.wrapText}>{auditText(a)}</span>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableBox>
+        )}
+      </Section>
+    </AdminPage>
+  );
+}

@@ -1,0 +1,26 @@
+/* Buttons: pills, 44 px tall everywhere (touch targets), Podu tokens only. */
+.primary, .secondary, .danger, .link, .ghost, .dangerFill, .dark {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 24px; border-radius: 999px; border: 1.5px solid transparent;
+  font: 600 16px/1 var(--body); text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.primary { background: var(--pea); color: var(--on-pea); }
+.primary:hover { background: color-mix(in srgb, var(--pea) 88%, var(--ink)); }
+.secondary { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
+.secondary:hover { border-color: var(--control); }
+.danger { background: var(--surface); color: var(--danger); border-color: var(--danger); }
+.dangerFill { background: var(--danger); color: var(--surface); }
+.dangerFill:hover { background: color-mix(in srgb, var(--danger) 88%, var(--ink)); }
+.dark { background: var(--night); color: var(--on-night); }
+.ghost { background: none; color: var(--ink); }
+.ghost:hover { background: var(--paper-2); }
+.link { background: none; color: var(--bridge); padding: 0 8px; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
+/* Compact: smaller type and padding, same 44 px target. Add next to a variant: `${btn.secondary} ${btn.sm}`. */
+.sm { padding: 0 14px; font-size: 14px; gap: 6px; }
+/* Icon only: a 44 px circle; give it an aria-label. */
+.icon { width: 44px; padding: 0; }
+.primary:disabled, .secondary:disabled, .danger:disabled, .link:disabled, .ghost:disabled, .dangerFill:disabled, .dark:disabled,
+.primary[aria-disabled='true'], .secondary[aria-disabled='true'], .danger[aria-disabled='true'], .dangerFill[aria-disabled='true'] {
+  background: var(--paper-2); color: var(--faint); border-color: var(--line); cursor: not-allowed;
+}
+.link:disabled { background: none; }
