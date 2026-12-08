@@ -38,7 +38,7 @@ export type BackupTableDef = {
 const KEPT_REQUESTS: ('open' | 'approved')[] = ['open', 'approved'];
 const without = (columns: Record<string, PgColumn>, ...fields: string[]) =>
   Object.fromEntries(Object.entries(columns).filter(([field]) => !fields.includes(field))) as Record<string, PgColumn>;
-const podColumns = without(getTableColumns(pods), 'lastScan');
+const podColumns = without(getTableColumns(pods), 'lastScan', 'aiCheck', 'retargetedAt');
 const announcementColumns = without(getTableColumns(announcements), 'createdBy', 'updatedBy');
 
 const githubAccountsFromUsers = sql`insert into ${providerAccounts} (user_id, provider, provider_account_id, login, account_created_at, last_login_at)

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { pods, users } from '@/db/schema';
-import { runScan } from '@/lib/cron/scan';
+import { aiUsage, pods, users } from '@/db/schema';
+import { AI_CHECKS_PER_RUN, FIRST_WEEK_DAYS, FIRST_WEEK_RESCAN_HOURS, aiEligible, runScan } from '@/lib/cron/scan';
+import type { AiClient } from '@/lib/security/ai-page-check';
 import { FakeDnsProvider } from '@/lib/dns/fake';
 import { RecordingMailer } from '@/lib/mail/types';
 import { getPublicPod } from '@/lib/pods/queries';
@@ -308,5 +309,259 @@ describe('runScan', () => {
     expect(mailer.sent.length).toBe(mails);
     expect(JSON.stringify(first)).not.toMatch(PERSONAL);
     expect(Object.values(first).every((v) => typeof v === 'number' || typeof v === 'boolean')).toBe(true);
+  });
+
+  describe('first week: daily re-check', () => {
+    const HOUR = 3_600_000;
+    const hoursAgo = (h: number) => new Date(NOW.getTime() - h * HOUR);
+    const scannedAt = (at: Date) => ({ at: at.toISOString(), safe_browsing: false, resolves: true, reaches: true });
+    const wasScanned = async (id: number) => (await podById(db, id)).lastScan?.at === NOW.toISOString();
+
+    it('states the numbers: 7 days, every 20 hours', () => {
+      expect(FIRST_WEEK_DAYS).toBe(7);
+      expect(FIRST_WEEK_RESCAN_HOURS).toBe(20);
+    });
+
+    it('a pod pointed 2 days ago is due 21 hours after its last scan, not 10 hours after', async () => {
+      const { deps } = mk();
+      const u = await mkUser(db);
+      const due = await mkPod(db, u.id, { pointedAt: daysAgo(2), lastScan: scannedAt(hoursAgo(21)) });
+      const fresh = await mkPod(db, u.id, { pointedAt: daysAgo(2), lastScan: scannedAt(hoursAgo(10)) });
+      expect((await runScan(deps, { fetch: network(healthy(due.name)).impl })).scanned).toBe(1);
+      expect(await wasScanned(due.id)).toBe(true);
+      expect(await wasScanned(fresh.id)).toBe(false);
+    });
+
+    it('a pod pointed 10 days ago and scanned 2 days ago is not due', async () => {
+      const { deps } = mk();
+      const u = await mkUser(db);
+      const p = await mkPod(db, u.id, { pointedAt: daysAgo(10), lastScan: scannedAt(daysAgo(2)) });
+      expect((await runScan(deps, { fetch: network({}).impl })).scanned).toBe(0);
+      expect(await wasScanned(p.id)).toBe(false);
+    });
+
+    it('a retarget starts a new first week: pointed long ago, retargeted 3 days ago, scanned 21 hours ago is due', async () => {
+      const { deps } = mk();
+      const u = await mkUser(db);
+      const p = await mkPod(db, u.id, { pointedAt: daysAgo(60), retargetedAt: daysAgo(3), lastScan: scannedAt(hoursAgo(21)) });
+      expect((await runScan(deps, { fetch: network({}).impl })).scanned).toBe(1);
+      expect(await wasScanned(p.id)).toBe(true);
+    });
+
+    it('retargeted after its last scan is due at once, even an old pod scanned an hour before', async () => {
+      const { deps } = mk();
+      const u = await mkUser(db);
+      const p = await mkPod(db, u.id, { pointedAt: daysAgo(60), retargetedAt: hoursAgo(0.5), lastScan: scannedAt(hoursAgo(1)) });
+      const before = await mkPod(db, u.id, { pointedAt: daysAgo(60), retargetedAt: hoursAgo(2), lastScan: scannedAt(hoursAgo(1)) });
+      expect((await runScan(deps, { fetch: network({}).impl })).scanned).toBe(1);
+      expect(await wasScanned(p.id)).toBe(true);
+      expect(await wasScanned(before.id)).toBe(false);
+    });
+
+    it('a never-scanned pod is due', async () => {
+      const { deps } = mk();
+      const u = await mkUser(db);
+      const p = await mkPod(db, u.id, { pointedAt: hoursAgo(1) });
+      expect((await runScan(deps, { fetch: network({}).impl })).scanned).toBe(1);
+      expect(await wasScanned(p.id)).toBe(true);
+    });
+
+    it('order: never scanned first, then retargeted since the last scan, then the oldest last scan', async () => {
+      const { deps } = mk();
+      const u = await mkUser(db);
+      const old = [];
+      for (let i = 0; i < 24; i++) old.push(await mkPod(db, u.id, { lastScan: scannedAt(daysAgo(30 + i)) }));
+      const retargeted = await mkPod(db, u.id, { pointedAt: daysAgo(60), retargetedAt: hoursAgo(0.5), lastScan: scannedAt(hoursAgo(1)) });
+      const never = await mkPod(db, u.id);
+      expect((await runScan(deps, { fetch: network({}).impl })).scanned).toBe(25);
+      expect(await wasScanned(never.id)).toBe(true);
+      expect(await wasScanned(retargeted.id)).toBe(true);
+      expect(await wasScanned(old[0].id)).toBe(false);
+      expect(await wasScanned(old[23].id)).toBe(true);
+    });
+  });
+
+  describe('AI page check (first week only, flags for the admin only)', () => {
+    const HOUR = 3_600_000;
+    const USAGE = { input_tokens: 1000, output_tokens: 50 };
+    type V = { verdict: 'phishing' | 'suspicious' | 'clean'; brand: string | null; reason: string };
+    function fakeAi(...verdicts: V[]) {
+      const pages: string[] = [];
+      const signals: (AbortSignal | undefined)[] = [];
+      const client: AiClient = {
+        messages: {
+          create: vi.fn(async (p, o) => {
+            pages.push(p.messages[0].content);
+            signals.push(o?.signal);
+            const v = verdicts.length > 1 ? verdicts.shift()! : verdicts[0];
+            return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(v) }], usage: USAGE };
+          }),
+        },
+      };
+      return { client, pages, signals };
+    }
+    const PHISH: V = { verdict: 'phishing', brand: 'Example Bank', reason: 'A bank sign-in form posting to another host.' };
+    const CLEAN: V = { verdict: 'clean', brand: null, reason: 'A personal portfolio.' };
+    function site(names: string[], page = '<title>Hi</title>') {
+      const n: Net = { dns: {}, https: {} };
+      for (const name of names) {
+        n.dns![host(name)] = ['A'];
+        n.https![host(name)] = 200;
+      }
+      const inner = network(n);
+      const impl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'GET') return new Response(page, { headers: { 'content-type': 'text/html' } });
+        return inner.impl(input, init);
+      }) as typeof fetch;
+      return impl;
+    }
+    const newPod = (userId: number, over = {}) => mkPod(db, userId, { pointedAt: new Date(NOW.getTime() - 2 * HOUR), ...over });
+
+    it('a new healthy pod gets checked; a phishing verdict is stored with flaggedAt, audit-logged and mailed to the admin once', async () => {
+      const { deps, mailer } = mk();
+      const u = await mkUser(db);
+      const p = await newPod(u.id);
+      const ai = fakeAi(PHISH);
+      const s = await runScan(deps, { fetch: site([p.name]), ai: ai.client });
+      expect(s).toMatchObject({ scanned: 1, healthy: 1, suspended: 0, aiChecked: 1, aiFlagged: 1, aiSkipped: 0 });
+      const row = await podById(db, p.id);
+      expect(row.status).toBe('active');
+      expect(row.aiCheck).toEqual({ at: NOW.toISOString(), verdict: 'phishing', brand: 'Example Bank', reason: PHISH.reason, url: `https://${host(p.name)}/`, flaggedAt: NOW.toISOString() });
+      expect(await auditFor(db, p.name)).toMatchObject([{ action: 'pod.ai_flagged', actor: 'system', after: { verdict: 'phishing', brand: 'Example Bank' } }]);
+      expect(mailer.sent.map((m) => m.to)).toEqual(['owner-admin@example.org']);
+      expect(mailer.sent[0].subject).toBe(`AI page check flagged ${host(p.name)}`);
+      expect(mailer.sent[0].text).toContain('Nothing was changed. Review the pod and take it down if needed.');
+      expect(mailer.sent[0].text).toContain(`/admin/pods/${p.name}`);
+      expect(await db.select().from(aiUsage)).toMatchObject([{ calls: 1 }]);
+
+      const later = new Date(NOW.getTime() + 21 * HOUR);
+      const s2 = await runScan({ ...deps, now: () => later }, { fetch: site([p.name]), ai: ai.client });
+      expect(s2).toMatchObject({ scanned: 1, aiChecked: 1, aiFlagged: 1 });
+      expect((await podById(db, p.id)).aiCheck).toMatchObject({ at: later.toISOString(), flaggedAt: NOW.toISOString() });
+      expect(mailer.sent).toHaveLength(1);
+      expect(await auditFor(db, p.name)).toHaveLength(1);
+    });
+
+    it('a clean result clears the flag; flagged again later mails again', async () => {
+      const { deps, mailer } = mk();
+      const u = await mkUser(db);
+      const p = await newPod(u.id, { aiCheck: { at: new Date(NOW.getTime() - 21 * HOUR).toISOString(), verdict: 'suspicious', reason: 'x', url: 'https://x/', flaggedAt: new Date(NOW.getTime() - 21 * HOUR).toISOString() } });
+      await runScan(deps, { fetch: site([p.name]), ai: fakeAi(CLEAN).client });
+      expect((await podById(db, p.id)).aiCheck).not.toHaveProperty('flaggedAt');
+      expect(mailer.sent).toHaveLength(0);
+      const later = new Date(NOW.getTime() + 21 * HOUR);
+      await runScan({ ...deps, now: () => later }, { fetch: site([p.name]), ai: fakeAi(PHISH).client });
+      expect((await podById(db, p.id)).aiCheck).toMatchObject({ flaggedAt: later.toISOString() });
+      expect(mailer.sent).toHaveLength(1);
+    });
+
+    it('never suspends, never touches DNS, never mails the owner, never runs on old pods', async () => {
+      const { deps, dns, mailer } = mk();
+      const u = await mkUser(db);
+      const old = await mkPod(db, u.id, { pointedAt: new Date(NOW.getTime() - 30 * 86_400_000) });
+      const fresh = await newPod(u.id);
+      const ai = fakeAi(PHISH);
+      const s = await runScan(deps, { fetch: site([old.name, fresh.name]), ai: ai.client });
+      expect(s).toMatchObject({ scanned: 2, healthy: 2, aiChecked: 1, suspended: 0 });
+      expect(ai.pages).toHaveLength(1);
+      expect(ai.pages[0]).toContain(host(fresh.name));
+      expect((await podById(db, old.id)).aiCheck).toBeNull();
+      expect(dns.calls).toEqual([]);
+      expect(mailer.sent.every((m) => m.to !== u.email)).toBe(true);
+    });
+
+    it('not reaching, or suspended by Safe Browsing: no AI check', async () => {
+      const u = await mkUser(db);
+      const down = await newPod(u.id);
+      const flagged = await newPod(u.id, { records: { '@': { CNAME: 'evil.example.net' } } });
+      const { deps } = mk(['evil.example.net']);
+      const ai = fakeAi(CLEAN);
+      const s = await runScan(deps, { fetch: site([flagged.name]), ai: ai.client });
+      expect(s).toMatchObject({ suspended: 1, broken: 1, aiChecked: 0 });
+      expect(ai.pages).toEqual([]);
+      expect((await podById(db, down.id)).aiCheck).toBeNull();
+    });
+
+    it(`at most ${AI_CHECKS_PER_RUN} checks per run; the rest count as skipped and stay eligible`, async () => {
+      const { deps } = mk();
+      const u = await mkUser(db);
+      const ps = [];
+      for (let i = 0; i < 9; i++) ps.push(await newPod(u.id));
+      const ai = fakeAi(CLEAN);
+      const s = await runScan(deps, { fetch: site(ps.map((p) => p.name)), ai: ai.client });
+      expect(s).toMatchObject({ scanned: 9, aiChecked: AI_CHECKS_PER_RUN, aiSkipped: 9 - AI_CHECKS_PER_RUN });
+      const rows = await Promise.all(ps.map((p) => podById(db, p.id)));
+      const unchecked = rows.filter((r) => r.aiCheck === null);
+      expect(unchecked).toHaveLength(3);
+      for (const r of unchecked) expect(aiEligible(r, NOW)).toBe(true);
+    });
+
+    it('only with 20 s of the run left', async () => {
+      const { deps } = mk();
+      const u = await mkUser(db);
+      const p = await newPod(u.id);
+      const ai = fakeAi(CLEAN);
+      const s = await runScan(deps, { fetch: site([p.name]), ai: ai.client, budgetMs: 30_000, elapsedMs: () => 15_000 });
+      expect(s).toMatchObject({ scanned: 1, aiChecked: 0, aiSkipped: 1 });
+    });
+
+    it('the check gets a deadline: the time left minus 5 s, passed to the page reads and the model call', async () => {
+      const { deps } = mk();
+      const u = await mkUser(db);
+      const p = await newPod(u.id);
+      const ai = fakeAi(CLEAN);
+      const timeout = vi.spyOn(AbortSignal, 'timeout');
+      const s = await runScan(deps, { fetch: site([p.name]), ai: ai.client, budgetMs: 30_000, elapsedMs: () => 8_000 });
+      expect(s).toMatchObject({ aiChecked: 1 });
+      expect(timeout).toHaveBeenCalledWith(17_000);
+      const deadline = timeout.mock.results[timeout.mock.calls.findIndex((c) => c[0] === 17_000)].value as AbortSignal;
+      expect(ai.signals).toEqual([deadline]);
+    });
+
+    it('no key (null client): scans as before, logs once without values, nothing stored', async () => {
+      const { deps } = mk();
+      const u = await mkUser(db);
+      const a = await newPod(u.id);
+      const b = await newPod(u.id);
+      const s = await runScan(deps, { fetch: site([a.name, b.name]), ai: null });
+      expect(s).toMatchObject({ scanned: 2, healthy: 2, aiChecked: 0, aiSkipped: 2 });
+      const logs = vi.mocked(console.error).mock.calls.map((c) => c.join(' ')).filter((l) => l.includes('AI'));
+      expect(logs).toEqual(['AI page check is off (no key): new pods were only scanned']);
+    });
+
+    it('cap reached: no call, skipped', async () => {
+      const { deps } = mk();
+      const u = await mkUser(db);
+      const p = await newPod(u.id);
+      await db.insert(aiUsage).values({ month: '2027-03', costMicroUsd: 10_000_000 });
+      const ai = fakeAi(PHISH);
+      expect(await runScan(deps, { fetch: site([p.name]), ai: ai.client })).toMatchObject({ aiChecked: 0, aiSkipped: 1 });
+      expect(ai.pages).toEqual([]);
+    });
+
+    it('a model failure does not fail the scan: the pod stays healthy, counted as skipped', async () => {
+      const { deps } = mk();
+      const u = await mkUser(db);
+      const p = await newPod(u.id);
+      const client: AiClient = { messages: { create: async () => { throw new TypeError('boom'); } } };
+      expect(await runScan(deps, { fetch: site([p.name]), ai: client })).toMatchObject({ healthy: 1, failed: 0, aiSkipped: 1 });
+      expect((await podById(db, p.id)).status).toBe('active');
+    });
+
+    it('eligibility: first week, then every 20 hours, and again after a retarget', () => {
+      const at = (h: number) => new Date(NOW.getTime() - h * HOUR);
+      const check = (h: number) => ({ at: at(h).toISOString(), verdict: 'clean' as const, reason: 'ok', url: 'https://x/' });
+      expect(aiEligible({ pointedAt: at(24 * 8), retargetedAt: null, aiCheck: null }, NOW)).toBe(false);
+      expect(aiEligible({ pointedAt: null, retargetedAt: null, aiCheck: null }, NOW)).toBe(false);
+      expect(aiEligible({ pointedAt: at(48), retargetedAt: null, aiCheck: null }, NOW)).toBe(true);
+      expect(aiEligible({ pointedAt: at(48), retargetedAt: null, aiCheck: check(10) }, NOW)).toBe(false);
+      expect(aiEligible({ pointedAt: at(48), retargetedAt: null, aiCheck: check(21) }, NOW)).toBe(true);
+      expect(aiEligible({ pointedAt: at(24 * 30), retargetedAt: at(1), aiCheck: check(2) }, NOW)).toBe(true);
+    });
+  });
+
+  it('the summary includes the AI counts, numbers only', async () => {
+    const { deps } = mk();
+    expect(await runScan(deps, { fetch: network({}).impl, ai: null })).toMatchObject({ aiChecked: 0, aiFlagged: 0, aiSkipped: 0 });
   });
 });

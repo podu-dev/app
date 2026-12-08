@@ -55,7 +55,7 @@ describe('GET /api/pods', () => {
     expect(r.status).toBe(200);
     expect(r.headers.get('cache-control')).toBe('no-store');
     const b = await r.json();
-    expect(b.limit).toBe(5);
+    expect(b.limit).toBe(15);
     expect(b.pods.map((p: { name: string }) => p.name)).toEqual(['readme']);
   });
   it('limit is the personal limit when one is set', async () => {

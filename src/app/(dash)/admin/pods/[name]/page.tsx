@@ -16,6 +16,7 @@ import { routeName } from '@/lib/admin/route';
 import { getDeps } from '@/lib/deps';
 import { daysLeftText } from '@/lib/pods/lifecycle';
 import { syncLabel } from '@/lib/pods/sync-state';
+import { aiFlagged, flaggedVerdict } from '@/lib/security/ai-flag';
 import { REASON_LABEL, REPORT_STATUS } from '../../reports/labels';
 import { adminMetaFor } from '../../shell';
 import { AdminPage, Panel, Section, When, fullDay } from '../../ops-ui';
@@ -48,6 +49,30 @@ function scanText(d: AdminPodDetail, now: Date) {
   return (
     <>
       <When iso={scan.at} text={agoText(scan.at, now)} />: {words}
+    </>
+  );
+}
+
+const AI_VERDICT: Record<NonNullable<AdminPodDetail['pod']['aiCheck']>['verdict'], { word: string; tone: BadgeTone }> = {
+  phishing: { word: 'Phishing', tone: 'bad' },
+  suspicious: { word: 'Suspicious', tone: 'warn' },
+  clean: { word: 'Clean', tone: 'ok' },
+  unreadable: { word: 'Could not read', tone: 'outline' },
+};
+
+function aiCheckText(d: AdminPodDetail, now: Date) {
+  const c = d.pod.aiCheck;
+  if (!c) return <span className={s.muted}>Not checked</span>;
+  const v = AI_VERDICT[c.verdict];
+  return (
+    <>
+      <span className={s.badges}>
+        <Badge tone={v.tone}>{v.word}</Badge>
+        {aiFlagged(c) && !flaggedVerdict(c) && <Badge tone="warn">Still flagged</Badge>}
+        {c.brand && <span>Brand: {c.brand}</span>}
+        <When iso={c.at} text={agoText(c.at, now)} />
+      </span>
+      <span className={s.cellSub}>{c.reason}</span>
     </>
   );
 }
@@ -96,6 +121,7 @@ function Facts({ d, now }: { d: AdminPodDetail; now: Date }) {
         },
         { key: 'synced', label: 'Last DNS sync', value: p.dnsSyncedAt ? <When iso={p.dnsSyncedAt} text={agoText(p.dnsSyncedAt, now)} /> : <span className={s.muted}>Not yet</span> },
         { key: 'scan', label: 'Last scan', value: scanText(d, now) },
+        { key: 'ai', label: 'AI page check', value: aiCheckText(d, now) },
         {
           key: 'error',
           label: 'DNS error',

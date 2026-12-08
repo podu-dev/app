@@ -41,7 +41,7 @@ describe('inline markup', () => {
 describe('toMarkdown', () => {
   it.each(POLICIES.map((p) => [p.slug, p] as const))('%s: title, date, summary, every heading and the licence line', (_slug, p) => {
     const md = toMarkdown(p);
-    expect(md.startsWith(`# ${p.title}\n\nLast updated: 26 November 2026\n\n> `)).toBe(true);
+    expect(md.startsWith(`# ${p.title}\n\nLast updated: 8 December 2026\n\n> `)).toBe(true);
     for (const s of p.sections) expect(md).toContain(`\n## ${s.heading}\n`);
     const source = '[github.com/podu-dev/app](https://github.com/podu-dev/app)' + (p.slug === 'security' ? ' (SECURITY.md)' : '');
     expect(md).toContain(`This policy is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Source: ${source}.`);

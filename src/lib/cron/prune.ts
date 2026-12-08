@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, isNull, lt, not, notExists, or, sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
-import { abuseReports, adminSessions, admins, auditLog, deskOutbox, mxRequests, nameRequests, nsRequests, pods, rateLimits, users } from '@/db/schema';
-import { KEEP_DAYS, RATE_LIMIT_HOURS, USER_IDLE_MONTHS } from '@/lib/retention';
+import { abuseReports, adminSessions, admins, aiUsage, auditLog, deskOutbox, mxRequests, nameRequests, nsRequests, pods, rateLimits, users } from '@/db/schema';
+import { AI_USAGE_MONTHS, KEEP_DAYS, RATE_LIMIT_HOURS, USER_IDLE_MONTHS } from '@/lib/retention';
 import { staleAdminSessions } from '@/lib/admin/session';
 import { foldIntoCounts } from '@/lib/transparency/counts';
 import type { Deps } from '@/lib/pods/service';
@@ -10,7 +10,7 @@ import { clockOf, daysBefore, monthsBefore, timeLeft, type TimeBudget } from './
 export const PRUNE_BATCH = 5000;
 const RATE_LIMIT_BUDGET_MS = 20_000;
 const RATE_LIMIT_MAX_BATCHES = 50;
-export { KEEP_DAYS, RATE_LIMIT_HOURS, USER_IDLE_MONTHS };
+export { AI_USAGE_MONTHS, KEEP_DAYS, RATE_LIMIT_HOURS, USER_IDLE_MONTHS };
 
 export type PruneOptions = TimeBudget & { batch?: number };
 export type PruneCounts = {
@@ -23,6 +23,7 @@ export type PruneCounts = {
   deskOutbox: number;
   users: number;
   adminSessions: number;
+  aiUsage: number;
 };
 
 const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`;
@@ -60,6 +61,7 @@ export async function prune(deps: Pick<Deps, 'db' | 'now'>, opts: PruneOptions =
     deskOutbox: await deleteBatch(deskOutbox, or(and(lt(deskOutbox.sentAt, keep), not(statusWaiting)), lt(deskOutbox.gaveUpAt, keep))),
     users: 0,
     adminSessions: await deleteBatch(adminSessions, staleAdminSessions(now)),
+    aiUsage: await deleteBatch(aiUsage, lt(aiUsage.month, monthsBefore(now, AI_USAGE_MONTHS).toISOString().slice(0, 7))),
   };
 
   const inTime = timeLeft(opts, RATE_LIMIT_BUDGET_MS);

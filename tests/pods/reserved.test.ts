@@ -72,7 +72,7 @@ describe('claimPod: name only, reserved', () => {
   });
 
   it('reserved pods count toward the limit', async () => {
-    const u = await mkUser();
+    const u = await mkUser({ podLimit: 5, podLimitReason: 'test' });
     const { deps } = mkDeps();
     for (let i = 0; i < 5; i++) expect((await claimPod(deps, u, { name: nm() })).ok).toBe(true);
     expect(await claimPod(deps, u, { name: nm() })).toEqual({ ok: false, status: 403, error: "You've used all 5 pods. Delete one to claim another." });

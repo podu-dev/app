@@ -19,6 +19,7 @@ const cases: [string, { subject: string; text: string }, string[]][] = [
   ['nameDecision approved', t.nameDecision('mail', true, 'Enjoy'), ['mail.podu.dev', 'Enjoy']],
   ['nameDecision rejected', t.nameDecision('mail', false), ['mail.podu.dev']],
   ['adminSafeBrowsing', t.adminSafeBrowsing('alice', 'bad.example.com'), ['alice.podu.dev', 'bad.example.com']],
+  ['adminAiFlag', t.adminAiFlag('alice', { at: '2026-11-18T12:00:00.000Z', verdict: 'suspicious', brand: 'Example Bank', reason: 'Looks like a bank login.', url: 'https://alice.podu.dev/' }), ['alice.podu.dev', 'Suspicious', 'Example Bank', 'Looks like a bank login.', 'Nothing was changed. Review the pod and take it down if needed.', '/admin/pods/alice']],
   ['adminSyncCap', t.adminSyncCap(42), ['42']],
   ['accountBanned', t.accountBanned('octo', 'Repeated phishing', ['alice', 'bob']), ['@octo', 'Repeated phishing', 'alice.podu.dev', 'bob.podu.dev', 'abuse@podu.dev']],
   ['podReserved', t.podReserved('alice', d), ['alice.podu.dev', 'Point by: 18 November 2026', 'Counts: CNAME or A record', '/pods/alice']],

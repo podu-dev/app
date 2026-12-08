@@ -88,10 +88,10 @@ describe('claimPod', () => {
     expect(r).toEqual({ ok: false, status: 403, error: "Your account can't claim pods." });
   });
 
-  it('rejects the sixth pod with 403', async () => {
-    const u = await mkUser();
+  it('rejects the pod over the limit with 403', async () => {
+    const u = await mkUser({ podLimit: 5, podLimitReason: 'test' });
     const { deps } = mkDeps();
-    for (let i = 0; i < LIMITS.podsPerUser; i++) expect((await claimPod(deps, u, { name: nm() })).ok).toBe(true);
+    for (let i = 0; i < 5; i++) expect((await claimPod(deps, u, { name: nm() })).ok).toBe(true);
     const r = await claimPod(deps, u, { name: nm() });
     expect(r).toEqual({ ok: false, status: 403, error: "You've used all 5 pods. Delete one to claim another." });
   });
@@ -106,8 +106,8 @@ describe('claimPod', () => {
     expect(lost).toEqual({ ok: false, status: 409, error: `Taken. Try ${name}-dev or ${name}codes.` });
   });
 
-  it('six parallel claims by one user: exactly five succeed', async () => {
-    const u = await mkUser();
+  it('six parallel claims by one user with a limit of 5: exactly five succeed', async () => {
+    const u = await mkUser({ podLimit: 5, podLimitReason: 'test' });
     const { deps } = mkDeps();
     const rs = await Promise.all(Array.from({ length: 6 }, () => claimPod(deps, u, { name: nm() })));
     expect(rs.filter((r) => r.ok)).toHaveLength(5);
@@ -846,5 +846,57 @@ describe('checkName', () => {
     await db.insert(pods).values({ name: 'blog', userId: u.id, host: 'vercel', records: { '@': { CNAME: 'cname.vercel-dns.com' } }, status: 'active' });
     expect(await checkName(deps, 'qz')).toMatchObject({ status: 'taken' });
     expect(await checkName(deps, 'blog')).toMatchObject({ status: 'taken' });
+  });
+});
+
+describe('updatePod: retargeted_at (a changed target is checked again as new)', () => {
+  const later = new Date(NOW.getTime() + 3 * DAY);
+  it('the first pointing sets pointed_at only', async () => {
+    const u = await mkUser();
+    const { deps } = mkDeps();
+    const name = nm();
+    expect(await pointed(deps, u, { name, ...target })).toMatchObject({ ok: true });
+    expect(await row(name)).toMatchObject({ pointedAt: NOW, retargetedAt: null });
+  });
+
+  it('a CNAME change sets it', async () => {
+    const u = await mkUser();
+    const { deps } = mkDeps();
+    const name = nm();
+    await pointed(deps, u, { name, ...target });
+    expect(await updatePod({ ...deps, now: () => later }, u, name, { host: 'netlify', target: 'x.netlify.app' })).toMatchObject({ ok: true });
+    expect(await row(name)).toMatchObject({ pointedAt: NOW, retargetedAt: later });
+  });
+
+  it('an A change sets it; the same addresses in another order do not', async () => {
+    const u = await mkUser();
+    const { deps } = mkDeps();
+    const name = nm();
+    await pointed(deps, u, { name, host: 'server', target: '8.8.8.8, 1.1.1.1' });
+    expect(await updatePod({ ...deps, now: () => later }, u, name, { host: 'server', target: '1.1.1.1, 8.8.8.8' })).toMatchObject({ ok: true });
+    expect((await row(name)).retargetedAt).toBeNull();
+    expect(await updatePod({ ...deps, now: () => later }, u, name, { host: 'server', target: '9.9.9.9' })).toMatchObject({ ok: true });
+    expect((await row(name)).retargetedAt).toEqual(later);
+  });
+
+  it('a TXT-only edit does not set it', async () => {
+    const u = await mkUser();
+    const { deps } = mkDeps();
+    const name = nm();
+    await pointed(deps, u, { name, ...target });
+    const r = await updatePod({ ...deps, now: () => later }, u, name, { ...target, txt: [{ preset: 'atproto', value: 'did=did:plc:abc' }] });
+    expect(r).toMatchObject({ ok: true });
+    expect((await row(name)).records['_atproto']).toBeDefined();
+    expect((await row(name)).retargetedAt).toBeNull();
+  });
+
+  it('an edit the provider refuses for good puts the old retargeted_at back', async () => {
+    const u = await mkUser();
+    const { deps } = mkDeps();
+    const name = nm();
+    await pointed(deps, u, { name, ...target });
+    const refusing = { applyPod: async () => { throw new DnsError('hard', false); }, listManaged: async () => [], deletePod: async () => {}, applyShared: async () => {} } as DnsProvider;
+    expect(await updatePod({ ...deps, dns: refusing, now: () => later }, u, name, { host: 'netlify', target: 'x.netlify.app' })).toMatchObject({ ok: false, status: 409 });
+    expect((await row(name)).retargetedAt).toBeNull();
   });
 });

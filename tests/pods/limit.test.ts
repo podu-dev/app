@@ -9,9 +9,9 @@ describe('effectivePodLimit', () => {
     vi.stubEnv('PRELAUNCH', '1');
     expect(effectivePodLimit({ podLimit: null })).toBe(2);
   });
-  it('launched: 5 by default', () => {
+  it('launched: the default after launch', () => {
     vi.stubEnv('PRELAUNCH', '');
-    expect(effectivePodLimit({ podLimit: null })).toBe(5);
+    expect(effectivePodLimit({ podLimit: null })).toBe(LIMITS.podsPerUser);
   });
   it('a personal limit wins either way', () => {
     vi.stubEnv('PRELAUNCH', '1');
@@ -22,7 +22,7 @@ describe('effectivePodLimit', () => {
   });
   it('the early-access note names both limits', () => {
     expect(LIMITS.earlyAccessPods).toBe(2);
-    expect(LIMITS.podsPerUser).toBe(5);
+    expect(LIMITS.podsPerUser).toBe(15);
     expect(EARLY_ACCESS_NOTE).toContain(`up to ${LIMITS.earlyAccessPods} pods`);
     expect(EARLY_ACCESS_NOTE).toContain(`then ${LIMITS.podsPerUser}`);
   });

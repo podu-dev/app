@@ -44,6 +44,6 @@ describe('a session left on another device after self-delete', () => {
     expect(await listMyNameRequests(deps, user)).toEqual([]);
     expect(await listMyNsRequests(deps, user)).toEqual([]);
     expect(await listMyMxRequests(deps, user)).toEqual([]);
-    expect(await podLimitFor(deps, u.id)).toBe(5);
+    expect(await podLimitFor(deps, u.id)).toBe(15);
   });
 });

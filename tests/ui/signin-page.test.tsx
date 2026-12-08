@@ -100,7 +100,7 @@ describe('/signin, signed out', () => {
   it('states the 30-day account-age rule and the pod limit in small text', async () => {
     const d = await page();
     expect(d.body.textContent).toContain('Your GitHub account must be at least 30 days old.');
-    expect(d.body.textContent).toContain('Up to 5 pods per account.');
+    expect(d.body.textContent).toContain('Up to 15 pods per account.');
   });
 
   it('early access (PRELAUNCH=1): the pod limit line says 2, the early-access default', async () => {

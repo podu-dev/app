@@ -3,8 +3,9 @@ import { pods, users } from '@/db/schema';
 import { PERMANENT_DNS_ERROR } from '@/lib/pods/constants';
 import { podState, type PodState, type PodStateKey } from '@/lib/pods/lifecycle';
 import type { Deps } from '@/lib/pods/service';
-import { containsPattern, prefixPattern } from './common';
+import { aiFlagged } from '@/lib/security/ai-flag';
 import { cleanSearch } from '@/lib/text';
+import { containsPattern, prefixPattern } from './common';
 
 export const POD_FILTERS = ['all', 'reserved', 'setting-up', 'live', 'not-reaching', 'needs-attention', 'suspended', 'deleting'] as const;
 export type PodFilter = (typeof POD_FILTERS)[number];
@@ -77,6 +78,7 @@ export type AdminPodRow = {
   reservedUntil: string | null;
   createdAt: string;
   hasDnsError: boolean;
+  aiFlagged: boolean;
 };
 
 export type PodPage = { rows: AdminPodRow[]; total: number; page: number; pageSize: number; counts: Record<PodFilter, number> };
@@ -135,6 +137,7 @@ export async function listPodsPage(deps: Pick<Deps, 'db'>, q: PodQuery, now: Dat
       reservedUntil: p.reservedUntil ? p.reservedUntil.toISOString() : null,
       createdAt: p.createdAt.toISOString(),
       hasDnsError: p.dnsError !== null,
+      aiFlagged: aiFlagged(p.aiCheck),
     })),
   };
 }

@@ -82,6 +82,12 @@ function StateCell({ p, now }: { p: AdminPodRow; now: Date }) {
         </span>
       )}
       {p.ownerBanned && p.status === 'suspended' && <span className={s.countdown}>Owner banned</span>}
+      {p.aiFlagged && p.status !== 'suspended' && (
+        <>
+          {' '}
+          <Badge tone="warn">AI flagged</Badge>
+        </>
+      )}
     </>
   );
 }

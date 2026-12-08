@@ -58,6 +58,9 @@ describe('chunkRows', () => {
     expect(BACKUP_TABLE_NAMES).not.toContain('admin_sessions');
     const pods = BACKUP_TABLES.find((t) => t.name === 'pods')!;
     expect(Object.keys(pods.columns)).not.toContain('lastScan');
+    expect(Object.keys(pods.columns)).not.toContain('aiCheck');
+    expect(Object.keys(pods.columns)).not.toContain('retargetedAt');
+    expect(BACKUP_TABLE_NAMES).not.toContain('ai_usage');
     const ann = BACKUP_TABLES.find((t) => t.name === 'announcements')!;
     expect(Object.keys(ann.columns)).not.toContain('createdBy');
     expect(Object.keys(ann.columns)).not.toContain('updatedBy');

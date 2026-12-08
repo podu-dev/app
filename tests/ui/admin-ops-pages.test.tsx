@@ -27,6 +27,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/reports/7',
 }));
 vi.mock('@/lib/desk/outbox', () => ({ deskConfig: () => h.desk }));
+vi.mock('@/lib/security/ai-usage', () => ({ aiCheckStatus: vi.fn(async () => ({ state: 'on', spentUsd: 1.25, capUsd: 10, calls: 42 })) }));
 vi.mock('@/lib/admin/health', async (orig) => ({ ...(await orig<typeof import('@/lib/admin/health')>()), loadHealth: vi.fn(async () => health()) }));
 
 const NOW_ISO = new Date(Date.now() - 2 * 3_600_000).toISOString();
@@ -265,6 +266,9 @@ describe('System', () => {
     expect(within(healthPanel).getByTitle('2027-02-28')).toHaveTextContent('28 Feb');
     expect(within(healthPanel).getByText('OneDrive backup: off (mail is not connected).')).toBeInTheDocument();
     expect(within(healthPanel).getByRole('link', { name: /\(open DNS and journal\)$/ })).toHaveAttribute('href', '/admin/dns');
+    expect(within(healthPanel).getByText('AI page check')).toBeInTheDocument();
+    expect(within(healthPanel).getByText('On')).toBeInTheDocument();
+    expect(healthPanel).toHaveTextContent('$1.25 of $10.00 this month · 42 checks');
     const jobs = screen.getByRole('region', { name: 'Scheduled jobs' });
     expect(jobs).toHaveTextContent('http_500');
     expect(within(jobs).getByRole('link', { name: 'DNS sync' })).toHaveAttribute('href', '/admin/dns');

@@ -4,6 +4,15 @@ import type { MxEntry, PodRecords } from '@/lib/pods/records';
 
 export type LastScan = { at: string; safe_browsing: boolean; resolves: boolean; reaches?: boolean };
 
+export type AiCheck = {
+  at: string;
+  verdict: 'phishing' | 'suspicious' | 'clean' | 'unreadable';
+  reason: string;
+  brand?: string;
+  url: string;
+  flaggedAt?: string;
+};
+
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
 const POD_NAME_RE = sql.raw(`'^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])$'`);
@@ -121,6 +130,8 @@ export const pods = pgTable(
     reminder7At: ts('reminder7_at'),
     reminder1At: ts('reminder1_at'),
     pointedAt: ts('pointed_at'),
+    retargetedAt: ts('retargeted_at'),
+    aiCheck: jsonb('ai_check').$type<AiCheck>(),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
@@ -415,4 +426,17 @@ export const announcements = pgTable(
     check('announcements_link_pair_check', sql`(${t.linkText} is null) = (${t.linkUrl} is null)`),
     check('announcements_dates_check', sql`${t.startsAt} is null or ${t.endsAt} is null or ${t.endsAt} > ${t.startsAt}`),
   ],
+);
+
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    month: text('month').primaryKey(),
+    calls: integer('calls').notNull().default(0),
+    inputTokens: bigint('input_tokens', { mode: 'number' }).notNull().default(0),
+    outputTokens: bigint('output_tokens', { mode: 'number' }).notNull().default(0),
+    costMicroUsd: bigint('cost_micro_usd', { mode: 'number' }).notNull().default(0),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('ai_usage_month_check', sql`${t.month} ~ '^[0-9]{4}-[0-9]{2}$'`)],
 );

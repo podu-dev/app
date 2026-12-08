@@ -100,7 +100,7 @@ describe('My Pods: empty state', () => {
     podLimitInfo.mockResolvedValue({ limit: 2, personal: false });
     await renderPage();
     expect(screen.getAllByRole('link', { name: /Claim a pod/ })[0]).toHaveAttribute('href', '/claim');
-    expect(screen.getByText('Early access: up to 2 pods each until 9 February 2027, then 5.')).toBeInTheDocument();
+    expect(screen.getByText('Early access: up to 2 pods each until 9 February 2027, then 15.')).toBeInTheDocument();
   });
 
   it('after launch there is no early-access note', async () => {

@@ -41,9 +41,9 @@ describe('accountProfile', () => {
     expect(JSON.stringify(p)).not.toContain('secret');
   });
 
-  it('defaults: limit 5, not personal, health alerts on, no last sign-in; null for a missing user', async () => {
+  it('defaults: the default limit, not personal, health alerts on, no last sign-in; null for a missing user', async () => {
     await db.insert(users).values({ id: 6, login: 'bob', ghCreatedAt: new Date('2020-01-01T00:00:00Z') });
-    expect(await accountProfile({ db }, 6)).toMatchObject({ limit: 5, personalLimit: false, notifyHealth: true, lastSignIn: null, email: null, banned: false });
+    expect(await accountProfile({ db }, 6)).toMatchObject({ limit: 15, personalLimit: false, notifyHealth: true, lastSignIn: null, email: null, banned: false });
     expect(await accountProfile({ db }, 999)).toBeNull();
   });
 });

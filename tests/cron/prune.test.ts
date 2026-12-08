@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { abuseReports, admins, auditLog, mxRequests, nameRequests, nsRequests, pods, rateLimits, users } from '@/db/schema';
+import { abuseReports, admins, aiUsage, auditLog, mxRequests, nameRequests, nsRequests, pods, rateLimits, users } from '@/db/schema';
 import { KEEP_DAYS, prune, RATE_LIMIT_HOURS, USER_IDLE_MONTHS } from '@/lib/cron/prune';
 import { FakeDnsProvider } from '@/lib/dns/fake';
 import type { Deps } from '@/lib/pods/service';
@@ -38,7 +38,7 @@ const report = (resolvedAt: Date | null, over: Partial<typeof abuseReports.$infe
   resolvedAt,
   ...over,
 });
-const ZERO = { auditLog: 0, rateLimits: 0, abuseReports: 0, nsRequests: 0, mxRequests: 0, nameRequests: 0, deskOutbox: 0, users: 0, adminSessions: 0 };
+const ZERO = { auditLog: 0, rateLimits: 0, abuseReports: 0, nsRequests: 0, mxRequests: 0, nameRequests: 0, deskOutbox: 0, users: 0, adminSessions: 0, aiUsage: 0 };
 
 describe('prune: the agreed retention table', () => {
   it('states the periods: 30 days, 48 hours, 12 months idle', () => {
@@ -71,7 +71,7 @@ describe('prune: the agreed retention table', () => {
     ]);
 
     const counts = await prune(deps);
-    expect(counts).toEqual({ auditLog: 1, rateLimits: 1, abuseReports: 1, nsRequests: 1, mxRequests: 1, nameRequests: 1, deskOutbox: 0, users: 0, adminSessions: 0 });
+    expect(counts).toEqual({ auditLog: 1, rateLimits: 1, abuseReports: 1, nsRequests: 1, mxRequests: 1, nameRequests: 1, deskOutbox: 0, users: 0, adminSessions: 0, aiUsage: 0 });
     expect(await db.select().from(auditLog)).toHaveLength(1);
     expect((await db.select().from(rateLimits)).map((r) => r.key)).toEqual(['b']);
     expect(await db.select().from(abuseReports)).toHaveLength(2);
@@ -160,5 +160,11 @@ describe('prune: the agreed retention table', () => {
     await db.insert(rateLimits).values(Array.from({ length: 7 }, (_, i) => rl(`j${i}`, old)));
     let t = 0;
     expect((await prune(deps, { batch: 3, budgetMs: 100, elapsedMs: () => (t += 150) })).rateLimits).toBe(3);
+  });
+
+  it('ai_usage: a month is kept 13 months, then pruned', async () => {
+    await db.insert(aiUsage).values([{ month: '2026-01' }, { month: '2026-02' }, { month: '2027-03', calls: 2, costMicroUsd: 120 }]);
+    expect((await prune(deps)).aiUsage).toBe(1);
+    expect((await db.select().from(aiUsage)).map((r) => r.month).sort()).toEqual(['2026-02', '2027-03']);
   });
 });

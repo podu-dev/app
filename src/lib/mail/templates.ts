@@ -1,3 +1,4 @@
+import type { AiCheck } from '@/db/schema';
 import { dashUrl } from '@/lib/origins';
 import { loginText, type ProviderLogin } from '@/lib/account/provider-login';
 import { RESERVE_DAYS } from '@/lib/pods/constants';
@@ -294,6 +295,25 @@ export const adminSafeBrowsing = (name: string, target: string) =>
     body: ['We suspended the pod and removed its DNS records.'],
     facts: [{ label: 'Target', value: line(target), mono: true }],
     button: { label: 'Review in Admin', url: dashUrl('/admin') },
+    why: 'admin',
+  });
+
+const AI_VERDICT: Record<AiCheck['verdict'], string> = { phishing: 'Phishing', suspicious: 'Suspicious', clean: 'Clean', unreadable: 'Unreadable' };
+
+export const adminAiFlag = (name: string, check: AiCheck) =>
+  mail({
+    subject: `AI page check flagged ${addr(name)}`,
+    status: ALERT,
+    head: pod(name),
+    heading: 'The AI page check flagged a pod',
+    body: ['Nothing was changed. Review the pod and take it down if needed.'],
+    facts: [
+      { label: 'Verdict', value: AI_VERDICT[check.verdict] },
+      ...(check.brand ? [{ label: 'Brand', value: line(check.brand) }] : []),
+      { label: 'Reason', value: line(check.reason) },
+      { label: 'Page', value: line(check.url), mono: true },
+    ],
+    button: { label: 'Review in Admin', url: dashUrl(`/admin/pods/${enc(name)}`) },
     why: 'admin',
   });
 

@@ -17,6 +17,7 @@
     "email:gallery": "node scripts/email-gallery.mts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.18.0",
     "@libsql/client": "0.18.0",
     "drizzle-orm": "^0.45.4",
     "ipaddr.js": "^2.5.0",

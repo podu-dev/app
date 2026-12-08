@@ -47,6 +47,14 @@ const EXPECT: Record<string, Expect> = {
   adminMxRequest: { status: 'Admin', tone: 'bridge', head: A, why: 'admin', facts: ['From: GitHub @alice', 'Provider: Zoho Mail', 'Mail servers: 10 mx.zoho.eu, 20 mx2.zoho.eu'], button: 'Review in Admin' },
   adminNameRequest: { status: 'Admin', tone: 'bridge', head: A, why: 'admin', facts: ['From: GitHub @alice'], button: 'Review in Admin' },
   adminSafeBrowsing: { status: 'Admin alert', tone: 'danger', head: A, why: 'admin', facts: ['Target: alice.github.io'], button: 'Review in Admin' },
+  adminAiFlag: {
+    status: 'Admin alert',
+    tone: 'danger',
+    head: A,
+    why: 'admin',
+    facts: ['Verdict: Phishing', 'Brand: Example Bank', 'Reason: A bank sign-in form that posts to another host.', 'Page: https://alice-portfolio.podu.dev/'],
+    button: 'Review in Admin',
+  },
   adminSyncCap: { status: 'Admin alert', tone: 'danger', head: null, why: 'admin', facts: ['Records to delete: 42'], button: 'Open Admin' },
   adminSharedTxtRefused: { status: 'Admin alert', tone: 'danger', head: '_vercel.podu.dev', why: 'admin', button: 'Open Admin' },
   'adminDeskGaveUp-1': { status: 'Admin alert', tone: 'danger', head: null, why: 'admin', facts: [`Report 1042: ${A}  http_400 (https://dash.podu.dev/admin/reports/1042)`], button: 'Open reports' },
@@ -82,8 +90,8 @@ const count = (s: string, part: string) => s.split(part).length - 1;
 describe('mail redesign: every template and branch', () => {
   const previews = renderAppPreviews();
 
-  it('covers every preview sample (34) and nothing else', () => {
-    expect(previews).toHaveLength(34);
+  it('covers every preview sample (35) and nothing else', () => {
+    expect(previews).toHaveLength(35);
     expect(previews.map((p) => p.name.replace(/^app-/, '')).sort()).toEqual(Object.keys(EXPECT).sort());
   });
 
@@ -129,8 +137,8 @@ describe('mail redesign: every template and branch', () => {
   });
 });
 
-const MONO_LABELS = ['Failing since', 'Release date', 'Unreachable for', 'Point by', 'Nameservers', 'Mail servers', 'Target', 'Records to delete', 'Pods taken down', 'Linked', 'Signed in'];
-const PLAIN_LABELS = ['Counts', 'From', 'Provider', 'Account', 'Two-factor'];
+const MONO_LABELS = ['Failing since', 'Release date', 'Unreachable for', 'Point by', 'Nameservers', 'Mail servers', 'Target', 'Records to delete', 'Pods taken down', 'Linked', 'Signed in', 'Page'];
+const PLAIN_LABELS = ['Counts', 'From', 'Provider', 'Account', 'Two-factor', 'Verdict', 'Brand', 'Reason'];
 
 describe('mail redesign: mono fact values', () => {
   const rows = renderAppPreviews().flatMap((p) =>
@@ -177,6 +185,7 @@ describe('mail redesign: hostile input is escaped in HTML and cleaned in subject
     ['login, provider, mail server host, reason', t.adminMxRequest(N, H, H, [{ priority: 10, host: H }], H)],
     ['login, reason (name request)', t.adminNameRequest(H, H, H)],
     ['target', t.adminSafeBrowsing(H, H)],
+    ['brand, reason, page', t.adminAiFlag(H, { at: '2027-03-01T12:00:00.000Z', verdict: 'suspicious', brand: H, reason: H, url: H })],
     ['label', t.adminSharedTxtRefused(H)],
     ['lastError, pod name', t.adminDeskGaveUp([{ reportId: 7, podName: H, lastError: H }])],
   ];

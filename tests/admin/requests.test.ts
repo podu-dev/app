@@ -208,7 +208,7 @@ describe('name requests', () => {
     await mkPod(db, u.id);
     const req = await mkNameReq(u.id);
     const item = (await listNameRequests(deps)).find((x) => x.id === req.id);
-    expect(item).toMatchObject({ name: req.name, requester: u.login, accountAgeDays: 100, podsUsed: 1, podLimit: 5, host: null, records: null, status: 'open' });
+    expect(item).toMatchObject({ name: req.name, requester: u.login, accountAgeDays: 100, podsUsed: 1, podLimit: 15, host: null, records: null, status: 'open' });
   });
 });
 

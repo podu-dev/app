@@ -36,16 +36,16 @@ const podPage = (): PodList => ({
   pageSize: 25,
   counts,
   rows: [
-    { id: 1, name: 'alice', owner: 'octo', ownerBanned: false, host: 'vercel', pointsAt: { type: 'CNAME', value: 'e4cc5786ce828de3.vercel-dns-017.com' }, status: 'active', state: { key: 'live', label: 'Live', tone: 'ok' }, reservedUntil: null, createdAt: NOW_ISO, hasDnsError: false },
-    { id: 2, name: 'fresh', owner: 'octo', ownerBanned: false, host: null, pointsAt: null, status: 'reserved', state: { key: 'reserved', label: 'Reserved · not pointed yet', tone: 'info', daysLeft: 3 }, reservedUntil: IN3, createdAt: NOW_ISO, hasDnsError: false },
-    { id: 3, name: 'gone', owner: 'bad', ownerBanned: true, host: 'vercel', pointsAt: { type: 'CNAME', value: 'x.example.com' }, status: 'suspended', state: { key: 'suspended', label: 'Taken down', tone: 'danger' }, reservedUntil: null, createdAt: NOW_ISO, hasDnsError: false },
-    { id: 4, name: 'deleg', owner: 'octo', ownerBanned: false, host: 'ns', pointsAt: { type: 'NS', value: 'ns1.example-dns.com, ns2.example-dns.com' }, status: 'active', state: { key: 'live', label: 'Live', tone: 'ok' }, reservedUntil: null, createdAt: NOW_ISO, hasDnsError: false },
+    { id: 1, name: 'alice', owner: 'octo', ownerBanned: false, host: 'vercel', pointsAt: { type: 'CNAME', value: 'e4cc5786ce828de3.vercel-dns-017.com' }, status: 'active', state: { key: 'live', label: 'Live', tone: 'ok' }, reservedUntil: null, createdAt: NOW_ISO, hasDnsError: false, aiFlagged: false },
+    { id: 2, name: 'fresh', owner: 'octo', ownerBanned: false, host: null, pointsAt: null, status: 'reserved', state: { key: 'reserved', label: 'Reserved · not pointed yet', tone: 'info', daysLeft: 3 }, reservedUntil: IN3, createdAt: NOW_ISO, hasDnsError: false, aiFlagged: false },
+    { id: 3, name: 'gone', owner: 'bad', ownerBanned: true, host: 'vercel', pointsAt: { type: 'CNAME', value: 'x.example.com' }, status: 'suspended', state: { key: 'suspended', label: 'Taken down', tone: 'danger' }, reservedUntil: null, createdAt: NOW_ISO, hasDnsError: false, aiFlagged: false },
+    { id: 4, name: 'deleg', owner: 'octo', ownerBanned: false, host: 'ns', pointsAt: { type: 'NS', value: 'ns1.example-dns.com, ns2.example-dns.com' }, status: 'active', state: { key: 'live', label: 'Live', tone: 'ok' }, reservedUntil: null, createdAt: NOW_ISO, hasDnsError: false, aiFlagged: false },
   ],
 });
 const detail = (over: Partial<AdminPodDetail> = {}): AdminPodDetail => ({
   pod: {
     id: 1, name: 'alice', host: 'vercel', status: 'active', state: { key: 'live', label: 'Live', tone: 'ok' }, records: { '@': { CNAME: 'cname.vercel-dns.com' } },
-    createdAt: NOW_ISO, updatedAt: NOW_ISO, pointedAt: NOW_ISO, reservedUntil: null, dnsSyncedAt: NOW_ISO, dnsError: null, lastScan: { at: NOW_ISO, safe_browsing: false, resolves: true, reaches: true }, brokenSince: null,
+    createdAt: NOW_ISO, updatedAt: NOW_ISO, pointedAt: NOW_ISO, reservedUntil: null, dnsSyncedAt: NOW_ISO, dnsError: null, lastScan: { at: NOW_ISO, safe_browsing: false, resolves: true, reaches: true }, brokenSince: null, aiCheck: null,
   },
   owner: { id: 9, login: 'octo', banned: false, podLimit: null, pods: 1 },
   records: [{ name: 'alice', type: 'CNAME', value: 'cname.vercel-dns.com', sync: { kind: 'live' } }],
@@ -242,6 +242,42 @@ describe('Pods list', () => {
     render(await PodsPage(sp({ released: '<x>' })));
     expect(screen.queryByText(/<x>/)).toBeNull();
     expect(screen.getByRole('heading', { name: 'No pods yet' })).toBeInTheDocument();
+  });
+});
+
+describe('AI page check in Admin', () => {
+  it('Pods list: a flagged pod shows an "AI flagged" badge; others do not', async () => {
+    admin();
+    const page = podPage();
+    vi.mocked(listPodsPage).mockResolvedValueOnce({ ...page, rows: page.rows.map((r) => (r.name === 'alice' ? { ...r, aiFlagged: true } : r)) });
+    render(await PodsPage(sp()));
+    expect(screen.getAllByText('AI flagged')).toHaveLength(1);
+  });
+
+  it('Pod page: "Not checked" without a result; verdict, brand and reason with one', async () => {
+    admin();
+    render(await PodPage(pod()));
+    expect(screen.getByText('AI page check')).toBeInTheDocument();
+    expect(screen.getByText('Not checked')).toBeInTheDocument();
+    const aiCheck = { at: NOW_ISO, verdict: 'phishing' as const, brand: 'Example Bank', reason: 'A bank sign-in form posting to another host.', url: 'https://alice.podu.dev/' };
+    vi.mocked(getAdminPodDetail).mockResolvedValueOnce(detail({ pod: { ...detail().pod, aiCheck } }));
+    render(await PodPage(pod()));
+    expect(screen.getByText('Phishing')).toBeInTheDocument();
+    expect(screen.getByText('Brand: Example Bank')).toBeInTheDocument();
+    expect(screen.getByText('A bank sign-in form posting to another host.')).toBeInTheDocument();    expect(screen.queryByText('Still flagged')).not.toBeInTheDocument();
+  });
+
+  it('Pod page: an unreadable result after a flag says "Still flagged"; a plain unreadable does not', async () => {
+    admin();
+    const base = { at: NOW_ISO, reason: 'The page did not answer.', url: 'https://alice.podu.dev/' };
+    vi.mocked(getAdminPodDetail).mockResolvedValueOnce(detail({ pod: { ...detail().pod, aiCheck: { ...base, verdict: 'unreadable', flaggedAt: NOW_ISO } } }));
+    const { unmount } = render(await PodPage(pod()));
+    expect(screen.getByText('Could not read')).toBeInTheDocument();
+    expect(screen.getByText('Still flagged')).toBeInTheDocument();
+    unmount();
+    vi.mocked(getAdminPodDetail).mockResolvedValueOnce(detail({ pod: { ...detail().pod, aiCheck: { ...base, verdict: 'unreadable' } } }));
+    render(await PodPage(pod()));
+    expect(screen.queryByText('Still flagged')).not.toBeInTheDocument();
   });
 });
 

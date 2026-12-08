@@ -1,5 +1,5 @@
 import { OPERATOR, POLICIES_UPDATED, REPORT_URL, mail } from './contacts';
-import { RESERVE_DAYS } from '../../lib/pods/constants';
+import { LIMITS, RESERVE_DAYS } from '../../lib/pods/constants';
 import { REMINDER_TEXT } from './reserve';
 import type { Policy } from './types';
 
@@ -7,7 +7,7 @@ export const terms: Policy = {
   slug: 'terms',
   title: 'Terms of Service',
   summary:
-    `Podu gives you free name.podu.dev addresses, called pods, that point at a host you choose. It is run by ${OPERATOR.name} in ${OPERATOR.place}. It is free, comes as is, and has no uptime promise. You need to be at least 16 and sign in with a GitHub or GitLab account that is at least 30 days old. You can hold 5 pods unless we set a different limit for your account, however many ways you sign in. A pod you claim is yours at once, but if you don’t point it within ${RESERVE_DAYS} days it is released. Email (MX) records and your own nameservers are added only on request, checked by a person, and approved unless the pod name is tied to a well-known brand or trademark. Keep your pods lawful and follow the [Acceptable Use Policy](/acceptable-use). We can suspend or release pods that break the rules, stop working, or cause legal trouble. Some checks are automatic, and a person reviews every appeal. You can delete your pods in My Pods, except a pod that is taken down, and then your account in Account and data.`,
+    `Podu gives you free name.podu.dev addresses, called pods, that point at a host you choose. It is run by ${OPERATOR.name} in ${OPERATOR.place}. It is free, comes as is, and has no uptime promise. You need to be at least 16 and sign in with a GitHub or GitLab account that is at least 30 days old. You can hold ${LIMITS.podsPerUser} pods unless we set a different limit for your account, however many ways you sign in. A pod you claim is yours at once, but if you don’t point it within ${RESERVE_DAYS} days it is released. Email (MX) records and your own nameservers are added only on request, checked by a person, and approved unless the pod name is tied to a well-known brand or trademark. Keep your pods lawful and follow the [Acceptable Use Policy](/acceptable-use). We can suspend or release pods that break the rules, stop working, or cause legal trouble. Some checks are automatic, and a person reviews every appeal. You can delete your pods in My Pods, except a pod that is taken down, and then your account in Account and data.`,
   updated: POLICIES_UPDATED,
   sections: [
     {
@@ -49,7 +49,7 @@ export const terms: Policy = {
       blocks: [
         {
           list: [
-            'You can hold up to 5 pods by default. We may set a higher or lower personal limit for your account. The limit is per person: signing in with a second provider gives you no extra pods.',
+            `You can hold up to ${LIMITS.podsPerUser} pods by default. We may set a higher or lower personal limit for your account. The limit is per person: signing in with a second provider gives you no extra pods.`,
             'You can make up to 10 pod changes per hour.',
             'Names are first come, first served. Some names, such as two-letter names and generic words, are available only on request and need our approval.',
             `Claiming takes only the name, and the pod is yours at once. Point it within ${RESERVE_DAYS} days or it is released: point it at a host (a CNAME or A records), or have your own nameservers approved. ${REMINDER_TEXT} Once a pod is released, anyone can claim the name.`,
@@ -81,7 +81,7 @@ export const terms: Policy = {
       id: 'inactive-pods',
       heading: 'Scans and inactive pods',
       blocks: [
-        'We scan pods about once a week: we check that the name resolves, that the site answers over HTTPS or HTTP, and that it is not listed by Google Safe Browsing. We email you the first time a check fails.',
+        'We check each pod when it is pointed or repointed, every day for the week after that, and then about once a week: we check that the name resolves, that the site answers over HTTPS or HTTP, and that it is not listed by Google Safe Browsing. We email you the first time a check fails.',
         {
           list: [
             'If your pod points at something that no longer resolves for 14 days, we release it. Records that point at nothing can be taken over by someone else, so we remove them.',
@@ -103,6 +103,7 @@ export const terms: Policy = {
             'Google Safe Browsing: when you claim or change a pod, we check where it points and refuse a target that Google lists. If a scan finds the pod or its target listed, we suspend the pod at once.',
             'Scans: we release a pod that points at nothing for 14 days, and a pod whose site does not answer for 90 days and still does not answer 14 days after our warning email.',
             `New pods: we release a pod that is not pointed within ${RESERVE_DAYS} days of the claim.`,
+            'AI page check: in the week after a pod is pointed or repointed, an AI service reads its public page to spot phishing. It makes no decision. It can only flag the pod, and a person reviews every flag.',
           ],
         },
         'Every automatic suspension can be appealed and is reviewed by a person. See [Appeals](/abuse#appeals).',

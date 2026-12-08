@@ -10,7 +10,7 @@ import { FAQ } from '@/content/site/faq/questions';
 import { OFFICIAL_NAMES, OFFICIAL_NAMES_TEXT } from '@/content/policies/official-names';
 import { SHARED_TXT_TTL_DAYS } from '@/lib/pods/shared-presets';
 
-const PROVIDERS = /Vercel|Supabase|Turso|Spaceship|Microsoft|Azure|cron-job|Cloudflare/i;
+const PROVIDERS = /Vercel|Supabase|Turso|Spaceship|Microsoft|Azure|cron-job|Cloudflare|Anthropic|Claude/i;
 const withoutUserHostNames = (t: string) => t.replace(/\b_vercel(\.podu\.dev)?\b/g, '');
 const withoutTurnstile = (t: string) =>
   t.replace(/Cloudflare(’s)? Turnstile|Cloudflare: Turnstile|With Turnstile, Cloudflare receives|www\.cloudflare\.com\/turnstile-privacy-policy/g, '');
@@ -80,6 +80,21 @@ describe('legal compliance points', () => {
     expect(t).toContain('It shows counts only.');
     expect(t).toContain('and the people who send them, are never published.');
     expect(t).not.toMatch(/github|register|takedowns\.json|every night/i);
+  });
+
+  it('scans: checked when pointed or repointed, daily for the week after that, then about once a week (terms, abuse)', () => {
+    const when = 'when it is pointed or repointed, every day for the week after that, and then about once a week';
+    expect(section(terms, 'inactive-pods')).toContain(when);
+    expect(section(abuse, 'scans')).toContain(when);
+    for (const p of [terms, privacy, abuse]) expect(text(p), p.slug).not.toMatch(/scan (every )?pods? about once a week|weekly scans/);
+  });
+
+  it('the AI page check: the week after pointing only, public page only, flags for a person, never takes a pod down, never named', () => {
+    expect(section(abuse, 'scans')).toContain('In the week after a pod is pointed or repointed, an AI service also reads its public page to spot phishing. It only flags the pod for a person to review and never takes a pod down by itself.');
+    expect(section(terms, 'automated-decisions')).toContain('It makes no decision. It can only flag the pod, and a person reviews every flag.');
+    expect(section(privacy, 'automated-decisions')).toContain('A person reviews every flag and decides.');
+    expect(section(privacy, 'why')).toContain('the AI page check reads only the pod’s public page and nothing about the account holder');
+    expect(section(privacy, 'sharing')).toContain('An AI service reads the public page of each pod in the week after it is pointed or repointed, to spot phishing.');
   });
 
   it('every policy that decides automatically says a person reviews appeals', () => {

@@ -260,6 +260,14 @@ export async function ownedPod(deps: Deps, user: SessionUser, name: string) {
 
 type PodRow = typeof pods.$inferSelect;
 const NEEDS_TARGET = err(400, 'Choose where the pod points.');
+const targetKey = (records: PodRecords): string => {
+  const at = records['@'];
+  return JSON.stringify([at?.CNAME ?? null, [...(at?.A ?? [])].sort()]);
+};
+
+const retargets = (pod: PodRow, records: PodRecords): boolean =>
+  (pod.pointedAt !== null || (pod.host !== null && pod.status !== 'reserved')) && targetKey(pod.records) !== targetKey(records);
+
 export const pointedNow = (now: Date) => ({ pointedAt: sql`coalesce(${pods.pointedAt}, ${now.toISOString()}::timestamptz)`, reservedUntil: null, reminder7At: null, reminder1At: null });
 
 export async function updatePod(deps: Deps, user: SessionUser, name: string, input: PodEdit): Promise<{ ok: true; status: 'active' | 'pending' | 'reserved' } | ServiceError> {
@@ -288,7 +296,8 @@ async function pointPod(deps: Deps, user: SessionUser, pod: PodRow, input: Claim
   const after = { host: input.host, records: checked.records };
   const mxSame = input.mx === undefined ? sql`${pods.records}->'@'->'MX' is not distinct from ${mxJson(pod.records)}::jsonb` : undefined;
   const saved = await lockedChange(deps, user, BANNED_CHANGE, async (tx) => {
-    const rows = await tx.update(pods).set({ ...after, status: 'pending', dnsError: null, ...FRESH_SCAN, ...pointedNow(clock(deps)), updatedAt: clock(deps) })
+    const retargeted = retargets(pod, checked.records) ? { retargetedAt: clock(deps) } : {};
+    const rows = await tx.update(pods).set({ ...after, status: 'pending', dnsError: null, ...FRESH_SCAN, ...pointedNow(clock(deps)), ...retargeted, updatedAt: clock(deps) })
       .where(and(eq(pods.id, pod.id), notInArray(pods.status, LOCKED), mxSame)).returning({ id: pods.id });
     if (!rows.length) return editRaced(tx, pod.id);
     await audit(tx, clock(deps), user, 'update', n, before, after);
@@ -298,7 +307,7 @@ async function pointPod(deps: Deps, user: SessionUser, pod: PodRow, input: Claim
   const outcome = await applyDns(deps, pod.id, n, checked.records);
   if (outcome !== 'ok' && !outcome.retryable) {
     const scanDates = { brokenSince: pod.brokenSince, unresolvedSince: pod.unresolvedSince, inactiveWarnedAt: pod.inactiveWarnedAt };
-    const clockState = { pointedAt: pod.pointedAt, reservedUntil: pod.reservedUntil, reminder7At: pod.reminder7At, reminder1At: pod.reminder1At };
+    const clockState = { pointedAt: pod.pointedAt, retargetedAt: pod.retargetedAt, reservedUntil: pod.reservedUntil, reminder7At: pod.reminder7At, reminder1At: pod.reminder1At };
     const status = pod.status === 'reserved' ? 'reserved' : 'pending';
     const restored = await deps.db.update(pods).set({ ...before, ...scanDates, ...clockState, status, dnsError: outcome.message, updatedAt: clock(deps) })
       .where(and(eq(pods.id, pod.id), notInArray(pods.status, LOCKED))).returning({ id: pods.id });

@@ -20,7 +20,7 @@ describe('isPrelaunch', () => {
   });
   it('has the early-access texts', () => {
     expect(LAUNCH_DATE_TEXT).toBe('9 February 2027');
-    expect(EARLY_ACCESS_NOTE).toBe('Early access: up to 2 pods each until 9 February 2027, then 5.');
+    expect(EARLY_ACCESS_NOTE).toBe('Early access: up to 2 pods each until 9 February 2027, then 15.');
     expect(MX_OPENS_TEXT).toBe('Email (MX) requests open on 9 February 2027.');
     expect(NS_OPENS_TEXT).toBe('NS delegation opens on 9 February 2027.');
     expect(NAMES_OPEN_TEXT).toBe('Name requests open on 9 February 2027.');

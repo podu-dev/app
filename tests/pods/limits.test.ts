@@ -40,8 +40,8 @@ const limitAudits = async (id: number) =>
 
 describe('effectivePodLimit', () => {
   it('null means the default; a number is used as is (0 included)', () => {
-    expect(LIMITS.podsPerUser).toBe(5);
-    expect(effectivePodLimit({ podLimit: null })).toBe(5);
+    expect(LIMITS.podsPerUser).toBe(15);
+    expect(effectivePodLimit({ podLimit: null })).toBe(LIMITS.podsPerUser);
     expect(effectivePodLimit({ podLimit: 7 })).toBe(7);
     expect(effectivePodLimit({ podLimit: 0 })).toBe(0);
   });
@@ -58,10 +58,10 @@ describe('claimPod with personal limits', () => {
     expect(await podCount(u)).toBe(2);
   });
 
-  it('a default user is still capped at 5', async () => {
+  it('a default user is still capped at the default', async () => {
     const u = await mkUser();
-    await seedPods(u, 5);
-    expect(await claimPod(mkDeps(), u, { name: nm() })).toEqual({ ok: false, status: 403, error: MSG.n(5) });
+    await seedPods(u, LIMITS.podsPerUser);
+    expect(await claimPod(mkDeps(), u, { name: nm() })).toEqual({ ok: false, status: 403, error: MSG.n(LIMITS.podsPerUser) });
   });
 
   it('a user with limit 7 can claim a 6th and a 7th pod, not an 8th', async () => {
@@ -99,17 +99,17 @@ describe('podLimitFor', () => {
     const a = await mkUser({ podLimit: 9, podLimitReason: 'x' });
     const b = await mkUser();
     expect(await podLimitFor(mkDeps(), a.id)).toBe(9);
-    expect(await podLimitFor(mkDeps(), b.id)).toBe(5);
-    expect(await podLimitFor(mkDeps(), 999_999)).toBe(5);
+    expect(await podLimitFor(mkDeps(), b.id)).toBe(LIMITS.podsPerUser);
+    expect(await podLimitFor(mkDeps(), 999_999)).toBe(LIMITS.podsPerUser);
   });
   it('podLimitInfo says whether the limit is personal (never the admin reason)', async () => {
     const a = await mkUser({ podLimit: 9, podLimitReason: 'secret reason' });
     const b = await mkUser();
-    const z = await mkUser({ podLimit: 5, podLimitReason: 'same as default' });
+    const z = await mkUser({ podLimit: LIMITS.podsPerUser, podLimitReason: 'same as default' });
     expect(await podLimitInfo(mkDeps(), a.id)).toEqual({ limit: 9, personal: true });
-    expect(await podLimitInfo(mkDeps(), b.id)).toEqual({ limit: 5, personal: false });
-    expect(await podLimitInfo(mkDeps(), z.id)).toEqual({ limit: 5, personal: true });
-    expect(await podLimitInfo(mkDeps(), 999_998)).toEqual({ limit: 5, personal: false });
+    expect(await podLimitInfo(mkDeps(), b.id)).toEqual({ limit: LIMITS.podsPerUser, personal: false });
+    expect(await podLimitInfo(mkDeps(), z.id)).toEqual({ limit: LIMITS.podsPerUser, personal: true });
+    expect(await podLimitInfo(mkDeps(), 999_998)).toEqual({ limit: LIMITS.podsPerUser, personal: false });
   });
 });
 

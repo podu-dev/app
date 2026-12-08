@@ -46,7 +46,7 @@ export const HOME = {
       { term: 'Free forever', desc: 'No paid tiers, no ads, no catch.' },
       { term: 'Open', desc: 'MIT-licensed code. Every pod is a public record in Look up.' },
       { term: 'Any host', desc: 'We only point the name. Your code stays where it is.' },
-      { term: 'Safe by default', desc: 'HTTPS-only `.dev`, automatic safety checks, weekly scans.' },
+      { term: 'Safe by default', desc: 'HTTPS-only `.dev`, automatic safety checks, daily scans for new pods.' },
     ],
   },
   questions: {

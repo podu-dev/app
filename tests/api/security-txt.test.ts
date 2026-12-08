@@ -7,6 +7,7 @@ describe('/.well-known/security.txt (public on the dashboard)', () => {
     expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8');
     expect(await res.text()).toBe(
       [
+        '# To report a pod for phishing, malware or other abuse: https://www.podu.dev/abuse',
         'Contact: mailto:security@podu.dev',
         'Expires: 2027-11-01T00:00:00.000Z',
         'Preferred-Languages: en',

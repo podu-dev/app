@@ -79,7 +79,7 @@ describe('Claim page', () => {
     podLimitInfo.mockResolvedValue({ limit: 2, personal: false });
     h.user = { id: 7, login: 'alice' };
     await page({ name: 'alice-dev' });
-    expect(screen.getByText('Early access: up to 2 pods each until 9 February 2027, then 5.')).toBeInTheDocument();
+    expect(screen.getByText('Early access: up to 2 pods each until 9 February 2027, then 15.')).toBeInTheDocument();
     await screen.findByText('alice-dev.podu.dev is free');
     expect(screen.getByRole('button', { name: /^Claim / })).toBeEnabled();
   });

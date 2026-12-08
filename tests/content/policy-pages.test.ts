@@ -52,7 +52,7 @@ describe('policies', () => {
 
   it('terms name the operator, the age, account age and pod limits, and Bangladeshi law', () => {
     const t = plainText(allText(terms));
-    for (const s of ['Instructorium', 'Dhaka, Bangladesh', 'at least 16', 'at least 30 days old', 'up to 5 pods', '10 pod changes per hour', 'laws of Bangladesh', 'courts of Dhaka', 'at least 14 days']) {
+    for (const s of ['Instructorium', 'Dhaka, Bangladesh', 'at least 16', 'at least 30 days old', 'up to 15 pods', '10 pod changes per hour', 'laws of Bangladesh', 'courts of Dhaka', 'at least 14 days']) {
       expect(t).toContain(s);
     }
   });

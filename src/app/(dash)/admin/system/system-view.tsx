@@ -5,6 +5,7 @@ import { KvList } from '@/components/ui/kv-list';
 import { TableBox } from '@/components/ui/table-box';
 import { agoText } from '@/app/(dash)/pods/pod-summary';
 import type { Health } from '@/lib/admin/health';
+import type { AiCheckStatus } from '@/lib/security/ai-usage';
 import { SYSTEM_HREF, systemProblems } from '@/lib/admin/overview';
 import { NeedsList } from '../needs-list';
 import { CronBadge, Panel, Section, When } from '../ops-ui';
@@ -23,6 +24,28 @@ const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', t
 function Day({ ymd }: { ymd: string }) {
   const d = new Date(`${ymd}T00:00:00Z`);
   return Number.isNaN(d.getTime()) ? <>{ymd}</> : <time dateTime={ymd} title={ymd}>{DAY.format(d)}</time>;
+}
+
+const usd = (n: number) => `$${n.toFixed(2)}`;
+const AI_STATE: Record<AiCheckStatus['state'], { word: string; tone: 'ok' | 'outline' | 'warn' }> = {
+  on: { word: 'On', tone: 'ok' },
+  off: { word: 'Off (no key)', tone: 'outline' },
+  paused: { word: 'Paused (monthly cap reached)', tone: 'warn' },
+};
+
+function aiItem(ai: AiCheckStatus | null | undefined) {
+  if (ai === undefined) return [];
+  const value = !ai ? (
+    'Not readable'
+  ) : (
+    <span className={s.badges}>
+      <Badge tone={AI_STATE[ai.state].tone} dot>
+        {AI_STATE[ai.state].word}
+      </Badge>
+      {`${usd(ai.spentUsd)} of ${usd(ai.capUsd)} this month · ${ai.calls} ${ai.calls === 1 ? 'check' : 'checks'}`}
+    </span>
+  );
+  return [{ key: 'ai', label: 'AI page check', value }];
 }
 
 function healthItems(h: Health, now: Date) {
@@ -167,7 +190,7 @@ function JobsTable({ jobs, now }: { jobs: NonNullable<Health['cron']>; now: Date
   );
 }
 
-export function SystemView({ health, now }: { health: Health; now: Date }) {
+export function SystemView({ health, ai, now }: { health: Health; ai?: AiCheckStatus | null; now: Date }) {
   const problems = systemProblems(health, now).map(({ href, linkLabel, ...rest }) => (href === SYSTEM_HREF ? rest : { ...rest, href, linkLabel }));
   return (
     <>
@@ -180,7 +203,7 @@ export function SystemView({ health, now }: { health: Health; now: Date }) {
       )}
       <Panel id="health" title="System health">
         <div className={s.panelBody}>
-          <KvList items={healthItems(health, now)} />
+          <KvList items={[...healthItems(health, now), ...aiItem(ai)]} />
         </div>
       </Panel>
       <Section id="jobs" title="Scheduled jobs">

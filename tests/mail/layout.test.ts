@@ -39,6 +39,7 @@ const cases: Case[] = [
   ['adminMxRequest', () => t.adminMxRequest(N, 'octo', 'Mail Co', [{ priority: 10, host: 'mx1.example.net' }, { priority: 20, host: 'mx2.example.net' }], 'Mail for the project'), 'admin'],
   ['adminNameRequest', () => t.adminNameRequest(N, 'octo', 'My project is called this'), 'admin'],
   ['adminSafeBrowsing', () => t.adminSafeBrowsing(N, 'bad.example.com'), 'admin'],
+  ['adminAiFlag', () => t.adminAiFlag(N, { at: '2027-03-01T12:00:00.000Z', verdict: 'phishing', reason: 'A sign-in form posting elsewhere.', url: 'https://alice-portfolio.podu.dev/' }), 'admin'],
   ['adminSyncCap', () => t.adminSyncCap(42), 'admin'],
   ['adminSharedTxtRefused', () => t.adminSharedTxtRefused('_vercel'), 'admin'],
   ['adminDeskGaveUp 1', () => t.adminDeskGaveUp(desk(1)), 'admin'],
@@ -329,6 +330,7 @@ describe('mail layout: escaping', () => {
     t.adminMxRequest(s, s, s, [{ priority: 10, host: s }], s),
     t.adminNameRequest(s, s, s),
     t.adminSafeBrowsing(s, s),
+    t.adminAiFlag(s, { at: s, verdict: 'suspicious', brand: s, reason: s, url: s }),
     t.adminSharedTxtRefused(s),
     t.adminDeskGaveUp([{ reportId: 1, podName: s, lastError: s }]),
   ];

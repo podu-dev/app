@@ -77,6 +77,6 @@ describe('runInactive', () => {
 
   it('then prunes, and reports the prune counts', async () => {
     const s = await runInactive(deps);
-    expect(s.pruned).toEqual({ auditLog: 0, rateLimits: 0, abuseReports: 0, nsRequests: 0, mxRequests: 0, nameRequests: 0, deskOutbox: 0, users: 0, adminSessions: 0 });
+    expect(s.pruned).toEqual({ auditLog: 0, rateLimits: 0, abuseReports: 0, nsRequests: 0, mxRequests: 0, nameRequests: 0, deskOutbox: 0, users: 0, adminSessions: 0, aiUsage: 0 });
   });
 });

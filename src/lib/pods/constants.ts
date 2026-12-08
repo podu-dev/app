@@ -1,4 +1,4 @@
-export const LIMITS = { podsPerUser: 5, earlyAccessPods: 2, minAccountAgeDays: 30, changesPerHour: 10 };
+export const LIMITS = { podsPerUser: 15, earlyAccessPods: 2, minAccountAgeDays: 30, changesPerHour: 10 };
 
 export const RESERVE_DAYS = 14;
 

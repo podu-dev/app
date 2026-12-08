@@ -62,6 +62,7 @@ const SAMPLES: Sample[] = [
   ],
   ['adminNameRequest', 'adminNameRequest', () => t.adminNameRequest(POD, WHO, 'It is my own name.')],
   ['adminSafeBrowsing', 'adminSafeBrowsing', () => t.adminSafeBrowsing(POD, 'alice.github.io')],
+  ['adminAiFlag', 'adminAiFlag', () => t.adminAiFlag(POD, { at: '2027-03-01T12:00:00.000Z', verdict: 'phishing', brand: 'Example Bank', reason: 'A bank sign-in form that posts to another host.', url: 'https://alice-portfolio.podu.dev/', flaggedAt: '2027-03-01T12:00:00.000Z' })],
   ['adminSyncCap', 'adminSyncCap', () => t.adminSyncCap(42)],
   ['adminSharedTxtRefused', 'adminSharedTxtRefused', () => t.adminSharedTxtRefused('_vercel')],
   ['adminDeskGaveUp-1', 'adminDeskGaveUp', () => t.adminDeskGaveUp([{ reportId: 1042, podName: POD, lastError: 'http_400' }])],

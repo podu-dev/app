@@ -20,8 +20,8 @@ describe('home copy', () => {
     expect(JSON.stringify(vercel)).not.toContain('cname.vercel-dns.com');
   });
 
-  it('says up to 5 pods, never 3', () => {
-    expect(answer('How many pods can I have?')).toBe('Up to 5 per person, 2 during early access.');
+  it('says up to 15 pods, never 3', () => {
+    expect(answer('How many pods can I have?')).toBe('Up to 15 per person, 2 during early access.');
     expect(JSON.stringify(HOME)).not.toMatch(/\b3 pods\b|up to 3\b/i);
   });
 

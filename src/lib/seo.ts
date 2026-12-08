@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 export const SITE_NAME = 'Podu';
 export { SITE_URL } from './origins';
-export const SITE_TITLE = 'Podu: free subdomains for developers';
+export const SITE_TITLE = 'Podu: free .dev subdomains for developers';
 export const SITE_DESCRIPTION =
   'Get a free subdomain like yourname.podu.dev and point it at Vercel, Netlify, GitHub Pages, Render, Cloudflare Pages or your own server. Free forever, HTTPS-only .dev.';
 export const SITE_SHARE_DESCRIPTION =

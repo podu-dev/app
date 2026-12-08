@@ -74,7 +74,7 @@ export const privacy: Policy = {
         {
           list: [
             'To provide the service you asked for: sign-in, claiming and managing pods, and emails about your pods. This is needed to perform our agreement with you (the [Terms](/terms)).',
-            'For security and to prevent abuse: the account age check, rate limits, the Google Safe Browsing checks and weekly scans, handling reports, the audit log and Look up. We rely on legitimate interests: ours, our users’ and those of people who visit pods, in keeping podu.dev safe and trusted. We have weighed these against your interests. We use as little data as we can, scans look at the pod and where it points, not at you, and Look up shows only part of your username, and DNS data, which is public by nature.',
+            'For security and to prevent abuse: the account age check, rate limits, the Google Safe Browsing checks, our scans (daily in the week after a pod is pointed or repointed, then weekly), the AI page check, handling reports, the audit log and Look up. We rely on legitimate interests: ours, our users’ and those of people who visit pods, in keeping podu.dev safe and trusted. We have weighed these against your interests. We use as little data as we can, scans look at the pod and where it points, not at you, the AI page check reads only the pod’s public page and nothing about the account holder, and Look up shows only part of your username, and DNS data, which is public by nature.',
             'To meet legal obligations, for example answering a valid legal request.',
           ],
         },
@@ -94,6 +94,7 @@ export const privacy: Policy = {
             `the pointing clock, which releases a new pod that is not pointed within ${RESERVE_DAYS} days of the claim.`,
           ],
         },
+        'The AI page check is not one of them: it reads the public page of a pod in the week after it is pointed or repointed and can only flag the pod. A person reviews every flag and decides.',
         `Every automatic suspension can be appealed and is reviewed by a person: see [Appeals](/abuse#appeals). If a name is refused, write to ${mail('support')}, or ask for it with a name request where the claim page offers one. A released name is free again, so you can claim it again. The [Terms](/terms#automated-decisions) explain these checks.`,
       ],
     },
@@ -134,6 +135,7 @@ export const privacy: Policy = {
             `Google: reCAPTCHA (bot checks on the claim and [report forms](${REPORT_URL})) and Safe Browsing. With reCAPTCHA, Google receives your IP address and browser information. Safe Browsing receives where a pod points when you claim or change it or ask for a name, and the pod’s address and where it points during scans.`,
             'Cloudflare: Turnstile, an invisible bot check on the name check and Look up at www.podu.dev. With Turnstile, Cloudflare receives your IP address and browser signals, such as your browser’s user agent. It runs only when you use the name check or Look up.',
             'A scheduling service starts our scheduled jobs. It receives no personal data.',
+            'An AI service reads the public page of each pod in the week after it is pointed or repointed, to spot phishing. It receives the page’s address and what the page shows, and nothing about the account holder.',
             'A public DNS-over-HTTPS resolver looks up pod names during scans and the nameservers you ask for in an NS request. It receives no personal data.',
           ],
         },

@@ -1,5 +1,5 @@
 import { desc, eq } from 'drizzle-orm';
-import { abuseReports, dnsRecords, mxRequests, nameRequests, nsRequests, pods, users, type LastScan } from '@/db/schema';
+import { abuseReports, dnsRecords, mxRequests, nameRequests, nsRequests, pods, users, type AiCheck, type LastScan } from '@/db/schema';
 import { journalKey } from '@/lib/dns/journal';
 import { dnsProviderName } from '@/lib/dns/select';
 import { PERMANENT_DNS_ERROR } from '@/lib/pods/constants';
@@ -34,6 +34,7 @@ export type AdminPodDetail = {
     dnsSyncedAt: string | null;
     dnsError: { permanent: boolean; text: string } | null;
     lastScan: LastScan | null;
+    aiCheck: AiCheck | null;
     brokenSince: string | null;
   };
   owner: { id: number; login: string; banned: boolean; podLimit: number | null; pods: number };
@@ -114,6 +115,7 @@ export async function getAdminPodDetail(deps: Pick<Deps, 'db'>, rawName: string,
       dnsSyncedAt: iso(p.dnsSyncedAt),
       dnsError: errorOf(p.dnsError),
       lastScan: p.lastScan,
+      aiCheck: p.aiCheck,
       brokenSince: iso(p.brokenSince),
     },
     owner: { id: p.userId, login: row.login, banned, podLimit: row.podLimit, pods: owned.length },
