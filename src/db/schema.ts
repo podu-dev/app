@@ -132,6 +132,7 @@ export const pods = pgTable(
     pointedAt: ts('pointed_at'),
     retargetedAt: ts('retargeted_at'),
     aiCheck: jsonb('ai_check').$type<AiCheck>(),
+    pointSeq: integer('point_seq').notNull().default(0),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },

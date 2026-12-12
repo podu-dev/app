@@ -141,6 +141,13 @@
       "when": 1797000554907,
       "tag": "0019_harden_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797036236261,
+      "tag": "0020_point_seq",
+      "breakpoints": true
     }
   ]
 }

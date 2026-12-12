@@ -310,6 +310,8 @@ async function pointPod(deps: Deps, user: SessionUser, pod: PodRow, sent: ClaimT
   return commitPoint(deps, user, pod, { after, guard: mxSame });
 }
 
+export const nextSeq = sql`${pods.pointSeq} + 1`;
+
 export type PointHooks = { actor?: string; check?: (tx: Tx) => Promise<ServiceError | null>; saved?: (tx: Tx) => Promise<void> };
 type PointWrite = PointHooks & { after: { host: string | null; records: PodRecords }; guard?: SQL };
 
@@ -317,13 +319,15 @@ async function commitPoint(deps: Deps, user: SessionUser, pod: PodRow, w: PointW
   const n = pod.name;
   const before = { host: pod.host, records: pod.records };
   const { after } = w;
+  let seq = 0;
   const saved = await lockedChange(deps, user, BANNED_CHANGE, async (tx) => {
     const refused = w.check ? await w.check(tx) : null;
     if (refused) return refused;
     const retargeted = retargets(pod, after.records) ? { retargetedAt: clock(deps) } : {};
-    const rows = await tx.update(pods).set({ ...after, status: 'pending', dnsError: null, ...FRESH_SCAN, ...pointedNow(clock(deps)), ...retargeted, updatedAt: clock(deps) })
-      .where(and(eq(pods.id, pod.id), notInArray(pods.status, LOCKED), w.guard)).returning({ id: pods.id });
+    const rows = await tx.update(pods).set({ ...after, status: 'pending', dnsError: null, ...FRESH_SCAN, ...pointedNow(clock(deps)), ...retargeted, pointSeq: nextSeq, updatedAt: clock(deps) })
+      .where(and(eq(pods.id, pod.id), notInArray(pods.status, LOCKED), w.guard)).returning({ id: pods.id, seq: pods.pointSeq });
     if (!rows.length) return editRaced(tx, pod.id);
+    seq = rows[0].seq;
     if (!ddnsEligible(after.records)) await dropDdnsToken(tx, pod.id);
     if (w.saved) await w.saved(tx);
     await audit(tx, clock(deps), user, 'update', n, before, after, w.actor);
@@ -335,13 +339,15 @@ async function commitPoint(deps: Deps, user: SessionUser, pod: PodRow, w: PointW
     const scanDates = { brokenSince: pod.brokenSince, unresolvedSince: pod.unresolvedSince, inactiveWarnedAt: pod.inactiveWarnedAt };
     const clockState = { pointedAt: pod.pointedAt, retargetedAt: pod.retargetedAt, reservedUntil: pod.reservedUntil, reminder7At: pod.reminder7At, reminder1At: pod.reminder1At };
     const status = pod.status === 'reserved' ? 'reserved' : 'pending';
-    const stillOurs = sql`${pods.records} is not distinct from ${JSON.stringify(after.records)}::jsonb`;
+    const stillOurs = and(eq(pods.pointSeq, seq), sql`${pods.records} is not distinct from ${JSON.stringify(after.records)}::jsonb`);
     const restored = await deps.db.update(pods).set({ ...before, ...scanDates, ...clockState, status, dnsError: outcome.message, updatedAt: clock(deps) })
       .where(and(eq(pods.id, pod.id), notInArray(pods.status, LOCKED), stillOurs)).returning({ id: pods.id });
     await audit(deps.db, clock(deps), user, 'update_failed', n, before, { ...after, error: outcome.message }, w.actor);
     if (restored.length) return err(409, DNS_REFUSED);
     const [now] = await deps.db.select({ status: pods.status }).from(pods).where(eq(pods.id, pod.id));
-    return !now || LOCKED.includes(now.status) ? lostRace(deps, pod.id) : err(409, EDIT_SUPERSEDED);
+    if (!now || LOCKED.includes(now.status)) return lostRace(deps, pod.id);
+    await repairAfterSupersede(deps, pod.id);
+    return err(409, EDIT_SUPERSEDED);
   }
   const { status, first } = await settleFirst(deps, pod.id, outcome, undefined, true);
   if (!status) return lostRace(deps, pod.id);
@@ -366,9 +372,11 @@ async function editReserved(deps: Deps, user: SessionUser, pod: PodRow, input: P
   if (!built.ok) return err(400, built.error);
   const records = built.records;
   const reserved = and(eq(pods.id, pod.id), eq(pods.status, 'reserved'));
+  let seq = 0;
   const saved = await lockedChange(deps, user, BANNED_CHANGE, async (tx) => {
-    const rows = await tx.update(pods).set({ records, dnsError: null, updatedAt: clock(deps) }).where(reserved).returning({ id: pods.id });
+    const rows = await tx.update(pods).set({ records, dnsError: null, pointSeq: nextSeq, updatedAt: clock(deps) }).where(reserved).returning({ id: pods.id, seq: pods.pointSeq });
     if (!rows.length) return changedMeanwhile(tx, pod.id);
+    seq = rows[0].seq;
     await audit(tx, clock(deps), user, 'update', pod.name, { records: pod.records }, { records });
     return { ok: true as const };
   });
@@ -376,12 +384,32 @@ async function editReserved(deps: Deps, user: SessionUser, pod: PodRow, input: P
   const outcome = await applyDns(deps, pod.id, pod.name, records);
   const same = and(reserved, sql`${pods.records} = ${JSON.stringify(records)}::jsonb`);
   if (outcome !== 'ok' && !outcome.retryable) {
-    const restored = await deps.db.update(pods).set({ records: pod.records, dnsError: outcome.message, updatedAt: clock(deps) }).where(same).returning({ id: pods.id });
+    const restored = await deps.db.update(pods).set({ records: pod.records, dnsError: outcome.message, updatedAt: clock(deps) })
+      .where(and(same, eq(pods.pointSeq, seq))).returning({ id: pods.id });
     await audit(deps.db, clock(deps), user, 'update_failed', pod.name, { records: pod.records }, { records, error: outcome.message });
-    return restored.length ? err(409, DNS_REFUSED) : afterReservedRace(deps, pod.id);
+    if (restored.length) return err(409, DNS_REFUSED);
+    const [now] = await deps.db.select({ status: pods.status }).from(pods).where(eq(pods.id, pod.id));
+    if (now && !LOCKED.includes(now.status)) await repairAfterSupersede(deps, pod.id);
+    return afterReservedRace(deps, pod.id);
   }
   const rows = await deps.db.update(pods).set({ dnsError: outcome === 'ok' ? null : dnsErrorText(outcome) }).where(same).returning({ id: pods.id });
   return rows.length ? { ok: true, status: 'reserved' } : afterReservedRace(deps, pod.id);
+}
+
+async function repairAfterSupersede(deps: Deps, id: number): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    const [cur] = await deps.db.select({ name: pods.name, records: pods.records, status: pods.status, seq: pods.pointSeq }).from(pods).where(eq(pods.id, id));
+    if (!cur || LOCKED.includes(cur.status)) return;
+    const outcome = await applyDns(deps, id, cur.name, cur.records);
+    const held = and(eq(pods.id, id), notInArray(pods.status, LOCKED), eq(pods.pointSeq, cur.seq), sql`${pods.records} = ${JSON.stringify(cur.records)}::jsonb`);
+    if (outcome !== 'ok') {
+      const pending = cur.status === 'reserved' ? {} : { status: 'pending' };
+      await deps.db.update(pods).set({ ...pending, dnsError: dnsErrorText(outcome), updatedAt: clock(deps) }).where(held);
+      return;
+    }
+    const [after] = await deps.db.select({ seq: pods.pointSeq }).from(pods).where(eq(pods.id, id));
+    if (!after || after.seq === cur.seq) return;
+  }
 }
 
 async function changedMeanwhile(w: Writer, id: number): Promise<ServiceError> {

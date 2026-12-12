@@ -5,7 +5,7 @@ import type { DnsError } from '@/lib/dns/types';
 import { notifyUser } from '@/lib/mail/notify';
 import { mxDecision } from '@/lib/mail/templates';
 import type { MxEntry, PodRecords } from '@/lib/pods/records';
-import type { Deps, SessionUser } from '@/lib/pods/service';
+import { nextSeq, type Deps, type SessionUser } from '@/lib/pods/service';
 import { canonicalHost } from '@/lib/pods/validate';
 import { withMx } from '@/lib/requests/mx';
 import { onARecords } from '@/lib/requests/mx-rules';
@@ -85,7 +85,7 @@ export async function approveMxRequest(deps: Deps, admin: SessionUser, id: numbe
     if (!onARecords(pod)) return err(409, 'This pod no longer points at A records, so MX records cannot sit next to it.');
     const built = withMx(pod.records, req.mailServers.map((m) => ({ priority: m.priority, host: canonicalHost(m.host) })));
     if (!built.ok) return err(400, built.error);
-    await tx.update(pods).set({ records: built.records, status: 'pending', dnsError: null, updatedAt: now }).where(eq(pods.id, pod.id));
+    await tx.update(pods).set({ records: built.records, status: 'pending', dnsError: null, pointSeq: nextSeq, updatedAt: now }).where(eq(pods.id, pod.id));
     await tx.update(mxRequests).set({ status: 'approved', decidedBy: actorOf(admin), decidedAt: now, decisionNote: n.note }).where(eq(mxRequests.id, id));
     await adminAudit(tx, now, admin, 'mx_approve', pod.name, { host: pod.host, records: pod.records }, { host: pod.host, records: built.records, request: id });
     return { ok: true as const, pod, records: built.records };
