@@ -152,6 +152,7 @@ export const mxRequestSchema = z.object({
   provider: z.string().max(200),
   reason: z.string().max(2000),
 });
+export const ddnsTokenSchema = z.strictObject({ ...humanShape }).refine(hasHumanToken);
 export const nameRequestSchema = z.strictObject({ name: z.string().max(63), reason: z.string().max(2000), ...humanShape }).refine(hasHumanToken);
 export const sharedTxtSchema = z.object({ preset: z.string().max(32), value: z.string().max(2000) });
 export const reportSchema = z.object({

@@ -6,6 +6,7 @@ import { dnsProviderName } from '@/lib/dns/select';
 import { listMyMxRequests, type MyMxRequest } from '@/lib/requests/mx';
 import { listMyNsRequests, type MyNsRequest } from '@/lib/requests/ns';
 import { listPodActivity, type ActivityItem } from './activity';
+import { ddnsStatus, type DdnsStatus } from './ddns';
 import { DNS_TTL_SECONDS } from './constants';
 import { PUBLIC_RECORD_STATUSES, publicRecord } from './public-record';
 import { getPublicPod, toMyPod, type MyPod, type PublicPod } from './queries';
@@ -26,6 +27,7 @@ export type PodDetail = {
   publicRecord: Record<string, unknown> | null;
   owner: LinkedLogin;
   githubLogin: string;
+  ddns: DdnsStatus;
 };
 export type DetailOptions = {
   journaled?: boolean;
@@ -45,7 +47,7 @@ export async function getMyPodDetail(deps: Deps, user: SessionUser, rawName: str
   if (!row) return null;
   const now = (deps.now ?? (() => new Date()))();
   const journaled = opts.journaled ?? providerJournals();
-  const [shared, journal, mx, ns, activity, publicPod, logins] = await Promise.all([
+  const [shared, journal, mx, ns, activity, publicPod, logins, ddns] = await Promise.all([
     sharedTxtByPod(deps.db, [row.id], now),
     journaled ? deps.db.select({ type: dnsRecords.type, name: dnsRecords.name, value: dnsRecords.value }).from(dnsRecords).where(eq(dnsRecords.podId, row.id)) : null,
     listMyMxRequests(deps, user),
@@ -53,6 +55,7 @@ export async function getMyPodDetail(deps: Deps, user: SessionUser, rawName: str
     listPodActivity(deps, row),
     getPublicPod(deps, name),
     linkedLogins(deps.db, [user.id]),
+    ddnsStatus(deps, row.id),
   ]);
   const linked = logins.get(user.id) ?? [];
   const owner: LinkedLogin = publicPod
@@ -76,5 +79,6 @@ export async function getMyPodDetail(deps: Deps, user: SessionUser, rawName: str
     publicRecord: record,
     owner,
     githubLogin: ghLogin,
+    ddns,
   };
 }

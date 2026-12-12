@@ -34,7 +34,7 @@ import {
 export type { MxEntry } from './validate';
 export { EMAIL_AUTH_NEEDS_MX, isDkimKey, isSpf, TXT_LABEL_MAX, TXT_LABEL_RE } from './txt-values';
 export type { DkimSelector, TxtPresetId } from './txt-presets';
-export const TARGET_HOST_IDS = ['vercel', 'netlify', 'ghpages', 'render', 'cfpages', 'railway', 'flyio', 'codeberg', 'hashnode', 'surge', 'server'] as const;
+export const TARGET_HOST_IDS = ['vercel', 'netlify', 'ghpages', 'render', 'cfpages', 'railway', 'flyio', 'codeberg', 'hashnode', 'surge', 'azureswa', 'heroku', 'digitalocean', 'gitlab', 'other', 'server'] as const;
 export type Host = (typeof TARGET_HOST_IDS)[number] | 'ns';
 export type RecordTypes = { CNAME?: string; A?: string[]; MX?: MxEntry[]; TXT?: string[]; NS?: string[] };
 export type PodRecords = Record<string, RecordTypes>;

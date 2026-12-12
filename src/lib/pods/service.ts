@@ -11,8 +11,11 @@ import { podLive, podReserved } from '@/lib/mail/templates';
 import type { Mailer } from '@/lib/mail/types';
 import { LIMITS, PERMANENT_DNS_ERROR, RESERVE_DAYS } from './constants';
 import { buildOverrides, classifyName, type Overrides } from './policy';
-import { buildRecords, buildUnpointedRecords, isPointing, resolveEdit, toRecordSets, type BuildOptions, type ClaimTarget, type PodEdit, type PodRecords, type TxtContext } from './records';
+import { takenMessage } from './taken';
+import { buildRecords, buildUnpointedRecords, isPointing, resolveEdit, toRecordSets, validateRecords, type BuildOptions, type ClaimTarget, type PodEdit, type PodRecords, type TxtContext } from './records';
+import { pointHost } from './recognise-host';
 import { removePodSharedTxt } from './shared-sync';
+import { ddnsEligible, dropDdnsToken } from './ddns-token';
 
 export type DeskOptions = { fetchImpl?: typeof fetch; timeoutMs?: number };
 export type Deps = {
@@ -58,7 +61,9 @@ export const TAKEN_DOWN = "This pod was taken down. Contact abuse@podu.dev.";
 const BANNED_CHANGE = "Your account can't change pods.";
 export const LOCKED = ['suspended', 'deleting'];
 const NOT_FOUND = err(404, 'Pod not found.');
-const DNS_REFUSED = "That name can't be used right now. Try another.";
+export const DNS_REFUSED = "That name can't be used right now. Try another.";
+export const EDIT_SUPERSEDED = 'This pod changed while you were editing. Reload and try again.';
+export const BEING_DELETED = 'This pod is being deleted.';
 export const normName = (n: string) => n.trim().toLowerCase();
 const clock = (d: Deps) => (d.now ?? (() => new Date()))();
 const actorOf = (u: SessionUser) => '@' + u.login;
@@ -67,8 +72,8 @@ export type Writer = Db | Tx;
 
 const isNameTaken = (e: unknown): boolean => isUniqueViolation(e, 'pods_name_unique');
 
-function audit(w: Writer, now: Date, u: SessionUser, action: string, podName: string, before: unknown, after: unknown) {
-  return w.insert(auditLog).values({ userId: u.id, actor: actorOf(u), action, podName, before, after, createdAt: now });
+function audit(w: Writer, now: Date, u: SessionUser, action: string, podName: string, before: unknown, after: unknown, actor = actorOf(u)) {
+  return w.insert(auditLog).values({ userId: u.id, actor, action, podName, before, after, createdAt: now });
 }
 
 export async function guardUser(deps: Deps, user: SessionUser): Promise<ServiceError | null> {
@@ -136,14 +141,20 @@ async function nameProblem(deps: Deps, name: string): Promise<NameProblem | null
 export async function checkTarget(deps: Deps, input: ClaimTarget, opts: BuildOptions = {}): Promise<{ records: PodRecords } | ServiceError> {
   const built = buildRecords(input, opts);
   if (!built.ok) return err(400, built.error);
-  const at = built.records['@'];
+  const unsafe = await unsafeTarget(deps, built.records);
+  if (unsafe) return unsafe;
+  return { records: { ...built.records } };
+}
+
+async function unsafeTarget(deps: Deps, records: PodRecords): Promise<ServiceError | null> {
+  const at = records['@'];
   const targets = at.CNAME !== undefined ? [at.CNAME] : (at.A ?? []);
   for (const target of targets) {
     if (deps.isUnsafeTarget && (await deps.isUnsafeTarget(target))) {
       return err(400, "We can't point a pod at that address. It's flagged by Google Safe Browsing.");
     }
   }
-  return { records: { ...built.records } };
+  return null;
 }
 
 export async function applyDns(deps: Deps, id: number, name: string, records: PodRecords): Promise<'ok' | DnsError> {
@@ -201,7 +212,7 @@ async function editRaced(w: Writer, id: number): Promise<ServiceError> {
 
 async function lockedError(w: Writer, id: number): Promise<ServiceError> {
   const [p] = await w.select({ status: pods.status }).from(pods).where(eq(pods.id, id));
-  return p?.status === 'deleting' ? err(409, 'This pod is being deleted.') : p ? err(403, TAKEN_DOWN) : NOT_FOUND;
+  return p?.status === 'deleting' ? err(409, BEING_DELETED) : p ? err(403, TAKEN_DOWN) : NOT_FOUND;
 }
 
 export const reserveUntil = (now: Date): Date => new Date(now.getTime() + RESERVE_DAYS * DAY_MS);
@@ -221,7 +232,7 @@ async function insertReserved(deps: Deps, user: SessionUser, name: string): Prom
       return { reservedUntil };
     });
   } catch (e) {
-    if (isNameTaken(e)) return err(409, `Taken. Try ${name}-dev or ${name}codes.`);
+    if (isNameTaken(e)) return err(409, takenMessage(name));
     throw e;
   }
 }
@@ -275,7 +286,7 @@ export async function updatePod(deps: Deps, user: SessionUser, name: string, inp
   const pod = await ownedPod(deps, user, n);
   if (!pod) return NOT_FOUND;
   if (pod.status === 'suspended') return err(403, TAKEN_DOWN);
-  if (pod.status === 'deleting') return err(409, 'This pod is being deleted.');
+  if (pod.status === 'deleting') return err(409, BEING_DELETED);
   if (!isPointing(input) && pod.status !== 'reserved') return NEEDS_TARGET;
   const limitedEarly = await rateLimited(deps.db, deps, user);
   if (limitedEarly) return limitedEarly;
@@ -286,38 +297,68 @@ async function txtContext(deps: Deps, user: SessionUser, podName: string): Promi
   return { login: await githubLogin(deps.db, user.id, user.login), podName };
 }
 
-async function pointPod(deps: Deps, user: SessionUser, pod: PodRow, input: ClaimTarget): Promise<{ ok: true; status: 'active' | 'pending' } | ServiceError> {
+async function pointPod(deps: Deps, user: SessionUser, pod: PodRow, sent: ClaimTarget): Promise<{ ok: true; status: 'active' | 'pending' } | ServiceError> {
   const n = pod.name;
+  const input: ClaimTarget = { ...sent, host: pointHost(sent) };
   const edit = resolveEdit(input, pod.records['@']?.MX ?? [], await txtContext(deps, user, n), pod.records);
   if (!edit.ok) return err(400, edit.error);
   const checked = await checkTarget(deps, edit.target, edit.opts);
   if ('ok' in checked) return checked;
-  const before = { host: pod.host, records: pod.records };
-  const after = { host: input.host, records: checked.records };
+  const sameTarget = pod.host !== null && pod.host !== 'ns' && targetKey(pod.records) === targetKey(checked.records);
+  const after = { host: sameTarget ? pod.host : input.host, records: checked.records };
   const mxSame = input.mx === undefined ? sql`${pods.records}->'@'->'MX' is not distinct from ${mxJson(pod.records)}::jsonb` : undefined;
+  return commitPoint(deps, user, pod, { after, guard: mxSame });
+}
+
+export type PointHooks = { actor?: string; check?: (tx: Tx) => Promise<ServiceError | null>; saved?: (tx: Tx) => Promise<void> };
+type PointWrite = PointHooks & { after: { host: string | null; records: PodRecords }; guard?: SQL };
+
+async function commitPoint(deps: Deps, user: SessionUser, pod: PodRow, w: PointWrite): Promise<{ ok: true; status: 'active' | 'pending' } | ServiceError> {
+  const n = pod.name;
+  const before = { host: pod.host, records: pod.records };
+  const { after } = w;
   const saved = await lockedChange(deps, user, BANNED_CHANGE, async (tx) => {
-    const retargeted = retargets(pod, checked.records) ? { retargetedAt: clock(deps) } : {};
+    const refused = w.check ? await w.check(tx) : null;
+    if (refused) return refused;
+    const retargeted = retargets(pod, after.records) ? { retargetedAt: clock(deps) } : {};
     const rows = await tx.update(pods).set({ ...after, status: 'pending', dnsError: null, ...FRESH_SCAN, ...pointedNow(clock(deps)), ...retargeted, updatedAt: clock(deps) })
-      .where(and(eq(pods.id, pod.id), notInArray(pods.status, LOCKED), mxSame)).returning({ id: pods.id });
+      .where(and(eq(pods.id, pod.id), notInArray(pods.status, LOCKED), w.guard)).returning({ id: pods.id });
     if (!rows.length) return editRaced(tx, pod.id);
-    await audit(tx, clock(deps), user, 'update', n, before, after);
+    if (!ddnsEligible(after.records)) await dropDdnsToken(tx, pod.id);
+    if (w.saved) await w.saved(tx);
+    await audit(tx, clock(deps), user, 'update', n, before, after, w.actor);
     return { ok: true as const };
   });
   if (!saved.ok) return saved;
-  const outcome = await applyDns(deps, pod.id, n, checked.records);
+  const outcome = await applyDns(deps, pod.id, n, after.records);
   if (outcome !== 'ok' && !outcome.retryable) {
     const scanDates = { brokenSince: pod.brokenSince, unresolvedSince: pod.unresolvedSince, inactiveWarnedAt: pod.inactiveWarnedAt };
     const clockState = { pointedAt: pod.pointedAt, retargetedAt: pod.retargetedAt, reservedUntil: pod.reservedUntil, reminder7At: pod.reminder7At, reminder1At: pod.reminder1At };
     const status = pod.status === 'reserved' ? 'reserved' : 'pending';
+    const stillOurs = sql`${pods.records} is not distinct from ${JSON.stringify(after.records)}::jsonb`;
     const restored = await deps.db.update(pods).set({ ...before, ...scanDates, ...clockState, status, dnsError: outcome.message, updatedAt: clock(deps) })
-      .where(and(eq(pods.id, pod.id), notInArray(pods.status, LOCKED))).returning({ id: pods.id });
-    await audit(deps.db, clock(deps), user, 'update_failed', n, before, { ...after, error: outcome.message });
-    return restored.length ? err(409, DNS_REFUSED) : lostRace(deps, pod.id);
+      .where(and(eq(pods.id, pod.id), notInArray(pods.status, LOCKED), stillOurs)).returning({ id: pods.id });
+    await audit(deps.db, clock(deps), user, 'update_failed', n, before, { ...after, error: outcome.message }, w.actor);
+    if (restored.length) return err(409, DNS_REFUSED);
+    const [now] = await deps.db.select({ status: pods.status }).from(pods).where(eq(pods.id, pod.id));
+    return !now || LOCKED.includes(now.status) ? lostRace(deps, pod.id) : err(409, EDIT_SUPERSEDED);
   }
   const { status, first } = await settleFirst(deps, pod.id, outcome, undefined, true);
   if (!status) return lostRace(deps, pod.id);
   if (first) await announceLive(deps, pod.id);
   return { ok: true, status };
+}
+
+export async function repointAddress(deps: Deps, owner: SessionUser, pod: PodRow, ip: string, hooks: PointHooks): Promise<{ ok: true; status: 'active' | 'pending' } | ServiceError> {
+  if (LOCKED.includes(pod.status)) return lockedError(deps.db, pod.id);
+  if (!ddnsEligible(pod.records)) return err(409, 'Automatic updates need exactly one A record on the pod.');
+  const records: PodRecords = { ...pod.records, '@': { ...pod.records['@'], A: [ip] } };
+  const valid = validateRecords(records);
+  if (!valid.ok) return err(400, valid.error);
+  const unsafe = await unsafeTarget(deps, records);
+  if (unsafe) return unsafe;
+  const unchanged = sql`${pods.records} = ${JSON.stringify(pod.records)}::jsonb`;
+  return commitPoint(deps, owner, pod, { after: { host: pod.host, records }, guard: unchanged, ...hooks });
 }
 
 async function editReserved(deps: Deps, user: SessionUser, pod: PodRow, input: PodEdit): Promise<{ ok: true; status: 'reserved' } | ServiceError> {
@@ -345,13 +386,13 @@ async function editReserved(deps: Deps, user: SessionUser, pod: PodRow, input: P
 
 async function changedMeanwhile(w: Writer, id: number): Promise<ServiceError> {
   const [p] = await w.select({ status: pods.status }).from(pods).where(eq(pods.id, id));
-  return p && !LOCKED.includes(p.status) ? err(409, 'This pod changed while you were editing. Reload and try again.') : lockedError(w, id);
+  return p && !LOCKED.includes(p.status) ? err(409, EDIT_SUPERSEDED) : lockedError(w, id);
 }
 
 async function afterReservedRace(deps: Deps, id: number): Promise<{ ok: true; status: 'reserved' } | ServiceError> {
   const [p] = await deps.db.select({ status: pods.status }).from(pods).where(eq(pods.id, id));
   if (!p || LOCKED.includes(p.status)) return lostRace(deps, id);
-  return err(409, 'This pod changed while you were editing. Reload and try again.');
+  return err(409, EDIT_SUPERSEDED);
 }
 
 export const unpublished = (p: PodRow): boolean => p.status === 'reserved' && Object.keys(p.records).length === 0 && p.dnsError === null;
@@ -375,6 +416,7 @@ export async function deletePod(deps: Deps, user: SessionUser, name: string): Pr
     if (!row) return NOT_FOUND;
     if (row.status === 'suspended') return err(403, TAKEN_DOWN);
     await tx.update(pods).set({ status: 'deleting', dnsError: null, updatedAt: clock(deps) }).where(eq(pods.id, pod.id));
+    await dropDdnsToken(tx, pod.id);
     await audit(tx, clock(deps), user, 'delete', n, { host: row.host, records: row.records, status: row.status }, null);
     return { ok: true as const, row };
   });

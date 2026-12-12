@@ -4,7 +4,7 @@ import { createTestDb } from '../helpers/db';
 import { ensureAdmin, testAdminToken } from '../helpers/admins';
 import { jar } from '../helpers/admin-cookie';
 import type { Db } from '@/db/client';
-import { abuseReports, adminSessions, admins, mxRequests, nameRequests, nsRequests, pods, providerAccounts, sharedTxt, users } from '@/db/schema';
+import { abuseReports, adminSessions, admins, mxRequests, nameRequests, nsRequests, podDdnsTokens, pods, providerAccounts, sharedTxt, users } from '@/db/schema';
 import { FakeDnsProvider } from '@/lib/dns/fake';
 import { RecordingMailer } from '@/lib/mail/types';
 
@@ -25,6 +25,8 @@ import * as notifications from '@/app/api/account/notifications/route';
 import * as accountDelete from '@/app/api/account/delete/route';
 import * as reports from '@/app/api/reports/route';
 import * as claimCheck from '@/app/api/claim/check/route';
+import * as ddnsToken from '@/app/api/pods/[name]/ddns/route';
+import * as ddnsSimple from '@/app/api/ddns/route';
 
 const ORIGIN = 'http://localhost:3000';
 const DAY = 86_400_000;
@@ -175,6 +177,29 @@ describe('a body stuffed with privileged fields changes none of them', () => {
       },
     ],
     [
+      'POST /api/pods/[name]/ddns (strict body)',
+      async () => {
+        const p = await aRecordPod(ATTACKER.id);
+        const res = await send(ddnsToken.POST, 'POST', `/api/pods/${p.name}/ddns`, { recaptchaToken: 'tok', ...STUFF }, { name: p.name });
+        return { res, check: async () => expect(await db.select().from(podDdnsTokens).where(eq(podDdnsTokens.podId, p.id))).toEqual([]) };
+      },
+    ],
+    [
+      'DELETE /api/pods/[name]/ddns (own pod, with a body)',
+      async () => {
+        const p = await aRecordPod(ATTACKER.id);
+        const res = await send(ddnsToken.DELETE, 'DELETE', `/api/pods/${p.name}/ddns`, STUFF, { name: p.name });
+        return { res };
+      },
+    ],
+    [
+      'POST /api/ddns (token-only; the session and body count for nothing)',
+      async () => {
+        const res = await send(ddnsSimple.POST, 'POST', `/api/ddns?ip=8.8.4.4`, { ...STUFF, podName: VICTIM_POD });
+        return { res, check: async () => expect(await res.clone().text()).toBe('badauth') };
+      },
+    ],
+    [
       'POST /api/ns-requests',
       async () => {
         const p = await mkPod(ATTACKER.id);
@@ -230,6 +255,9 @@ describe('a body stuffed with privileged fields changes none of them', () => {
     'DELETE /api/pods/[name]': 200,
     'POST /api/pods/[name]/shared-txt': 201,
     'DELETE /api/pods/[name]/shared-txt/[id]': 200,
+    'POST /api/pods/[name]/ddns': 400,
+    'DELETE /api/pods/[name]/ddns': 200,
+    'POST /api/ddns': 200,
     'POST /api/ns-requests': 201,
     'POST /api/mx-requests': 201,
     'POST /api/name-requests': 400,
@@ -269,6 +297,8 @@ describe("another user's pod or request answers 404 and nothing of theirs change
     ['DELETE /api/pods/[name]', (v) => send(pod.DELETE, 'DELETE', `/api/pods/${v.name}`, undefined, { name: v.name })],
     ['POST /api/pods/[name]/shared-txt', (v) => send(shared.POST, 'POST', `/api/pods/${v.name}/shared-txt`, { preset: 'vercel', value: `vc-domain-verify=${v.name}.podu.dev,${TOKEN}` }, { name: v.name })],
     ['DELETE /api/pods/[name]/shared-txt/[id]', (v) => send(sharedOne.DELETE, 'DELETE', `/api/pods/${v.name}/shared-txt/${v.sharedId}`, undefined, { name: v.name, id: String(v.sharedId) })],
+    ['POST /api/pods/[name]/ddns', (v) => send(ddnsToken.POST, 'POST', `/api/pods/${v.name}/ddns`, { recaptchaToken: 'tok' }, { name: v.name })],
+    ['DELETE /api/pods/[name]/ddns', (v) => send(ddnsToken.DELETE, 'DELETE', `/api/pods/${v.name}/ddns`, undefined, { name: v.name })],
     ['POST /api/ns-requests', (v) => send(ns.POST, 'POST', '/api/ns-requests', { podName: v.name, nameservers: ['ns1.example.com', 'ns2.example.com'], reason: 'Email and sub-names for my project' })],
     ['POST /api/mx-requests', (v) => send(mx.POST, 'POST', '/api/mx-requests', { podName: v.name, mailServers: [{ priority: 10, host: 'mx.zoho.eu' }], provider: 'Zoho Mail', reason: 'Team email for my project' })],
   ];

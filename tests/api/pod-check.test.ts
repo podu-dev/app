@@ -84,13 +84,13 @@ describe('POST /api/pods/<name>/check (Check now)', () => {
     expect(net).not.toHaveBeenCalled();
   });
 
-  it('200 {resolves, reaches, https, at}, no-store; stores nothing on the pod', async () => {
+  it('200 {resolves, reaches, https, httpsProblem, at}, no-store; stores nothing on the pod', async () => {
     const u = await login();
     const name = await podOf(u.id);
     const r = await post(name);
     expect(r.status).toBe(200);
     expect(r.headers.get('Cache-Control')).toBe('no-store');
-    expect(await r.json()).toEqual({ resolves: true, reaches: true, https: true, at: h.now.toISOString() });
+    expect(await r.json()).toEqual({ resolves: true, reaches: true, https: true, httpsProblem: null, at: h.now.toISOString() });
     const [row] = await db.select({ lastScan: pods.lastScan }).from(pods).where((await import('drizzle-orm')).eq(pods.name, name));
     expect(row.lastScan).toBeNull();
   });
@@ -102,6 +102,26 @@ describe('POST /api/pods/<name>/check (Check now)', () => {
     const r = await post(name);
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ resolves: false, reaches: false, https: false });
+  });
+
+  it('a TLS failure answers with its reason code only: no error message, URL or cause in the body', async () => {
+    const u = await login();
+    const name = await podOf(u.id);
+    const tls = Object.assign(new Error(`Hostname/IP does not match certificate's altnames: Host: ${name}.podu.dev`), { code: 'ERR_TLS_CERT_ALTNAME_INVALID' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.startsWith('https://cloudflare-dns.com/')) return new Response(JSON.stringify({ Status: 0, Answer: [{ type: 1 }] }));
+        if (url.startsWith('https://')) throw new TypeError('fetch failed', { cause: tls });
+        return new Response(null, { status: 301 });
+      }),
+    );
+    const r = await post(name);
+    expect(r.status).toBe(200);
+    const text = await r.text();
+    expect(JSON.parse(text)).toEqual({ resolves: true, reaches: true, https: false, httpsProblem: 'name-mismatch', at: h.now.toISOString() });
+    expect(text).not.toMatch(/altnames|fetch failed|podu\.dev/);
   });
 
   it('409 for a reserved pod (nothing to check yet) and for a taken-down or releasing pod', async () => {

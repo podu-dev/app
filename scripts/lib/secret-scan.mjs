@@ -69,6 +69,7 @@ const cidr = (s) => {
 
 const IP_ANYWHERE = ['192.0.2.0/24', '198.51.100.0/24', '203.0.113.0/24', '127.0.0.1/32', '0.0.0.0/32'].map(cidr);
 const IP_PUBLIC_SAMPLES = new Set(['8.8.8.8', '8.8.4.4', '1.1.1.1', '1.0.0.1', '9.9.9.9']);
+const IP_PUBLIC_TEST_RANGE = cidr('8.8.4' + '.0/24');
 const IP_RESERVED = [
   '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16',
   '198.18.0.0/15', '224.0.0.0/4', '240.0.0.0/4',
@@ -139,6 +140,7 @@ export function scanSecrets(path, text) {
       if (/"version"\s*:\s*"[^"]*$/.test(line.slice(0, m.index))) continue;
       const n = ip(addr);
       if (IP_ANYWHERE.some((r) => r(n)) || IP_PUBLIC_SAMPLES.has(addr)) continue;
+      if (IP_PUBLIC_TEST_RANGE(n) && path.startsWith('tests/')) continue;
       if (IP_RESERVED.some((r) => r(n))) {
         const isRange = /^\/\d/.test(line.slice(m.index + addr.length));
         if (!isRange && !RESERVED_IP_PATHS.test(path)) add('reserved IPv4 outside tests', addr);

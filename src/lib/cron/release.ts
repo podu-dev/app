@@ -5,6 +5,7 @@ import { notifyAdmin, notifyUser } from '@/lib/mail/notify';
 import { adminSafeBrowsing, podReleased, podTakenDown, reserveReleased } from '@/lib/mail/templates';
 import { unpublished, type Deps } from '@/lib/pods/service';
 import { removePodSharedTxt } from '@/lib/pods/shared-sync';
+import { dropDdnsToken } from '@/lib/pods/ddns-token';
 import { clockOf, logFailure, ownerEmail, type PodRow } from './common';
 
 export type ReleaseReason = 'dangling' | 'inactive' | 'unpointed';
@@ -25,6 +26,7 @@ export async function releasePod(deps: Deps, pod: PodRow, reason: ReleaseReason)
       .for('update');
     if (!row) return null;
     await tx.update(pods).set({ status: 'deleting', dnsError: null, updatedAt: now }).where(eq(pods.id, pod.id));
+    await dropDdnsToken(tx, pod.id);
     await tx.insert(auditLog).values({ userId: null, actor: 'system', action: 'release', podName: pod.name, before: { records: row.records, reason }, after: null, createdAt: now });
     return row;
   });
@@ -56,6 +58,7 @@ export async function suspendForSafeBrowsing(deps: Deps, pod: PodRow, target: st
       .where(and(eq(pods.id, pod.id), notInArray(pods.status, LOCKED)))
       .returning({ host: pods.host, records: pods.records });
     if (!row) return false;
+    await dropDdnsToken(tx, pod.id);
     await tx.insert(auditLog).values({ userId: null, actor: 'system', action: 'takedown', podName: pod.name, before: { host: row.host, records: row.records }, after: { reason: 'safe_browsing' }, createdAt: at });
     return true;
   });

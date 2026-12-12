@@ -47,7 +47,7 @@ export function preloadRecaptcha(): void {
   });
 }
 
-export async function getV3Token(action: 'claim' | 'report' | 'name_request'): Promise<string> {
+export async function getV3Token(action: 'claim' | 'report' | 'name_request' | 'ddns_token'): Promise<string> {
   const g = await load();
   return g.execute(v3Key(), { action });
 }

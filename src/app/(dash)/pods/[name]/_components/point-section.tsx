@@ -4,31 +4,41 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import btn from '@/components/button.module.css';
 import field from '@/components/field.module.css';
 import { buildEditRecords, TXT_SWITCH } from '@/lib/pods/records';
+import { recogniseHost } from '@/lib/pods/recognise-host';
 import { AT_LABEL, txtPreset } from '@/lib/pods/txt-presets';
+import { requestAutoCheck } from './auto-check';
 import { CLAIM_HOSTS, type ClaimHost } from './hosts';
 import { ErrorLine, useSubmit } from './pod-forms';
 import type { PointBody } from './pod-api';
 import { PanelBody, PanelFoot } from './pod-panel';
 import type { PatchPod } from './pod-patch';
-import { currentEdit, currentMx, currentTarget, isEmailAuthTxt, isTargetHost, type TargetHost } from './pod-view';
+import { currentEdit, currentMx, currentTarget, isEmailAuthTxt, isTargetHost } from './pod-view';
 import { ON_ITS_WAY, usePodSave } from './use-pod-save';
 import s from './pod.module.css';
 
 const hostOf = (id: string): ClaimHost => CLAIM_HOSTS.find((h) => h.id === id) ?? CLAIM_HOSTS[0];
-const choiceLabel = (h: ClaimHost) => (h.id === 'server' ? 'Own server (A)' : h.label);
+
+type RecordType = 'CNAME' | 'A';
+const RECORD_TYPES: readonly { type: RecordType; text: string }[] = [
+  { type: 'CNAME', text: 'A host name your host gives you' },
+  { type: 'A', text: 'IPv4 address, up to 2, comma separated' },
+];
+const VALUE_LABEL: Record<RecordType, string> = { CNAME: 'CNAME target', A: "Your server's public IPv4 address" };
+
+const hostFor = (type: RecordType, target: string): ClaimHost => hostOf(type === 'A' ? 'server' : recogniseHost(target));
 
 export function PointForm(props: { pod: PatchPod; login: string; siteUrl: string; submitLabel: string; onSaved: (host: ClaimHost, target: string, pending: boolean) => void; onCancel?: () => void }) {
   const id = useId();
   const { pod } = props;
-  const [hostId, setHostId] = useState<TargetHost>(isTargetHost(pod.host) ? pod.host : 'vercel');
+  const [type, setType] = useState<RecordType>(pod.host === 'server' ? 'A' : 'CNAME');
   const [target, setTarget] = useState(isTargetHost(pod.host) ? currentTarget(pod.records) : '');
   const { busy, error, setError, run } = useSubmit();
   const { save } = usePodSave(pod.name);
   const pickerRef = useRef<HTMLFieldSetElement>(null);
-  const host = hostOf(hostId);
+  const host = hostFor(type, target);
   const keep = currentEdit(pod);
   const atTxt = keep.txt.some((t) => (txtPreset(t.preset)?.where === 'at' || (t.preset === 'custom' && t.name === AT_LABEL)) && !isEmailAuthTxt(t));
-  const switchBlocked = hostId !== 'server' && atTxt;
+  const switchBlocked = type === 'CNAME' && atTxt;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -37,23 +47,41 @@ export function PointForm(props: { pod: PatchPod; login: string; siteUrl: string
       pickerRef.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
       return;
     }
-    const body: PointBody = { host: hostId, target: target.trim(), txt: keep.txt, ...(keep.dkimCname ? { dkimCname: keep.dkimCname } : {}) };
+    const value = target.trim();
+    const saved = hostFor(type, value);
+    const body: PointBody = { host: saved.id, target: value, txt: keep.txt, ...(keep.dkimCname ? { dkimCname: keep.dkimCname } : {}) };
     const checked = buildEditRecords(body, currentMx(pod.records), { login: props.login, podName: pod.name }, pod.records);
     if (!checked.ok) return setError(checked.error);
-    void run(() => save(body, 'Saved.', (pending) => props.onSaved(host, body.target, pending)));
+    void run(() => save(body, 'Saved.', (pending) => props.onSaved(saved, body.target, pending)));
   };
 
   const describedBy = `${id}-hint${error ? ` ${id}-err` : ''}`;
+  const known = host.id !== 'other';
   return (
     <form onSubmit={submit} noValidate aria-label={`Point ${pod.name}.podu.dev`}>
       <PanelBody>
         <fieldset ref={pickerRef} className={s.hosts} aria-describedby={switchBlocked ? `${id}-switch` : undefined}>
-          <legend className={s.legend}>Where does your project live?</legend>
+          <legend className={s.legend}>Record type</legend>
           <div className={s.choices}>
-            {CLAIM_HOSTS.map((h) => (
-              <label key={h.id} className={s.choice}>
-                <input type="radio" name={`${id}-host`} value={h.id} checked={hostId === h.id} onChange={() => setHostId(h.id)} />
-                <span className={s.choiceText}>{choiceLabel(h)}</span>
+            {RECORD_TYPES.map((r) => (
+              <label key={r.type} className={s.choice}>
+                <input
+                  type="radio"
+                  name={`${id}-type`}
+                  value={r.type}
+                  checked={type === r.type}
+                  onChange={() => setType(r.type)}
+                  aria-labelledby={`${id}-${r.type}`}
+                  aria-describedby={`${id}-${r.type}-text`}
+                />
+                <span className={s.choiceText}>
+                  <span id={`${id}-${r.type}`} className={s.choiceName}>
+                    {r.type}
+                  </span>
+                  <span id={`${id}-${r.type}-text`} className={s.choiceSub}>
+                    {r.text}
+                  </span>
+                </span>
               </label>
             ))}
           </div>
@@ -65,14 +93,14 @@ export function PointForm(props: { pod: PatchPod; login: string; siteUrl: string
         </fieldset>
         <div className={s.field}>
           <label className={field.label} htmlFor={`${id}-target`}>
-            {host.targetLabel}
+            {VALUE_LABEL[type]}
           </label>
           <input
             id={`${id}-target`}
             className={`${field.input} ${s.mono}`}
             value={target}
             onChange={(e) => setTarget(e.target.value)}
-            placeholder={host.placeholder}
+            placeholder={type === 'A' ? host.placeholder : hostOf('other').placeholder}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
@@ -80,11 +108,13 @@ export function PointForm(props: { pod: PatchPod; login: string; siteUrl: string
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy}
           />
-          <p id={`${id}-hint`} className={field.hint}>
+          <p id={`${id}-hint`} className={field.hint} aria-live="polite">
+            {type === 'CNAME' && known && <b className={s.ink}>Looks like {host.label}. </b>}
             {host.hint}{' '}
-            <a href={`${props.siteUrl}/guides/${host.guide}`} target="_blank" rel="noopener noreferrer">
-              Step-by-step {host.label} guide<span aria-hidden="true"> ↗</span>
-              <span className="sr-only"> (opens in a new tab)</span>
+            <a href={`${props.siteUrl}/guides${host.guide ? `/${host.guide}` : ''}`} target="_blank" rel="noopener noreferrer">
+              {host.guide ? 'Step-by-step guide' : 'Host guides'}
+              <span className="sr-only">{host.guide ? ` for ${host.label}` : ''} (opens in a new tab)</span>
+              <span aria-hidden="true"> ↗</span>
             </a>
           </p>
           <ErrorLine id={`${id}-err`} error={error} />
@@ -128,6 +158,7 @@ export function PointSection(props: { pod: PatchPod; login: string; siteUrl: str
   };
   const saved = (host: ClaimHost, target: string, pending: boolean) => {
     setDone({ host, target, pending });
+    if (!pending) requestAutoCheck(props.pod.name, host.id);
     if (!props.reserved) close();
   };
   const showForm = props.reserved || open;
@@ -164,7 +195,7 @@ export function PointSection(props: { pod: PatchPod; login: string; siteUrl: str
           <p className={s.small}>
             {delegated
               ? 'This pod uses its own nameservers. Point it at a host and Podu answers for it again; the nameservers go.'
-              : 'Pick another host or paste a new value. Old records are replaced, not stacked.'}
+              : 'Change the record type or paste a new value. Old records are replaced, not stacked.'}
           </p>
           <div className={s.row}>
             <button

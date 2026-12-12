@@ -37,6 +37,14 @@ describe('secret scan: forms a real secret takes', () => {
     expect(kinds('src/x.ts', `fetch('http://${[10, 0, 0, 5].join('.')}/admin')`)).toEqual(['reserved IPv4 outside tests']);
   });
 
+  it("Google Public DNS's 8.8.4.0/24 block passes in tests only; its neighbours never do", () => {
+    const a = (...p: number[]) => p.join('.');
+    expect(kinds('tests/pods/x.test.ts', `const ip = '${a(8, 8, 4, 62)}';`)).toEqual([]);
+    expect(kinds('src/x.ts', `const ip = '${a(8, 8, 4, 62)}';`)).toEqual(['public IPv4']);
+    expect(kinds('tests/pods/x.test.ts', `const ip = '${a(8, 8, 5, 1)}';`)).toEqual(['public IPv4']);
+    expect(kinds('tests/pods/x.test.ts', `const ip = '${a(8, 8, 3, 255)}';`)).toEqual(['public IPv4']);
+  });
+
   it('a global IPv6 address, compressed or full', () => {
     expect(kinds('src/x.ts', `// server ${k('2603:1030', ':20e:3::23c')}`)).toEqual(['public IPv6']);
     expect(kinds('src/x.ts', `const h = '${k('2a01:4f8:c0c:', '1234:0:0:0:1')}';`)).toEqual(['public IPv6']);

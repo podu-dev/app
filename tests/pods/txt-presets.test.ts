@@ -47,6 +47,7 @@ const GOOD: Record<TxtPresetId, string> = {
   ghpages: 'a1b2c3d4e5',
   railway: 'railway-verify=abc123',
   codeberg: 'https://codeberg.org/alice/pages.git',
+  gitlab: 'gitlab-pages-verification-code=abc123',
   fly: 'app-123',
   acme: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJ-_01234',
   'search-console': 'google-site-verification=abc',
@@ -62,7 +63,7 @@ const GOOD: Record<TxtPresetId, string> = {
 describe('the preset registry', () => {
   it('has the presets in a fixed order, each with a title, group, hint and parser', () => {
     expect(TXT_PRESETS.map((p) => p.id)).toEqual([...TXT_PRESET_IDS]);
-    expect(TXT_PRESET_IDS).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'fly', 'acme', 'search-console', 'replit', 'zoho', 'at-other', 'custom', 'spf', 'dmarc', 'dkim']);
+    expect(TXT_PRESET_IDS).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'gitlab', 'fly', 'acme', 'search-console', 'replit', 'zoho', 'at-other', 'custom', 'spf', 'dmarc', 'dkim']);
     for (const p of TXT_PRESETS) expect(p.title && p.valueHint, p.id).toBeTruthy();
     expect(TXT_PRESETS.filter((p) => p.group === 'email').map((p) => p.id)).toEqual(['spf', 'dmarc', 'dkim']);
   });
@@ -77,6 +78,7 @@ describe('the preset registry', () => {
       ghpages: '_github-pages-challenge-alice-dev',
       railway: '_railway-verify',
       codeberg: '_git-pages-repository',
+      gitlab: '_gitlab-pages-verification-code',
       fly: '_fly-ownership',
       acme: '_acme-challenge',
       'search-console': '@',
@@ -100,6 +102,7 @@ describe('the preset registry', () => {
       ghpages: 'sub/any',
       railway: 'sub/any',
       codeberg: 'sub/any',
+      gitlab: 'sub/any',
       fly: 'sub/a',
       acme: 'sub/any',
       'search-console': 'at/a',
@@ -117,7 +120,7 @@ describe('the preset registry', () => {
 
   it('names and value examples match the guides', () => {
     const txt = (slug: string) => guideBySlug(slug)!.records.find((r) => r.type === 'TXT')!;
-    for (const [id, slug] of [['atproto', 'bluesky'], ['discord', 'discord'], ['railway', 'railway'], ['codeberg', 'codeberg-pages'], ['ghpages', 'github-pages']] as const) {
+    for (const [id, slug] of [['atproto', 'bluesky'], ['discord', 'discord'], ['railway', 'railway'], ['codeberg', 'codeberg-pages'], ['gitlab', 'gitlab-pages'], ['ghpages', 'github-pages']] as const) {
       const p = txtPreset(id)!;
       expect(p.guide, id).toBe(slug);
       expect(p.name({ login: 'alice' }), id).toBe(txt(slug).name);
@@ -149,6 +152,8 @@ describe('value checks per preset (exact messages)', () => {
     ['codeberg', 'https://codeberg.org/alice/pages', 'Use the HTTPS clone address of your Codeberg repository, like https://codeberg.org/alice/pages.git.'],
     ['codeberg', 'https://github.com/alice/pages.git', 'Use the HTTPS clone address of your Codeberg repository, like https://codeberg.org/alice/pages.git.'],
     ['codeberg', 'http://codeberg.org/alice/pages.git', 'Use the HTTPS clone address of your Codeberg repository, like https://codeberg.org/alice/pages.git.'],
+    ['gitlab', 'abc123', 'A GitLab value starts with gitlab-pages-verification-code=, like gitlab-pages-verification-code=abc123.'],
+    ['gitlab', 'gitlab-pages-verification-code=', 'A GitLab value starts with gitlab-pages-verification-code=, like gitlab-pages-verification-code=abc123.'],
     ['search-console', 'abc', 'A Google value starts with google-site-verification=, like google-site-verification=abc123.'],
     ['replit', 'abc', 'A Replit value starts with replit-verify=, like replit-verify=abc123.'],
     ['zoho', 'abc', 'A Zoho value starts with zoho-verification=, like zoho-verification=zb12345678.zmverify.zoho.com.'],
@@ -307,9 +312,9 @@ describe('which pods can hold which presets', () => {
 
   it('presetsFor offers what the pod can hold', () => {
     const ids = (pod: Parameters<typeof presetsFor>[0], g?: 'verify' | 'email') => presetsFor(pod, g).map((p) => p.id);
-    expect(ids({ a: false, mx: false, unpointed: true })).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'acme', 'custom']);
-    expect(ids({ a: false, mx: false, unpointed: false })).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'acme', 'custom']);
-    expect(ids({ a: true, mx: false, unpointed: false })).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'fly', 'acme', 'search-console', 'replit', 'zoho', 'at-other', 'custom']);
+    expect(ids({ a: false, mx: false, unpointed: true })).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'gitlab', 'acme', 'custom']);
+    expect(ids({ a: false, mx: false, unpointed: false })).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'gitlab', 'acme', 'custom']);
+    expect(ids({ a: true, mx: false, unpointed: false })).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'gitlab', 'fly', 'acme', 'search-console', 'replit', 'zoho', 'at-other', 'custom']);
     expect(ids({ a: true, mx: true, unpointed: false }, 'email')).toEqual(['spf', 'dmarc', 'dkim']);
   });
 });

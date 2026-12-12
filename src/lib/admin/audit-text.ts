@@ -5,7 +5,7 @@ import type { AuditRow } from './audit';
 
 export const AUDIT_GROUPS = [
   { id: 'claims', label: 'Claims and names', actions: ['claim', 'name_request', 'name_approve', 'name_reject'] },
-  { id: 'records', label: 'Records', actions: ['update', 'update_failed', 'shared_txt_add', 'shared_txt_add_failed', 'shared_txt_remove', 'shared_txt_expire'] },
+  { id: 'records', label: 'Records', actions: ['update', 'update_failed', 'ddns_on', 'ddns_off', 'shared_txt_add', 'shared_txt_add_failed', 'shared_txt_remove', 'shared_txt_expire'] },
   { id: 'releases', label: 'Releases and reminders', actions: ['delete', 'delete_failed', 'release', 'reserve_reminder'] },
   { id: 'moderation', label: 'Take downs and reports', actions: ['takedown', 'restore', 'restore_failed', 'report_dismiss'] },
   { id: 'users', label: 'Users, limits and bans', actions: ['ban', 'unban', 'set_limit', 'user_delete', 'admin_sign_in'] },
@@ -29,6 +29,8 @@ const KIND: Record<string, { word: string; tone?: BadgeTone }> = {
   name_reject: { word: 'Name request' },
   update: { word: 'Records' },
   update_failed: { word: 'Records', tone: 'warn' },
+  ddns_on: { word: 'Records' },
+  ddns_off: { word: 'Records' },
   shared_txt_add: { word: 'Verification' },
   shared_txt_add_failed: { word: 'Verification', tone: 'warn' },
   shared_txt_remove: { word: 'Verification' },

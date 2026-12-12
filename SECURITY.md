@@ -1,6 +1,6 @@
 # Security policy
 
-Last updated: 8 December 2026
+Last updated: 11 December 2026
 
 > Found a security problem in Podu? Email security@podu.dev. We acknowledge reports within 3 working days and won’t take legal action against good-faith research that follows the rules below. We don’t pay bounties, but we’re happy to credit you. A pod that hosts something harmful is an abuse issue, not a security bug: report it on [/abuse](https://www.podu.dev/abuse).
 

@@ -11,6 +11,8 @@ const OWNER_ACTIONS = new Set([
   'claim',
   'update',
   'update_failed',
+  'ddns_on',
+  'ddns_off',
   'delete',
   'delete_failed',
   'mx_request',
@@ -51,9 +53,10 @@ function targetOf(records: unknown): string | null {
   return Array.isArray(at.NS) && at.NS.length ? 'its own nameservers' : null;
 }
 
-function describeUpdate(before: Record<string, unknown>, after: Record<string, unknown>): string {
+function describeUpdate(before: Record<string, unknown>, after: Record<string, unknown>, automatic: boolean): string {
   if (!('host' in after)) return 'Updated its TXT records.';
   const target = targetOf(after.records);
+  if (automatic) return target ? `Automatic IP update: ${target}.` : 'Automatic IP update.';
   if (!str(before.host)) return target ? `Pointed it at ${target}.` : 'Pointed it.';
   const changed = before.host !== after.host || targetOf(before.records) !== target;
   return changed && target ? `Changed where it points: ${target}.` : 'Updated its records.';
@@ -86,9 +89,13 @@ function textOf(r: ActivityRow): string | null {
       return when && !Number.isNaN(when.getTime()) ? `Claimed it. Point it by ${DATE.format(when)}.` : 'Claimed it.';
     }
     case 'update':
-      return describeUpdate(before, after);
+      return describeUpdate(before, after, r.actor === 'ddns');
     case 'update_failed':
       return 'A change was refused by DNS. The earlier records were kept.';
+    case 'ddns_on':
+      return 'Made a new token for automatic IP updates.';
+    case 'ddns_off':
+      return 'Turned off automatic IP updates.';
     case 'delete':
       return 'Started releasing it.';
     case 'delete_failed':

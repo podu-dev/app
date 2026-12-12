@@ -287,6 +287,36 @@ describe('updatePod', () => {
     expect(a.after).toEqual({ host: 'netlify', records: { '@': { CNAME: 'x.netlify.app' } } });
   });
 
+  it('stores the host the target shows, not the one the client sent: A stays server, an unknown CNAME is other', async () => {
+    const u = await mkUser();
+    const { deps } = mkDeps();
+    const name = nm();
+    await pointed(deps, u, { name, host: 'vercel', target: 'Alice.GitHub.io.' });
+    expect((await row(name)).host).toBe('ghpages');
+    expect(await updatePod(deps, u, name, { host: 'netlify', target: 'www.example.com' })).toEqual({ ok: true, status: 'active' });
+    expect(await row(name)).toMatchObject({ host: 'other', records: { '@': { CNAME: 'www.example.com' } } });
+    const [a] = (await audits(u.login, 'update')).sort((x, y) => y.id - x.id);
+    expect(a.before).toMatchObject({ host: 'ghpages' });
+    expect(a.after).toMatchObject({ host: 'other' });
+    expect(await updatePod(deps, u, name, { host: 'other', target: '8.8.8.8' })).toMatchObject({ ok: false, status: 400 });
+    expect(await updatePod(deps, u, name, { host: 'server', target: '8.8.8.8' })).toEqual({ ok: true, status: 'active' });
+    expect((await row(name)).host).toBe('server');
+  });
+
+  it('keeps the stored host when the target is unchanged (an old card id on a TXT-only save), relabels on a new target', async () => {
+    const u = await mkUser();
+    const { deps } = mkDeps();
+    const name = nm();
+    await pointed(deps, u, { name, host: 'other', target: 'my.example.com' });
+    await db.update(pods).set({ host: 'vercel' }).where(eq(pods.name, name));
+    expect(await updatePod(deps, u, name, { host: 'vercel', target: 'my.example.com' })).toEqual({ ok: true, status: 'active' });
+    expect((await row(name)).host).toBe('vercel');
+    const [same] = (await audits(u.login, 'update')).sort((x, y) => y.id - x.id);
+    expect(same.after).toMatchObject({ host: 'vercel' });
+    expect(await updatePod(deps, u, name, { host: 'vercel', target: 'other.example.com' })).toEqual({ ok: true, status: 'active' });
+    expect((await row(name)).host).toBe('other');
+  });
+
   it('refuses a suspended pod with 403', async () => {
     const u = await mkUser();
     const { deps } = mkDeps();

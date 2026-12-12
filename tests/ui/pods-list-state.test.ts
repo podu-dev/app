@@ -81,6 +81,10 @@ describe('toSummary', () => {
     );
     expect(s).toMatchObject({ pointsAt: null, records: 'None yet', reserveBy: '6 Dec 2026', lastCheck: null });
   });
+  it('a pod on another host says so', () => {
+    const s = toSummary(myPod({ host: 'other', records: { '@': { CNAME: 'my.example.com' } } }), NOW);
+    expect(s.pointsAt).toEqual({ type: 'CNAME', value: 'my.example.com', host: 'Other host' });
+  });
   it('a pod on its own nameservers', () => {
     const s = toSummary(myPod({ host: 'ns', records: { '@': { NS: ['ns1.example.net', 'ns2.example.net'] } } }), NOW);
     expect(s.pointsAt).toEqual({ type: 'NS', value: 'ns1.example.net, ns2.example.net', host: 'Own nameservers' });

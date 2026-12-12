@@ -52,6 +52,7 @@ export function detailOf(p: MyPod, over: Partial<PodDetail> = {}): PodDetail {
     publicRecord: null,
     owner: { provider: 'github', login: p.name },
     githubLogin: 'alice',
+    ddns: { enabled: false, createdAt: null, lastUsedAt: null },
     ...over,
   };
 }

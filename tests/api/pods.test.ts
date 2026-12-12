@@ -104,6 +104,8 @@ describe('POST /api/pods', () => {
     ['codeberg', 'codeberg.page', [{ preset: 'codeberg', value: 'https://codeberg.org/alice/pages.git', label: '_git-pages-repository' }]],
     ['hashnode', 'hashnode.network', [{ preset: 'atproto', value: 'did=did:plc:abc', label: '_atproto' }, { preset: 'discord', value: 'dh=abc', label: '_discord' }]],
     ['surge', 'geo.surge.world', []],
+    ['gitlab', 'alice.gitlab.io', [{ preset: 'gitlab', value: 'gitlab-pages-verification-code=abc', label: '_gitlab-pages-verification-code' }]],
+    ['heroku', 'target-heroku-shows.herokudns.com', []],
   ])('pointing at the %s preset: stores that host and writes the CNAME and TXT records', async (host, target, rows) => {
     await login();
     const name = nm();
@@ -405,6 +407,16 @@ describe('PATCH /api/pods/[name]', () => {
     const r = await PATCH(req('PATCH', `/api/pods/${name}`, { body: { host: 'netlify', target: 'x.netlify.app' } }), ctx(name));
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ status: 'active' });
+  });
+  it('an old page sending a card id and a new one sending other both work; the stored host comes from the target', async () => {
+    await login();
+    for (const [host, target, stored] of [['vercel', 'x.netlify.app', 'netlify'], ['other', 'my.example.com', 'other']] as const) {
+      const name = nm();
+      await claim(name);
+      const r = await PATCH(req('PATCH', `/api/pods/${name}`, { body: { host, target } }), ctx(name));
+      expect(r.status).toBe(200);
+      expect((await db.select().from(pods).where(eq(pods.name, name)))[0].host).toBe(stored);
+    }
   });
   it('404 on another user pod', async () => {
     await login();

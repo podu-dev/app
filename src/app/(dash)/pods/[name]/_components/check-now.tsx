@@ -1,43 +1,75 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import btn from '@/components/button.module.css';
 import field from '@/components/field.module.css';
 import { Icon } from '@/components/ui/icon';
+import { lastPointed, onAutoCheck, takeAutoCheck } from './auto-check';
+import { HTTPS_PROBLEM_TEXT, HTTPS_SETTLING, HTTPS_SETTLING_MS, HTTPS_STEPS } from './hosts';
 import { checkPod, type CheckResult } from './pod-api';
 import s from './pod.module.css';
 
-export function checkLines(r: Pick<CheckResult, 'resolves' | 'reaches' | 'https'>): string[] {
-  const lines = [r.resolves ? 'The address resolves in DNS.' : "The address doesn't resolve in DNS yet."];
+type LineInput = Pick<CheckResult, 'resolves' | 'reaches' | 'https'> & Partial<Pick<CheckResult, 'httpsProblem'>>;
+type LineContext = { host?: string | null; settling?: boolean };
+
+export function checkLines(r: LineInput, ctx: LineContext = {}): string[] {
+  const lines = [r.resolves ? 'The address resolves in DNS.' : 'The address doesn’t resolve in DNS yet.'];
   if (r.reaches === null) return lines;
-  if (!r.reaches) return [...lines, "Your host didn't answer. Check the domain settings at your host."];
-  return [...lines, r.https ? 'Your host answers over HTTPS.' : 'Your host answers, but not over HTTPS yet. Turn on HTTPS at your host.'];
+  if (r.https) return [...lines, 'Your host answers over HTTPS.'];
+  lines.push(r.reaches ? 'Your host answers, but not over HTTPS yet. .dev only works over HTTPS.' : 'Your host didn’t answer.');
+  const problem = r.httpsProblem ?? null;
+  if (problem) lines.push(HTTPS_PROBLEM_TEXT[problem]);
+  const step = problem && ctx.host ? HTTPS_STEPS[ctx.host as keyof typeof HTTPS_STEPS]?.[problem] : undefined;
+  if (step) lines.push(step);
+  else if (!r.reaches) lines.push('Check the domain settings at your host.');
+  else if (!problem) lines.push('Turn on HTTPS at your host.');
+  if (ctx.settling && (problem === 'name-mismatch' || problem === 'untrusted')) lines.push(HTTPS_SETTLING);
+  return lines;
 }
 
-export function CheckNow({ name }: { name: string }) {
+type Shown = { result: CheckResult; host: string | null; checkedAt: number };
+
+export function CheckNow({ name, host = null }: { name: string; host?: string | null }) {
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<CheckResult | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
   const [error, setError] = useState('');
-  const run = async () => {
-    setBusy(true);
-    setError('');
-    const r = await checkPod(name);
-    setBusy(false);
-    if (r.ok) setResult(r.result);
-    else setError(r.error);
-  };
+  const running = useRef(false);
+  const run = useCallback(
+    async (auto: { host: string } | null) => {
+      if (running.current) return;
+      running.current = true;
+      setBusy(true);
+      setError('');
+      const r = await checkPod(name);
+      running.current = false;
+      setBusy(false);
+      if (r.ok) setShown({ result: r.result, host: auto?.host ?? host, checkedAt: Date.now() });
+      else if (!auto) setError(r.error);
+    },
+    [name, host],
+  );
+  useEffect(() => {
+    const take = () => {
+      const req = takeAutoCheck(name);
+      if (req) void run({ host: req.host });
+    };
+    take();
+    return onAutoCheck(take);
+  }, [name, run]);
+  const pointed = lastPointed(name);
+  const settling = shown !== null && pointed !== null && shown.checkedAt - pointed < HTTPS_SETTLING_MS;
   return (
     <div className={s.row}>
-      <button type="button" className={`${btn.secondary} ${btn.sm}`} disabled={busy} onClick={() => void run()}>
+      <button type="button" className={`${btn.secondary} ${btn.sm}`} disabled={busy} onClick={() => void run(null)}>
         <Icon name="refresh" small />
         {busy ? 'Checking…' : 'Check now'}
       </button>
       <div role="status" aria-live="polite" className={s.small}>
-        {result && (
+        {shown && (
           <>
             <span className={s.ink}>Checked just now.</span>
             <ul className={s.checks}>
-              {checkLines(result).map((l) => (
+              {checkLines(shown.result, { host: shown.host, settling }).map((l) => (
                 <li key={l}>{l}</li>
               ))}
             </ul>

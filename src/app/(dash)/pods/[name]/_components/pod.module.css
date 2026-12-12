@@ -45,10 +45,10 @@
 .footNote { flex: 1 1 260px; min-width: 0; }
 
 
-/* Point it: the host picker (design .choices / .choice). The whole card is the target; the radio inside names it. */
+/* Point it: the record type (design .choices / .choice). The whole card is the target; the radio inside names it. */
 .hosts { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .legend { font: 600 14px/20px var(--body); color: var(--ink); padding: 0; margin-bottom: 10px; }
-.choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 640px; }
 .choice {
   position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px;
   border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink);
@@ -59,9 +59,10 @@
 .choice:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--paper-2); }
 .choice:has(input:focus-visible) { outline: 2px solid var(--bridge); outline-offset: 2px; }
 .choice input:focus-visible { outline: none; }
-.choiceText { overflow-wrap: anywhere; min-width: 0; }
-@container (max-width: 640px) { .choices { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@container (max-width: 480px) { .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.choiceText { overflow-wrap: anywhere; min-width: 0; display: flex; flex-direction: column; }
+.choiceName { font-weight: 600; }
+.choiceSub { font: 400 13px/18px var(--body); color: var(--muted); }
+@container (max-width: 480px) { .choices { grid-template-columns: minmax(0, 1fr); } }
 .field { display: flex; flex-direction: column; min-width: 0; max-width: 640px; }
 
 /* DNS records: a table while the panel is wide enough to read every value, else one stacked card per record. */
@@ -199,3 +200,4 @@
 /* A button that names a pod: a 63-character name wraps instead of running off the screen. */
 .wrapBtn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; padding-block: 10px; line-height: 1.25; }
 .dangerText { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 320px; }
+.v2 { min-height: 78px; max-width: 100%; overflow: hidden; }

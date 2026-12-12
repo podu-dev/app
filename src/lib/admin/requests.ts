@@ -10,6 +10,7 @@ import { buildOverrides, classifyName } from '@/lib/pods/policy';
 import { validateRecords, type PodRecords } from '@/lib/pods/records';
 import { effectivePodLimit, pointedNow, reservedAudit, reserveUntil, type Deps, type SessionUser } from '@/lib/pods/service';
 import { removePodSharedTxt } from '@/lib/pods/shared-sync';
+import { dropDdnsToken } from '@/lib/pods/ddns-token';
 import { canonicalHost, validateNameservers } from '@/lib/pods/validate';
 import type { RequestStatus } from '@/lib/requests/shared';
 import type { DnsError } from '@/lib/dns/types';
@@ -90,6 +91,7 @@ export async function approveNsRequest(deps: Deps, admin: SessionUser, id: numbe
     const checked = validateRecords(records, { allowNs: true });
     if (!checked.ok) return err(400, checked.error);
     await tx.update(pods).set({ host: 'ns', records, status: 'pending', dnsError: null, ...pointedNow(now), updatedAt: now }).where(eq(pods.id, pod.id));
+    await dropDdnsToken(tx, pod.id);
     await tx.update(nsRequests).set({ status: 'approved', decidedBy: actorOf(admin), decidedAt: now, decisionNote: n.note }).where(eq(nsRequests.id, id));
     await adminAudit(tx, now, admin, 'ns_approve', pod.name, { host: pod.host, records: pod.records }, { host: 'ns', records, request: id });
     return { ok: true as const, pod, records };

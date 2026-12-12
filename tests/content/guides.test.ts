@@ -14,7 +14,7 @@ import {
 import { SHARED_TXT_TTL_DAYS } from '@/lib/pods/shared-presets';
 import { isDkimSelector, presetForRecord } from '@/lib/pods/txt-presets';
 import { validateHostname, validateTxtValue } from '@/lib/pods/validate';
-import { OWN_PROVIDERS } from '../helpers/own-providers';
+import { OWN_PROVIDERS, withoutPickedHosts } from '../helpers/own-providers';
 
 vi.mock('@/lib/pods/validate', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/pods/validate')>();
@@ -35,8 +35,13 @@ const SLUGS = [
   'codeberg-pages',
   'hashnode',
   'surge',
+  'azure-static-web-apps',
+  'heroku',
+  'digitalocean',
+  'gitlab-pages',
   'replit',
   'own-server',
+  'homelab',
   'google-search-console',
   'search-console-domain',
   'bluesky',
@@ -86,15 +91,15 @@ const guide = (slug: string) => GUIDES.find((g) => g.slug === slug)!;
 const needsMx = (g: Guide) => g.records.some((r) => r.type === 'MX');
 
 describe('guide list', () => {
-  it('has the 20 guides with unique, URL-safe slugs', () => {
+  it('has the 25 guides with unique, URL-safe slugs', () => {
     expect(GUIDES.map((g) => g.slug)).toEqual(SLUGS);
     for (const s of SLUGS) expect(s).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
   });
 
-  it('groups them as 12 hosting, 5 verification, 2 email, 1 advanced', () => {
+  it('groups them as 17 hosting, 5 verification, 2 email, 1 advanced', () => {
     const count = (id: string) => GUIDES.filter((g) => g.group === id).length;
     expect(GUIDE_GROUPS.map((g) => g.id)).toEqual(['hosting', 'verification', 'email', 'advanced']);
-    expect([count('hosting'), count('verification'), count('email'), count('advanced')]).toEqual([12, 5, 2, 1]);
+    expect([count('hosting'), count('verification'), count('email'), count('advanced')]).toEqual([17, 5, 2, 1]);
   });
 
   it('every guide has setup steps, Podu steps, records, an HTTPS note and a 2 to 4 item checklist', () => {
@@ -176,7 +181,7 @@ describe('every record is one Podu can create', () => {
   it('TXT names and values pass the real checks', () => {
     const txt = GUIDES.flatMap((g) => g.records.filter((r) => r.type === 'TXT').map((r) => ({ slug: g.slug, ...r })));
     expect(txt.map((t) => t.name)).toEqual(
-      expect.arrayContaining(['_atproto', '_discord', '_github-pages-challenge-alice', '_railway-verify', '_git-pages-repository', '@', 'zoho._domainkey']),
+      expect.arrayContaining(['_atproto', '_discord', '_github-pages-challenge-alice', '_railway-verify', '_git-pages-repository', '_gitlab-pages-verification-code', '@', 'zoho._domainkey']),
     );
     for (const t of txt) expect(validateTxtValue(t.value), t.slug).toEqual({ ok: true });
   });
@@ -195,7 +200,7 @@ describe('every record is one Podu can create', () => {
 
 describe('guide text', () => {
   it('never names the providers Podu itself runs on', () => {
-    expect(JSON.stringify(GUIDES)).not.toMatch(OWN_PROVIDERS);
+    expect(withoutPickedHosts(JSON.stringify(GUIDES))).not.toMatch(OWN_PROVIDERS);
     expect(JSON.stringify(GUIDE_GROUPS)).not.toMatch(OWN_PROVIDERS);
   });
 
@@ -224,6 +229,16 @@ describe('guide text', () => {
     expect(allText(g)).not.toMatch(/can’t add the SPF record/);
   });
 
+  it('pointing steps name the record type (CNAME or A), never a host card to pick', () => {
+    for (const g of GUIDES.filter((x) => x.group === 'hosting')) {
+      const steps = g.podu.join(' ');
+      expect(steps, g.slug).toMatch(/Under Point it, choose (CNAME|A) and /);
+      expect(steps, g.slug).not.toMatch(/Point it, pick /);
+      const type = g.records.find((r) => r.name === '@' && (r.type === 'A' || r.type === 'CNAME'))!.type;
+      expect(steps, g.slug).toContain(`choose ${type} and`);
+    }
+  });
+
   it('Replit: one A record and the replit-verify TXT on the pod name, kept for good; own-server pods only', () => {
     const g = guide('replit');
     expect(g.group).toBe('hosting');
@@ -233,7 +248,7 @@ describe('guide text', () => {
     ]);
     expect(g.records[1].value).toMatch(/^replit-verify=/);
     const text = allText(g);
-    expect(text).toContain('Own server');
+    expect(text).toContain('Under Point it, choose A and enter the one address Replit shows.');
     expect(text).toMatch(/one A record/i);
     expect(text).toMatch(/Keep the TXT record/);
     expect(text).toContain('TXT on the pod name');
@@ -292,6 +307,35 @@ describe('guide text', () => {
     expect(ns).not.toMatch(/go back\? Send a new request/i);
   });
 
+  it('Heroku: verified account, the herokudns.com target (not herokuapp.com), HTTPS by ACM', () => {
+    const g = guide('heroku');
+    expect(g.records).toEqual([{ name: '@', type: 'CNAME', value: expect.stringMatching(/\.herokudns\.com$/) }]);
+    const text = allText(g);
+    expect(text).toContain('`heroku domains:add alice.podu.dev -a yourapp`');
+    expect(text).toMatch(/verified account/);
+    expect(text).toContain('`heroku certs:auto:enable`');
+    expect(text).toContain('45 to 60 minutes');
+  });
+
+  it('GitLab Pages: CNAME to the namespace, the verification TXT from its preset, kept for good', () => {
+    const g = guide('gitlab-pages');
+    expect(g.records).toEqual([
+      { name: '@', type: 'CNAME', value: 'alice.gitlab.io' },
+      { name: '_gitlab-pages-verification-code', type: 'TXT', value: expect.stringMatching(/^gitlab-pages-verification-code=/) },
+    ]);
+    const text = allText(g);
+    expect(text).toContain('pick GitLab Pages');
+    expect(text).toMatch(/Keep the TXT record/);
+    expect(text).toContain('Let’s Encrypt');
+  });
+
+  it('Azure Static Web Apps and DigitalOcean: one CNAME, no TXT', () => {
+    expect(guide('azure-static-web-apps').records).toEqual([{ name: '@', type: 'CNAME', value: expect.stringMatching(/\.azurestaticapps\.net$/) }]);
+    expect(guide('digitalocean').records).toEqual([{ name: '@', type: 'CNAME', value: expect.stringMatching(/\.ondigitalocean\.app$/) }]);
+    expect(allText(guide('azure-static-web-apps'))).toContain('Custom domain on other DNS');
+    expect(allText(guide('digitalocean'))).toContain('You manage your domain');
+  });
+
   it('the IPv4-only rule holds: no AAAA or IPv6 records offered', () => {
     for (const g of GUIDES) expect(g.records.map((r) => r.type), g.slug).not.toContain('AAAA');
   });
@@ -327,5 +371,14 @@ describe('old /guides#<id> links', () => {
     for (const h of ['', '#', '#nope', '#trouble', '#group-hosting', '#constructor', '#__proto__', '#toString']) {
       expect(oldHashTarget(h)).toBeNull();
     }
+  });
+});
+
+describe('homelab guide: automatic updates step', () => {
+  const step = () => GUIDES.find((g) => g.slug === 'homelab')!.setup.find((x) => x.startsWith('Automatic updates'))!;
+  it('the script form sends the token in a Bearer header over HTTPS, never in the URL', () => {
+    expect(step()).toContain('curl -H "Authorization: Bearer TOKEN" "https://dash.podu.dev/api/ddns"');
+    expect(step()).toMatch(/HTTPS/);
+    expect(step()).not.toMatch(/token=|curl -u/);
   });
 });

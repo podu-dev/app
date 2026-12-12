@@ -2,7 +2,7 @@ import { CONTACTS, DASH_ORIGIN, REPORT_URL } from '@/content/policies';
 import { POINT_RULE, REMINDER_TEXT } from '@/content/policies/reserve';
 import { plainText } from '@/content/policies/inline';
 import { LAUNCH_DATE_TEXT } from '@/lib/launch';
-import { LIMITS } from '@/lib/pods/constants';
+import { LIMITS, NAME_MAX_LENGTH, NAME_MAX_REPEAT } from '@/lib/pods/constants';
 import { DKIM_SELECTORS } from '@/lib/pods/txt-presets';
 import { MAX_MX_RECORDS, NS_MAX, NS_MIN } from '@/lib/pods/validate';
 import { MAX_AT_TXT, MAX_DKIM, MAX_TXT_NAMES } from '@/lib/pods/records';
@@ -78,7 +78,7 @@ export const FAQ: readonly FaqItem[] = [
     topic: 'start',
     q: 'What happens when I claim a name?',
     a: [
-      `Claiming takes only the name. The pod is yours at once, and nobody else can claim it. Then open it in My Pods and, under Point it, pick your host and paste the address it gives you. ${POINT_RULE}`,
+      `Claiming takes only the name. The pod is yours at once, and nobody else can claim it. Then open it in My Pods and, under Point it, choose CNAME or A and paste the address your host gives you. ${POINT_RULE}`,
       `${REMINDER_TEXT} Once a pod is released, anyone can claim the name.`,
     ],
   },
@@ -124,7 +124,7 @@ export const FAQ: readonly FaqItem[] = [
     topic: 'records',
     q: 'Can I move my pod to another host?',
     a: [
-      `Yes. Open the pod in My Pods and, under Point it, choose Change where it points. Pick the new host and paste its address. This replaces the pod’s target records; its TXT records and approved email records stay. A pod with email (MX) records or TXT values on the pod name can’t move to a CNAME host, so remove them first. Add your pod as a custom domain at the new host too. You can make up to ${LIMITS.changesPerHour} pod changes per hour.`,
+      `Yes. Open the pod in My Pods and, under Point it, choose Change where it points. Paste the new host’s address, switching between CNAME and A if you need to. This replaces the pod’s target records; its TXT records and approved email records stay. A pod with email (MX) records or TXT values on the pod name can’t move to a CNAME host, so remove them first. Add your pod as a custom domain at the new host too. You can make up to ${LIMITS.changesPerHour} pod changes per hour.`,
     ],
   },
   {
@@ -157,7 +157,7 @@ export const FAQ: readonly FaqItem[] = [
     topic: 'start',
     q: 'Why was my name refused?',
     a: [
-      'Names are checked automatically. A name is refused when it is kept for the platform or for technical use (like www, mail or ns), looks like a brand or a login page, is offensive, or uses punycode tricks. Two-letter names and some generic words are available on request: the claim page then offers Ask for this name.',
+      `Names are checked automatically. A name is refused when it is longer than ${NAME_MAX_LENGTH} characters, has one character ${NAME_MAX_REPEAT} or more times in a row, is kept for the platform or for technical use (like www, mail or ns), looks like a brand or a login page, is offensive, or uses punycode tricks. Two-letter names and some generic words are available on request: the claim page then offers Ask for this name.`,
       `If you think a refusal is wrong, write to ${support}.`,
     ],
   },

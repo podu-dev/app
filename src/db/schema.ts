@@ -146,6 +146,18 @@ export const pods = pgTable(
   ],
 );
 
+export const podDdnsTokens = pgTable(
+  'pod_ddns_tokens',
+  {
+    podId: bigint('pod_id', { mode: 'number' }).primaryKey().references(() => pods.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    lastUsedAt: ts('last_used_at'),
+    lastIpChangeAt: ts('last_ip_change_at'),
+  },
+  (t) => [check('pod_ddns_tokens_hash_check', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`)],
+);
+
 export const nsRequests = pgTable(
   'ns_requests',
   {

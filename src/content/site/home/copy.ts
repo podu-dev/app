@@ -21,7 +21,7 @@ export const HOME = {
       },
       {
         tag: '2 · Point',
-        title: 'Choose your host, paste the address',
+        title: 'Paste the address your host gives you',
         body: `We create the CNAME or A records for you. You never touch DNS settings. ${POINT_RULE}`,
       },
       {

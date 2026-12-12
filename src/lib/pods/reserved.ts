@@ -1,3 +1,5 @@
+import { NAME_MAX_LENGTH, NAME_MAX_REPEAT } from './constants';
+
 export type ReservedMatch = 'exact' | 'token' | 'substring';
 export type ReservedReason = 'platform' | 'technical' | 'trust' | 'brand' | 'country' | 'offensive' | 'generic';
 export const REASONS: readonly ReservedReason[] = ['platform', 'technical', 'trust', 'brand', 'country', 'offensive', 'generic'];
@@ -39,4 +41,6 @@ export const MESSAGES = {
   brand: "That name isn't allowed. Pick something that doesn't look like another brand or a login page.",
   twoLetter: 'Two-letter names are available on request. Ask for it on the claim page.',
   generic: 'That name is available on request. Ask for it on the claim page.',
+  tooLong: `Pod names can be up to ${NAME_MAX_LENGTH} characters. Try a shorter one.`,
+  repeats: `That name has one character ${NAME_MAX_REPEAT} or more times in a row. Try a word or your project's name.`,
 } as const;

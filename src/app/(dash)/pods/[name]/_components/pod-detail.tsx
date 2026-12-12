@@ -10,11 +10,12 @@ import { syncLabel } from '@/lib/pods/sync-state';
 import { txtPreset } from '@/lib/pods/txt-presets';
 import { ActivityList } from './activity-list';
 import { CopyButton } from './copy-button';
+import { DdnsSection } from './ddns-section';
 import { EmailSection } from './email-section';
 import { CLAIM_HOSTS } from './hosts';
 import { NsSection } from './ns-section';
 import { Overview } from './overview';
-import { PodPanel } from './pod-panel';
+import { PanelBody, PodPanel } from './pod-panel';
 import { claimedOn, fullTxtName } from './pod-view';
 import { PointSection } from './point-section';
 import { PublicRecord } from './public-record';
@@ -74,12 +75,14 @@ export function PodDetailView({
   now,
   siteUrl,
   availability,
+  dashHost = 'dash.podu.dev',
 }: {
   detail: PodDetail;
   login: string;
   now: Date;
   siteUrl: string;
   availability: { mx: RequestAvailability; ns: RequestAvailability };
+  dashHost?: string;
 }) {
   const { pod } = detail;
   const key = pod.state.key;
@@ -165,6 +168,11 @@ export function PodDetailView({
             raw
           >
             <PointSection pod={patchPod} login={login} siteUrl={siteUrl} reserved={reserved} />
+            {pod.host === 'server' && !reserved && (
+              <PanelBody>
+                <DdnsSection name={pod.name} aCount={at.A?.length ?? 0} status={detail.ddns} dashHost={dashHost} />
+              </PanelBody>
+            )}
           </PodPanel>
 
           <Split

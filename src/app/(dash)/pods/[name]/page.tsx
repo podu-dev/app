@@ -5,7 +5,7 @@ import { isAdminUser } from '@/lib/admin/guard';
 import { requireUser } from '@/lib/auth/require';
 import { getDeps } from '@/lib/deps';
 import { isPrelaunch } from '@/lib/launch';
-import { publicOrigin } from '@/lib/origins';
+import { dashOrigin, publicOrigin } from '@/lib/origins';
 import { getMyPodDetail } from '@/lib/pods/detail';
 import { requestAvailability } from '@/lib/requests/availability';
 import { PodDetailView } from './_components/pod-detail';
@@ -29,5 +29,5 @@ export default async function PodPage({ params }: Props) {
   const [admin, status] = await Promise.all([isAdminUser(deps, user), accountStatus(deps, user.id)]);
   const who = { prelaunch: isPrelaunch(), admin, banned: status?.banned ?? false };
   const availability = { mx: requestAvailability({ type: 'mx', ...who }), ns: requestAvailability({ type: 'ns', ...who }) };
-  return <PodDetailView detail={detail} login={detail.githubLogin} now={now} siteUrl={publicOrigin()} availability={availability} />;
+  return <PodDetailView detail={detail} login={detail.githubLogin} now={now} siteUrl={publicOrigin()} availability={availability} dashHost={new URL(dashOrigin()).host} />;
 }

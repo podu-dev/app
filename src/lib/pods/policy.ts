@@ -1,5 +1,7 @@
 import { RegExpMatcher, englishDataset, englishRecommendedTransformers } from 'obscenity';
 import { lightForms, lightNormalise, lookalikeForms, normaliseLookalike } from './lookalike';
+import { NAME_MAX_LENGTH } from './constants';
+import { REPEAT_RUN } from './taken';
 import { RESERVED_LIST } from './reserved-list';
 import {
   COMBO_TRUST_WORDS, DEV_COMBO_TRUST_WORDS, FINANCE_BRANDS, GLUED_ONLY_TRUST_WORDS, GLUED_PAIR_WORDS, MESSAGES, PHISHING_TRUST_WORDS, REASONS,
@@ -245,7 +247,7 @@ const NEVER_MESSAGE: Record<Exclude<ReservedReason, 'generic'>, string> = {
   offensive: MESSAGES.notAllowed,
 };
 
-export type NameRule = 'format' | 'idn' | 'technical' | 'offensive' | 'allowed' | 'listed' | 'lookalike' | 'two-letter' | 'generic' | 'free';
+export type NameRule = 'format' | 'too-long' | 'repeats' | 'idn' | 'technical' | 'offensive' | 'allowed' | 'listed' | 'lookalike' | 'two-letter' | 'generic' | 'free';
 export type NameExplanation = {
   verdict: NameVerdict;
   rule: NameRule;
@@ -254,6 +256,8 @@ export type NameExplanation = {
 
 export function explainName(name: string, overrides: Overrides = NO_OVERRIDES): NameExplanation {
   if (!NAME_RE.test(name)) return { verdict: { kind: 'invalid', message: MESSAGES.format }, rule: 'format' };
+  if (name.length > NAME_MAX_LENGTH) return { verdict: { kind: 'invalid', message: MESSAGES.tooLong }, rule: 'too-long' };
+  if (REPEAT_RUN.test(name)) return { verdict: { kind: 'invalid', message: MESSAGES.repeats }, rule: 'repeats' };
   if (name.startsWith('xn--') || name.slice(2, 4) === '--') return { verdict: blocked(MESSAGES.notAllowed), rule: 'idn' };
   if (TECHNICAL_NAMES.has(name)) return { verdict: blocked(MESSAGES.reserved), rule: 'technical' };
   if (isOffensive(name)) return { verdict: blocked(MESSAGES.notAllowed), rule: 'offensive' };

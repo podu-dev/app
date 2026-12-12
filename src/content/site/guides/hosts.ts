@@ -22,8 +22,13 @@ export type GuideSlug =
   | 'codeberg-pages'
   | 'hashnode'
   | 'surge'
+  | 'azure-static-web-apps'
+  | 'heroku'
+  | 'digitalocean'
+  | 'gitlab-pages'
   | 'replit'
   | 'own-server'
+  | 'homelab'
   | 'google-search-console'
   | 'search-console-domain'
   | 'bluesky'
@@ -57,7 +62,7 @@ export type Guide = {
 
 const SUPPORT = CONTACTS.support;
 
-const point = (host: string, what: string) => `Claim the pod, then open it in My Pods and, under Point it, pick ${host} and ${what}.`;
+const point = (type: 'CNAME' | 'A', what: string) => `Claim the pod, then open it in My Pods. Under Point it, choose ${type} and ${what}.`;
 
 export const addTxt = (preset: string) =>
   `Open the pod in My Pods. Under Verification, choose Add a verification record, pick ${preset} and paste the value. Podu sets the name for you.`;
@@ -75,12 +80,13 @@ export const GUIDES: readonly Guide[] = [
     group: 'hosting',
     title: 'Point your pod at Vercel',
     summary: 'A CNAME to the value Vercel shows for your project. HTTPS is automatic.',
-    intro: 'Add the domain in Vercel first so it can show you the right value, then point your pod at it.',
+    intro:
+      'Give your Vercel project a free custom domain like alice.podu.dev instead of its `.vercel.app` address. Add the domain in Vercel first so it can show you the right value, then point your pod at it.',
     setup: [
       'Open your project and go to Settings › Domains. Choose Add Existing and enter alice.podu.dev.',
       'Vercel shows a CNAME value. Each project has its own, like `d1d4fc829fe7bc7c.vercel-dns-017.com`. Copy the value Vercel shows you.',
     ],
-    podu: [`${point('Vercel', 'paste the value')} We create this record:`],
+    podu: [`${point('CNAME', 'paste the value')} We create this record:`],
     records: [{ name: '@', type: 'CNAME', value: 'd1d4fc829fe7bc7c.vercel-dns-017.com' }],
     https: 'Automatic. Vercel issues the certificate once the domain shows as valid.',
     troubleshooting: [
@@ -100,7 +106,7 @@ export const GUIDES: readonly Guide[] = [
       'Open Domain management › Production domains and add alice.podu.dev.',
       'Select Pending DNS verification next to it to see the exact record Netlify expects.',
     ],
-    podu: [`${point('Netlify', 'use your site’s `.netlify.app` address')} We create this record:`],
+    podu: [`${point('CNAME', 'use your site’s `.netlify.app` address')} We create this record:`],
     records: [{ name: '@', type: 'CNAME', value: 'yoursite.netlify.app' }],
     https: 'Automatic. Netlify issues the certificate once DNS resolves; check its status under Domain management › HTTPS.',
     troubleshooting: [
@@ -122,7 +128,7 @@ export const GUIDES: readonly Guide[] = [
       'Optional, protects against takeover: in your profile Settings › Pages, choose Add a domain. GitHub shows a TXT record named like `_github-pages-challenge-alice`.',
     ],
     podu: [
-      point('GitHub Pages', 'use `username.github.io`, without the repository name'),
+      point('CNAME', 'use `username.github.io`, without the repository name'),
       `If you started verification, add the TXT record too. ${addTxt('GitHub Pages')} The name ends in the username of the GitHub account linked to your Podu account, so verify with that account. If you only sign in with GitLab, link a GitHub account first by signing in with GitHub using the same verified email address. We create:`,
     ],
     records: [
@@ -145,7 +151,7 @@ export const GUIDES: readonly Guide[] = [
     intro: 'Render verifies the domain and issues a certificate once your pod points at the service.',
     setup: ['Open your service, go to Settings › Custom Domains, choose Add Custom Domain, enter alice.podu.dev and save.'],
     podu: [
-      `${point('Render', 'use the service’s `.onrender.com` address')} We create this record:`,
+      `${point('CNAME', 'use the service’s `.onrender.com` address')} We create this record:`,
       'Once the pod is live, press Verify in Render.',
     ],
     records: [{ name: '@', type: 'CNAME', value: 'yourservice.onrender.com' }],
@@ -164,7 +170,7 @@ export const GUIDES: readonly Guide[] = [
     summary: 'A CNAME to your project’s `.pages.dev` address. Add the domain in Pages first.',
     intro: 'Add the domain in your Pages project before pointing your pod at it, or the pod won’t resolve.',
     setup: ['Open Workers & Pages › your project › Custom domains › Set up a domain, enter alice.podu.dev and continue.'],
-    podu: [`${point('Cloudflare Pages', 'use the project’s `.pages.dev` address')} We create this record:`],
+    podu: [`${point('CNAME', 'use the project’s `.pages.dev` address')} We create this record:`],
     records: [{ name: '@', type: 'CNAME', value: 'yourproject.pages.dev' }],
     https: 'Automatic once Pages shows the domain as active.',
     troubleshooting: [
@@ -183,7 +189,7 @@ export const GUIDES: readonly Guide[] = [
       'Open your service, go to Settings › Public Networking and choose Custom Domain. Enter alice.podu.dev.',
       'Railway shows a CNAME value and a TXT record, usually named `_railway-verify`. Use the copy buttons for both.',
     ],
-    podu: [point('Railway', 'paste the CNAME value'), addTxt('Railway'), 'Together they look like this:'],
+    podu: [point('CNAME', 'paste the CNAME value'), addTxt('Railway'), 'Together they look like this:'],
     records: [
       { name: '@', type: 'CNAME', value: 'g05ns7.up.railway.app' },
       { name: '_railway-verify', type: 'TXT', value: 'railway-verify=abc123example' },
@@ -207,7 +213,7 @@ export const GUIDES: readonly Guide[] = [
       'Run `fly certs add alice.podu.dev`, then `fly certs setup alice.podu.dev`. Or use the dashboard: your app › Certificates.',
       'Copy the CNAME target Fly shows. Use exactly that value.',
     ],
-    podu: [`${point('Fly.io', 'paste that target')} We create this record:`],
+    podu: [`${point('CNAME', 'paste that target')} We create this record:`],
     records: [{ name: '@', type: 'CNAME', value: 'target-fly-shows.example' }],
     https: 'Automatic. Fly issues the certificate once the record resolves.',
     troubleshooting: [
@@ -227,7 +233,7 @@ export const GUIDES: readonly Guide[] = [
       'In your repository, open Settings › Webhooks and add the Pages webhook with alice.podu.dev as the site address.',
       'Note your repository’s HTTPS clone address, ending in `.git`.',
     ],
-    podu: [point('Codeberg Pages', 'use `codeberg.page` as the target'), addTxt('Codeberg Pages'), 'Together they look like this:'],
+    podu: [point('CNAME', 'use `codeberg.page` as the target'), addTxt('Codeberg Pages'), 'Together they look like this:'],
     records: [
       { name: '@', type: 'CNAME', value: 'codeberg.page' },
       { name: '_git-pages-repository', type: 'TXT', value: 'https://codeberg.org/alice/pages.git' },
@@ -250,7 +256,7 @@ export const GUIDES: readonly Guide[] = [
       'In your blog dashboard, open the Domain tab and enter alice.podu.dev, without `https://`. Save it.',
       'Copy the CNAME value the dashboard shows, usually `hashnode.network`.',
     ],
-    podu: [`${point('Hashnode', 'paste that value')} We create this record:`],
+    podu: [`${point('CNAME', 'paste that value')} We create this record:`],
     records: [{ name: '@', type: 'CNAME', value: 'hashnode.network' }],
     https: 'Automatic once Hashnode sees the record.',
     troubleshooting: [
@@ -266,12 +272,103 @@ export const GUIDES: readonly Guide[] = [
     summary: 'A CNAME to `geo.surge.world`, then publish to your pod name. HTTPS is automatic.',
     intro: 'Surge publishes a folder straight to your pod name from the command line.',
     setup: ['Publish your site to the pod name: `surge ./dist alice.podu.dev`. Surge saves it in a `CNAME` file for next time.'],
-    podu: [`${point('Surge', 'use `geo.surge.world`')} We create this record:`],
+    podu: [`${point('CNAME', 'use `geo.surge.world`')} We create this record:`],
     records: [{ name: '@', type: 'CNAME', value: 'geo.surge.world' }],
     https: 'Automatic. Surge issues a free certificate.',
     troubleshooting: [
       'You published to a different name than your pod.',
       'The pod still points somewhere else: the name must point only at Surge.',
+    ],
+  },
+  {
+    slug: 'azure-static-web-apps',
+    label: 'Azure Static Web Apps',
+    group: 'hosting',
+    title: 'Point your pod at Azure Static Web Apps',
+    summary: 'A CNAME to your app’s `.azurestaticapps.net` address. HTTPS is automatic.',
+    intro: 'Azure Static Web Apps checks your pod through its CNAME record, so you don’t need a TXT record.',
+    setup: [
+      'In the Azure portal, open your static web app. On the Overview page, copy its generated URL. It ends in `.azurestaticapps.net`.',
+      'Go to Settings › Custom domains, choose + Add, then Custom domain on other DNS. Enter alice.podu.dev and choose Next.',
+    ],
+    podu: [
+      `${point('CNAME', 'paste that address without `https://`')} We create this record:`,
+      'Back in the portal, under Validate + add, choose CNAME as the Hostname record type and select Add.',
+    ],
+    records: [{ name: '@', type: 'CNAME', value: 'yourapp.azurestaticapps.net' }],
+    https: 'Automatic. Static Web Apps creates a free certificate for the domain.',
+    troubleshooting: [
+      'Use the generated URL from the Overview page, without `https://` and without a path.',
+      'DNS changes can take a while to reach the portal, sometimes several days. Check that `dig CNAME alice.podu.dev` shows your app.',
+    ],
+  },
+  {
+    slug: 'heroku',
+    label: 'Heroku',
+    group: 'hosting',
+    title: 'Point your pod at Heroku',
+    summary: 'A CNAME to the `.herokudns.com` target Heroku shows for your domain. HTTPS through Automated Certificate Management.',
+    intro: 'Heroku gives each custom domain its own DNS target. Add the domain to your app first, then point your pod at that target.',
+    setup: [
+      'Heroku only lets a verified account add domains. Verify your account first if you haven’t yet.',
+      'Run `heroku domains:add alice.podu.dev -a yourapp`, with your app’s name.',
+      'Run `heroku domains -a yourapp` and copy the DNS target next to alice.podu.dev. It ends in `.herokudns.com`.',
+    ],
+    podu: [`${point('CNAME', 'paste that DNS target')} We create this record:`],
+    records: [{ name: '@', type: 'CNAME', value: 'target-heroku-shows.herokudns.com' }],
+    https:
+      'Once the pod points at the target, run `heroku certs:auto:enable` for your app. The certificate takes 45 to 60 minutes. `heroku certs:auto` shows Cert Issued when it is ready.',
+    troubleshooting: [
+      'The pod points at your `.herokuapp.com` address: use the `.herokudns.com` target from `heroku domains` instead.',
+      'Each domain gets its own target. Copy the one next to alice.podu.dev.',
+      'No certificate yet: run `heroku certs:auto` to see the status. Heroku only issues it after the pod points at the target.',
+    ],
+  },
+  {
+    slug: 'digitalocean',
+    label: 'DigitalOcean App Platform',
+    group: 'hosting',
+    title: 'Point your pod at DigitalOcean App Platform',
+    summary: 'A CNAME to the alias App Platform shows, ending in `ondigitalocean.app`.',
+    intro: 'App Platform gives your custom domain a CNAME alias. Add the domain in your app, then point your pod at that alias.',
+    setup: [
+      'Open Apps, then your app, then its Networking tab. Under Domains, choose Add domain and enter alice.podu.dev in the Domain field.',
+      'Choose You manage your domain. Copy the CNAME alias it shows, ending in `ondigitalocean.app`, then choose Add domain.',
+    ],
+    podu: [`${point('CNAME', 'paste the alias')} We create this record:`],
+    records: [{ name: '@', type: 'CNAME', value: 'yourapp.ondigitalocean.app' }],
+    https: 'App Platform sets up HTTPS once the domain checks out.',
+    troubleshooting: [
+      'DNS changes can take up to 72 hours to reach App Platform.',
+      'Use the alias App Platform shows for this app, not another app’s address.',
+    ],
+  },
+  {
+    slug: 'gitlab-pages',
+    label: 'GitLab Pages',
+    group: 'hosting',
+    title: 'Point your pod at GitLab Pages',
+    summary: 'A CNAME to `namespace.gitlab.io` plus a TXT record that verifies the domain. HTTPS through Let’s Encrypt.',
+    intro: 'GitLab Pages needs two records: a CNAME to your Pages address and a TXT record GitLab uses to verify the domain.',
+    setup: [
+      'In your project, open Deploy › Pages and choose Add domain. Enter alice.podu.dev in the Domain field and choose Create new domain.',
+      'GitLab shows a verification value that starts with `gitlab-pages-verification-code=`. Copy it.',
+    ],
+    podu: [
+      point('CNAME', 'use `namespace.gitlab.io`, with your user or group name and no path'),
+      addTxt('GitLab Pages'),
+      'Together they look like this:',
+    ],
+    records: [
+      { name: '@', type: 'CNAME', value: 'alice.gitlab.io' },
+      { name: '_gitlab-pages-verification-code', type: 'TXT', value: 'gitlab-pages-verification-code=abc123example' },
+    ],
+    https:
+      'In Deploy › Pages, edit the domain, turn on Automatic certificate management using Let’s Encrypt and save. It can take up to an hour. GitLab renews the certificate on its own.',
+    troubleshooting: [
+      'Still unverified: in Deploy › Pages, edit the domain and choose Retry verification under Verification status.',
+      'Keep the TXT record for as long as you use the domain. GitLab checks it again from time to time.',
+      'The CNAME points at `namespace.gitlab.io/project`: drop the path.',
     ],
   },
   {
@@ -287,7 +384,7 @@ export const GUIDES: readonly Guide[] = [
       'Replit shows an A record and a TXT record that starts with `replit-verify=`. Copy both values.',
     ],
     podu: [
-      point('Own server', 'enter the one address Replit shows'),
+      point('A', 'enter the one address Replit shows'),
       `Then add the \`replit-verify=\` value. ${addTxt('Replit')} It sits on the pod name itself (TXT on the pod name), which needs A records. We create:`,
     ],
     records: [
@@ -298,7 +395,7 @@ export const GUIDES: readonly Guide[] = [
     troubleshooting: [
       'Keep only one A record on the pod, the one pointing at Replit. A second address makes verification fail.',
       'Keep the TXT record for as long as you use the domain. Without it, the next certificate renewal fails.',
-      'Your pod uses a CNAME: TXT on the pod name needs A records. Under Point it, choose Change where it points and pick Own server first.',
+      'Your pod uses a CNAME: TXT on the pod name needs A records. Under Point it, choose Change where it points and switch to A first.',
       'A certificate error about too many certificates: see [the HTTPS guide](/guides/https).',
     ],
   },
@@ -313,7 +410,7 @@ export const GUIDES: readonly Guide[] = [
       'Add alice.podu.dev as a server name in nginx, Caddy or Apache.',
       'Note your server’s public IPv4 address. Private ranges are refused.',
     ],
-    podu: [`${point('Own server', 'enter the address (or two, separated by a comma)')} We create:`],
+    podu: [`${point('A', 'enter the address (or two, separated by a comma)')} We create:`],
     records: [{ name: '@', type: 'A', value: '203.0.113.10' }],
     https: 'You install it. Once the pod is live, request a certificate, for example `sudo certbot --nginx -d alice.podu.dev`.',
     troubleshooting: [
@@ -321,6 +418,31 @@ export const GUIDES: readonly Guide[] = [
       'Check that ports 80 and 443 are open on the server’s firewall.',
       'Podu supports IPv4 only. Use an A record, not an IPv6 address.',
       'Port 80 closed? Get the certificate through DNS instead: see [the HTTPS guide](/guides/https).',
+    ],
+  },
+  {
+    slug: 'homelab',
+    label: 'Homelab',
+    group: 'hosting',
+    title: 'Point your pod at your homelab',
+    summary: 'An A record to your home’s public IPv4 address, with ports 80 and 443 forwarded to your server.',
+    intro:
+      'Give a home server, Raspberry Pi or NAS a free address like alice.podu.dev. Your router passes web traffic to the server, and the server gets its own HTTPS certificate.',
+    setup: [
+      'Find your home’s public IPv4 address on your router’s status page. It is often called WAN or Internet address.',
+      'In the router, forward TCP ports 80 and 443 to the server on your network.',
+      'Run a web server that handles HTTPS. Caddy gets a certificate by itself once alice.podu.dev is in its config. With nginx, use Certbot.',
+      'Automatic updates: once the pod points at your home, open Point it, turn on Automatic IP updates and copy the token. In your router’s DDNS settings choose DynDNS2 (sometimes called Custom), server `dash.podu.dev`, user name `alice`, the token as password and hostname alice.podu.dev. No DDNS setting? Run `curl -H "Authorization: Bearer TOKEN" "https://dash.podu.dev/api/ddns"` every 5 minutes. The update URL must use HTTPS, so the token is never sent in plain text.',
+    ],
+    podu: [`${point('A', 'enter your home’s public address')} We create:`],
+    records: [{ name: '@', type: 'A', value: '203.0.113.10' }],
+    https:
+      'Your server gets it. Caddy does this on its own; with nginx run `sudo certbot --nginx -d alice.podu.dev`. Port 80 must reach the server for that check.',
+    troubleshooting: [
+      'The WAN address on your router is different from the one websites see? Your provider shares one address between many homes (CGNAT), so forwarded ports never reach you. Ask the provider for a public IPv4 address, or run the site on a small cloud server.',
+      'Home addresses change from time to time. Turn on automatic updates (see above), or enter the new address under Point it.',
+      'Some home providers block port 80. Get the certificate through DNS instead: see [the HTTPS guide](/guides/https).',
+      'It works from outside but not from home? Some routers can’t reach their own public address from inside. Test from a phone on mobile data.',
     ],
   },
   {

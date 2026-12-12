@@ -21,6 +21,14 @@ async function asApp(c: PGlite, q: string): Promise<string | null> {
   }
 }
 const one = async <T>(c: PGlite, q: string) => (await c.query<T>(q)).rows[0];
+async function countAs(c: PGlite, table: string): Promise<number> {
+  await c.exec('SET ROLE podu_app');
+  try {
+    return (await c.query<{ n: number }>(`select count(*)::int as n from ${table}`)).rows[0].n;
+  } finally {
+    await c.exec('RESET ROLE');
+  }
+}
 
 let c: PGlite;
 beforeAll(async () => {
@@ -103,11 +111,32 @@ describe('app-role.sql', () => {
     expect(await asApp(c, `delete from admins`)).toMatch(/permission denied/);
     await c.exec(`drop table later_table`);
   });
+
+  it('with row level security on every table: one policy per table, admins read only, and a table without its policy shows no rows', async () => {
+    expect(await one(c, `select count(*)::int as n from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity`)).toEqual({ n: 0 });
+    expect(
+      await one(c, `select count(*)::int as n from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p')
+        and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname and p.policyname = 'podu_app_all')`),
+    ).toEqual({ n: 0 });
+    expect(await one(c, `select cmd, roles::text from pg_policies where tablename = 'admins' and policyname = 'podu_app_all'`)).toEqual({ cmd: 'SELECT', roles: '{podu_app}' });
+    expect(await countAs(c, 'admins')).toBe(1);
+    for (const q of [`insert into admins (provider, provider_account_id, user_id, note) values ('github', '77', 77, 'me')`, `update admins set note = 'x'`, `delete from admins`])
+      expect(await asApp(c, `BEGIN; SET LOCAL podu.allow_admin_change = 'on'; ${q}; COMMIT;`), q).toMatch(/permission denied/);
+    await c.exec(`create table later_rls (id bigserial primary key, v text); alter table later_rls enable row level security; insert into later_rls (v) values ('owner row')`);
+    const seen = () => countAs(c, 'later_rls');
+    expect(await seen()).toBe(0);
+    expect(await asApp(c, `insert into later_rls (v) values ('app row')`)).toMatch(/row-level security/);
+    await c.exec(withPassword);
+    expect(await seen()).toBe(1);
+    expect(await asApp(c, `insert into later_rls (v) values ('app row')`)).toBeNull();
+    await c.exec(`drop table later_rls`);
+  });
 });
 
 describe('app-role-undo.sql', () => {
   it('removes the grants, the default privileges and the role; running it again is fine', async () => {
     await c.exec(UNDO);
+    expect(await one(c, `select count(*)::int as n from pg_policies where policyname = 'podu_app_all'`)).toEqual({ n: 0 });
     expect(await one(c, `select count(*)::int as n from pg_roles where rolname = 'podu_app'`)).toEqual({ n: 0 });
     expect(await one(c, `select count(*)::int as n from pg_default_acl where defaclacl::text like '%podu_app%'`)).toEqual({ n: 0 });
     await c.exec(UNDO);

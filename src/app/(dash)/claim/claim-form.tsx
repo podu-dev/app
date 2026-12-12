@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FocusEvent, type FormEvent } from 're
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import type { ClaimAvailability } from '@/lib/pods/claim-availability';
+import { takenMessage } from '@/lib/pods/taken';
 import { getV3Token, preloadRecaptcha, renderV2 } from '@/lib/recaptcha-client';
 import { normaliseName, type Result } from './name-result';
 import { DoneFallback, RequestedFallback } from './result-fallback';
@@ -60,7 +61,7 @@ function nameMessage(check: Result, name: string): string | null {
     case 'request':
       return null;
     case 'taken':
-      return `Taken. Try ${name}-dev or ${name}codes.`;
+      return takenMessage(name);
     default:
       return check.message;
   }

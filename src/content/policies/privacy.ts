@@ -34,6 +34,7 @@ export const privacy: Policy = {
         'We also keep a few fields about your account: whether you are an admin, whether and why your account is banned, and any personal pod limit we set for you, with the reason.',
         'For each pod, we store its name, where it points (the host), its DNS records, the description you give it, its status, the results of our scans and the dates it was claimed and changed. We also keep a journal of the DNS records Podu created, so we only ever change our own records.',
         'If you add host verification values, we store each value, its pod and when it is removed.',
+        'If you turn on automatic IP updates for a pod, we store a hash of its token and when it was made and last used. An update uses the address it comes from only to set that pod’s A record.',
         'An audit log of changes: who made the change (username and account id), what they did, which pod, the records before and after, and when.',
         'For rate limits, a keyed hash (HMAC) of your IP address. Podu does not store your raw IP address.',
         'If you report a pod: the pod name, the reason, the details you write and, if you choose to give it, your email address.',

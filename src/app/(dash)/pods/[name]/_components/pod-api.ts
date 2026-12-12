@@ -1,3 +1,4 @@
+import { HTTPS_PROBLEMS, type HttpsProblem } from '@/lib/net/reach';
 import type { DkimCnameItem, MxItem, TargetHost, TxtItem } from './pod-view';
 
 export type PointBody = { host: TargetHost; target: string; txt: TxtItem[]; dkimCname?: DkimCnameItem[]; mx?: [] };
@@ -42,7 +43,8 @@ export type MxRequestBody = { podName: string; mailServers: MxItem[]; provider: 
 export const requestMx = (body: MxRequestBody) =>
   call('/api/mx-requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-export type CheckResult = { resolves: boolean; reaches: boolean | null; https: boolean | null; at: string };
+export type CheckResult = { resolves: boolean; reaches: boolean | null; https: boolean | null; httpsProblem: HttpsProblem | null; at: string };
+const httpsProblem = (v: unknown): HttpsProblem | null => (HTTPS_PROBLEMS as readonly unknown[]).includes(v) ? (v as HttpsProblem) : null;
 export async function checkPod(name: string): Promise<{ ok: true; result: CheckResult } | { ok: false; error: string }> {
   let res: Response;
   try {
@@ -53,7 +55,7 @@ export async function checkPod(name: string): Promise<{ ok: true; result: CheckR
   const body: unknown = await res.json().catch(() => null);
   const b = (body ?? {}) as Partial<CheckResult> & { error?: unknown };
   if (res.ok && typeof b.resolves === 'boolean' && typeof b.at === 'string') {
-    return { ok: true, result: { resolves: b.resolves, reaches: b.reaches ?? null, https: b.https ?? null, at: b.at } };
+    return { ok: true, result: { resolves: b.resolves, reaches: b.reaches ?? null, https: b.https ?? null, httpsProblem: httpsProblem(b.httpsProblem), at: b.at } };
   }
   return { ok: false, error: typeof b.error === 'string' && b.error ? b.error : GENERIC };
 }

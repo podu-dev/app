@@ -13,7 +13,7 @@ export const STILL_STUCK: LinkLine = {
 export const GUIDES_INDEX = {
   title: 'Host guides',
   description:
-    'Step-by-step guides to point your free podu.dev pod at Vercel, Netlify, GitHub Pages, Render, Cloudflare Pages, Railway, Fly.io, Replit and more, verify it with Bluesky, Discord, GitHub or Search Console, get email, and set up HTTPS.',
+    'Step-by-step guides to point your free podu.dev pod at Vercel, Netlify, GitHub Pages, Render, Cloudflare Pages, Railway, Fly.io, Replit, a homelab and more, verify it with Bluesky, Discord, GitHub or Search Console, get email, and set up HTTPS.',
   lead: `Claim a name first: it’s yours at once, and you point it from its page. ${POINT_RULE} Each guide shows what to set up at your host, the exact record we create, and what to check if it doesn’t work.`,
   callout: 'Every pod needs HTTPS: `.dev` names only load over HTTPS. Read [HTTPS for your pod](/guides/https) to see who issues the certificate.',
   troubleTitle: 'Not working yet?',

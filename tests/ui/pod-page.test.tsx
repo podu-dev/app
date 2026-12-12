@@ -242,14 +242,14 @@ describe('Overview: last check and Check now', () => {
 });
 
 describe('Point it', () => {
-  it('a reserved pod points at a host: PATCH with host, target and its TXT; then the next step', async () => {
+  it('a reserved pod points at a host: PATCH with the recognised host, target and its TXT; then the next step', async () => {
     fetchMock.mockReturnValue(reply({ status: 'active' }, 200));
     renderPod(pod({ status: 'reserved', records: { _discord: { TXT: ['dh=0abc'] } } }));
-    expect(screen.getByRole('radio', { name: 'Vercel' })).toBeChecked();
-    fireEvent.click(screen.getByRole('radio', { name: 'Netlify' }));
-    expect(screen.getByRole('link', { name: /Step-by-step Netlify guide/ })).toHaveAttribute('href', 'https://www.podu.dev/guides/netlify');
-    expect(screen.getByRole('link', { name: /Step-by-step Netlify guide/ })).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('radio', { name: 'CNAME' })).toBeChecked();
+    expect(targetInput().value).toBe('');
     fireEvent.change(targetInput(), { target: { value: 'alice.netlify.app' } });
+    expect(screen.getByRole('link', { name: /Step-by-step guide for Netlify/ })).toHaveAttribute('href', 'https://www.podu.dev/guides/netlify');
+    expect(screen.getByRole('link', { name: /Step-by-step guide for Netlify/ })).toHaveAttribute('target', '_blank');
     click('Point alice');
     await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(fetchMock.mock.calls[0][0]).toBe('/api/pods/alice');
@@ -269,6 +269,16 @@ describe('Point it', () => {
     expect(sent()).toEqual({ host: 'vercel', target: 'new.vercel-dns.com', txt: [{ preset: 'discord', value: 'dh=0abc' }] });
     expect(await screen.findByText(/Saved\. It goes live as soon as DNS has it\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Change where it points' })).toHaveFocus();
+  });
+
+  it('any other CNAME target is allowed: sent as other, with the general next step', async () => {
+    fetchMock.mockReturnValue(reply({ status: 'active' }, 200));
+    renderPod(pod({ status: 'reserved' }));
+    fireEvent.change(targetInput(), { target: { value: 'Mysite.Azurewebsites.net' } });
+    click('Point alice');
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(sent()).toEqual({ host: 'other', target: 'Mysite.Azurewebsites.net', txt: [] });
+    expect(await screen.findByText(/Next: Add this address as a custom domain at your host\. Your host provides the certificate\./)).toBeInTheDocument();
   });
 
   it('an API error shows inline and nothing refreshes; a network failure shows the retry message', async () => {
@@ -298,7 +308,7 @@ describe('Point it', () => {
   it('own server: IPv4 only, 1 or 2 addresses, checked on the client with the API messages', () => {
     renderPod(pod({ host: 'server', records: { '@': { A: ['8.8.8.8'] } } }));
     click('Change where it points');
-    expect(screen.getByRole('radio', { name: 'Own server (A)' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'A' })).toBeChecked();
     expect(targetInput().value).toBe('8.8.8.8');
     fireEvent.change(targetInput(), { target: { value: '2606:4700::1111' } });
     click('Save change');
@@ -314,12 +324,12 @@ describe('Point it', () => {
     renderPod(pod({ host: 'server', records: { '@': { A: ['8.8.8.8', '1.1.1.1'], MX: [{ priority: 10, host: 'mail.example.com' }] } } }));
     click('Change where it points');
     expect(targetInput().value).toBe('8.8.8.8, 1.1.1.1');
-    fireEvent.click(screen.getByRole('radio', { name: 'Vercel' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'CNAME' }));
     fireEvent.change(targetInput(), { target: { value: 'cname.vercel-dns.com' } });
     click('Save change');
     expect(screen.getByText('Remove the MX records first: MX records can only sit next to A records, not a CNAME.')).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('radio', { name: 'Own server (A)' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'A' }));
     fireEvent.change(targetInput(), { target: { value: '9.9.9.9, 1.1.1.1' } });
     click('Save change');
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -330,7 +340,8 @@ describe('Point it', () => {
     fetchMock.mockReturnValue(reply({ status: 'active' }, 200));
     renderPod(pod({ host: 'ns', records: { '@': { NS: ['ns1.example.com', 'ns2.example.com'] } } }));
     click('Point it at a host instead');
-    fireEvent.click(screen.getByRole('radio', { name: 'Netlify' }));
+    expect(screen.getByRole('radio', { name: 'CNAME' })).toBeChecked();
+    expect(targetInput().value).toBe('');
     fireEvent.change(targetInput(), { target: { value: 'alice.netlify.app' } });
     click('Save change');
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -396,7 +407,7 @@ describe('DNS records', () => {
     renderPod(pod({ status: 'reserved' }));
     fireEvent.click(within(section('records')).getByRole('button', { name: 'Add TXT record' }));
     const picker = screen.getByLabelText('What is it for?');
-    expect(within(picker).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'acme', 'custom', 'vercel-shared']);
+    expect(within(picker).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'gitlab', 'acme', 'custom', 'vercel-shared']);
     fireEvent.change(picker, { target: { value: 'discord' } });
     expect(screen.getByText('_discord.alice.podu.dev', { selector: 'code' })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('TXT value'), { target: { value: 'dh=0abc' } });

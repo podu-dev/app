@@ -18,7 +18,7 @@ import { POLICIES } from '@/content/policies';
 import { plainText } from '@/content/policies/inline';
 import { SECURITY_TXT } from '@/content/policies/security-txt';
 import { buildSiteContent, MANIFEST_FILE, SITE_CONTENT_SCHEMA_VERSION } from '@/content/site-export';
-import { OWN_PROVIDERS } from '../helpers/own-providers';
+import { OWN_PROVIDERS, withoutPickedHosts } from '../helpers/own-providers';
 
 const run = (args: string[]) => execFileSync(process.execPath, ['scripts/site-content.mts', ...args], { cwd: process.cwd(), stdio: 'pipe' });
 const joined = (parts: RichPart[]) => parts.map((p) => p.text).join('');
@@ -159,7 +159,7 @@ describe('npm run site:content', () => {
 
   it('names none of Podu’s own providers in any file', () => {
     for (const name of readdirSync(first)) {
-      expect(read(name).replaceAll('(for example Microsoft, Google or GitHub)', ''), name).not.toMatch(OWN_PROVIDERS);
+      expect(withoutPickedHosts(read(name).replaceAll('(for example Microsoft, Google or GitHub)', '')), name).not.toMatch(OWN_PROVIDERS);
     }
   });
 

@@ -94,11 +94,11 @@ describe('Add TXT record: "What is it for?" picker', () => {
   it('a CNAME pod is offered the presets under the pod only; an A pod also the pod-name ones and Fly.io; both the shared _vercel set; email presets stay in the Email section', () => {
     const r = show(vercelHost(), 'alice');
     openPicker();
-    expect(options()).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'acme', 'custom', 'vercel-shared']);
+    expect(options()).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'gitlab', 'acme', 'custom', 'vercel-shared']);
     r.unmount();
     show(pod(), 'alice');
     openPicker();
-    expect(options()).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'fly', 'acme', 'search-console', 'replit', 'zoho', 'at-other', 'custom', 'vercel-shared']);
+    expect(options()).toEqual(['atproto', 'discord', 'ghpages', 'railway', 'codeberg', 'gitlab', 'fly', 'acme', 'search-console', 'replit', 'zoho', 'at-other', 'custom', 'vercel-shared']);
   });
 
   it('without a linked GitHub account GitHub Pages is offered but says why it cannot be added, shows no name and sends nothing', () => {
@@ -280,7 +280,7 @@ describe('Add TXT record: Custom TXT record', () => {
   it('switching a pod with a custom record on @ to a CNAME host says to remove it first', () => {
     show(pod({ records: { '@': { A: ['8.8.8.8'], TXT: ['my-service=1'] } }, txt: [{ preset: 'custom', name: '@', value: 'my-service=1' }] }), 'alice');
     click('Change where it points');
-    fireEvent.click(screen.getByRole('radio', { name: 'Vercel' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'CNAME' }));
     expect(screen.getByRole('alert')).toHaveTextContent(TXT_SWITCH);
   });
 });
@@ -374,23 +374,23 @@ describe('TXT on the pod name (the picker and the rows)', () => {
   it('switching a pod with TXT on its name to a CNAME host says to remove them first, before Save; nothing is sent', () => {
     show(plainServer(['a=1']), '');
     click('Change where it points');
-    fireEvent.click(screen.getByRole('radio', { name: 'Vercel' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'CNAME' }));
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(TXT_SWITCH);
-    expect(screen.getByRole('group', { name: 'Where does your project live?' }).getAttribute('aria-describedby')).toBe(alert.id);
+    expect(screen.getByRole('group', { name: 'Record type' }).getAttribute('aria-describedby')).toBe(alert.id);
     fireEvent.change(targetInput(), { target: { value: 'cname.vercel-dns.com' } });
     click('Save change');
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByRole('radio', { name: 'Vercel' })).toHaveFocus();
+    expect(screen.getByRole('radio', { name: 'CNAME' })).toHaveFocus();
     expect(screen.getAllByText(TXT_SWITCH)).toHaveLength(1);
-    fireEvent.click(screen.getByRole('radio', { name: 'Own server (A)' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'A' }));
     expect(screen.queryByText(TXT_SWITCH)).toBeNull();
   });
 
   it('a pod without TXT on its name switches to a CNAME host with no warning', async () => {
     show(plainServer(), '');
     click('Change where it points');
-    fireEvent.click(screen.getByRole('radio', { name: 'Vercel' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'CNAME' }));
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.change(targetInput(), { target: { value: 'cname.vercel-dns.com' } });
     click('Save change');

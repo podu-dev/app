@@ -20,6 +20,11 @@ export const HOST_LABEL: Record<string, string> = {
   codeberg: 'Codeberg Pages',
   hashnode: 'Hashnode',
   surge: 'Surge',
+  azureswa: 'Azure Static Web Apps',
+  heroku: 'Heroku',
+  digitalocean: 'DigitalOcean App Platform',
+  gitlab: 'GitLab Pages',
+  other: 'Other host',
   server: 'Your own server',
   ns: 'Own nameservers',
 };

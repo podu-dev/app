@@ -42,6 +42,7 @@ function lastCheck(pod: MyPod, now: Date): string {
 function httpsText(pod: MyPod): string {
   if (pod.host === 'server') return 'Your server provides it: install a certificate yourself (.dev only works over HTTPS). Podu never issues certificates.';
   if (pod.host === 'ns') return 'Your DNS provider and host provide it. Podu never issues certificates.';
+  if (pod.host === 'other') return 'Your host provides the certificate. Podu never issues or stores certificates.';
   if (pod.host) return `${HOST_LABEL[pod.host] ?? 'Your host'} provides the certificate. Podu never issues or stores certificates.`;
   return 'Your host provides it once the pod points there. Podu never issues or stores certificates.';
 }
@@ -71,7 +72,7 @@ export function Overview({ pod, now, readOnly }: { pod: MyPod; now: Date; readOn
               Open https://{pod.name}.podu.dev<span aria-hidden="true"> ↗</span>
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
-            <CheckNow name={pod.name} />
+            <CheckNow name={pod.name} host={pod.host} />
           </>
         ) : undefined
       }

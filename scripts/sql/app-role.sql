@@ -45,5 +45,26 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO podu_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO podu_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO podu_app;
 
+-- Row level security is on for every table (migration 0019) and has no policies, so podu_app, which owns no table,
+-- would see no rows. One policy per table lets it through: every row for the app's tables, reads only on admins (the
+-- grants above still decide which commands it may run). A table a later migration adds gets its policy when this
+-- script runs again. Policies that already exist are left as they are.
+DO $$
+DECLARE t record;
+BEGIN
+  FOR t IN
+    SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+      AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'podu_app_all')
+    ORDER BY c.relname
+  LOOP
+    IF t.relname = 'admins' THEN
+      EXECUTE 'CREATE POLICY podu_app_all ON public.admins FOR SELECT TO podu_app USING (true)';
+    ELSE
+      EXECUTE format('CREATE POLICY podu_app_all ON public.%I FOR ALL TO podu_app USING (true) WITH CHECK (true)', t.relname);
+    END IF;
+  END LOOP;
+END $$;
+
 -- Check (should list SELECT only):
 -- SELECT privilege_type FROM information_schema.role_table_grants WHERE grantee = 'podu_app' AND table_name = 'admins';

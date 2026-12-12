@@ -13,18 +13,30 @@ const NEW_PRESETS = [
   { id: 'codeberg', label: 'Codeberg Pages', guide: 'codeberg-pages', target: 'codeberg.page' },
   { id: 'hashnode', label: 'Hashnode', guide: 'hashnode', target: 'hashnode.network' },
   { id: 'surge', label: 'Surge', guide: 'surge', target: 'geo.surge.world' },
+  { id: 'azureswa', label: 'Azure Static Web Apps', guide: 'azure-static-web-apps', target: 'yourapp.azurestaticapps.net' },
+  { id: 'heroku', label: 'Heroku', guide: 'heroku', target: 'target-heroku-shows.herokudns.com' },
+  { id: 'digitalocean', label: 'DigitalOcean App Platform', guide: 'digitalocean', target: 'yourapp.ondigitalocean.app' },
+  { id: 'gitlab', label: 'GitLab Pages', guide: 'gitlab-pages', target: 'namespace.gitlab.io' },
 ] as const;
 
 describe('claim host presets', () => {
   it('lists the new hosting presets after the home page hosts, each with its guide', () => {
-    expect(CLAIM_HOSTS.map((h) => h.id)).toEqual(['vercel', 'netlify', 'ghpages', 'render', 'cfpages', 'railway', 'flyio', 'codeberg', 'hashnode', 'surge', 'server']);
+    expect(CLAIM_HOSTS.map((h) => h.id)).toEqual(['vercel', 'netlify', 'ghpages', 'render', 'cfpages', 'railway', 'flyio', 'codeberg', 'hashnode', 'surge', 'azureswa', 'heroku', 'digitalocean', 'gitlab', 'other', 'server']);
     for (const p of NEW_PRESETS) {
       const h = CLAIM_HOSTS.find((x) => x.id === p.id)!;
       expect(h).toMatchObject({ label: p.label, guide: p.guide, type: 'CNAME' });
-      expect(guideBySlug(h.guide)?.group).toBe('hosting');
-      expect(h.placeholder && h.targetLabel && h.hint && h.next).toBeTruthy();
+      expect(guideBySlug(h.guide!)?.group).toBe('hosting');
+      expect(h.placeholder && h.hint && h.next).toBeTruthy();
     }
     for (const home of HOSTS) expect(CLAIM_HOSTS.some((h) => h.guide === home.guide)).toBe(true);
+  });
+
+  it('other: any CNAME target, no guide of its own (the form links to the guides index), no verification preset', () => {
+    const other = CLAIM_HOSTS.find((h) => h.id === 'other')!;
+    expect(other).toMatchObject({ label: 'Other host', type: 'CNAME' });
+    expect(other.guide).toBeUndefined();
+    expect(other.verify).toBeUndefined();
+    expect(other.hint).toBe('Add this pod as a custom domain at your host first, then paste the address it gives you for a CNAME.');
   });
 
   it('each CNAME preset placeholder is a target the preset accepts (own server shows a documentation-only address)', () => {
@@ -62,6 +74,7 @@ describe('host verification TXT', () => {
       ['ghpages', 'ghpages'],
       ['railway', 'railway'],
       ['codeberg', 'codeberg'],
+      ['gitlab', 'gitlab'],
     ]);
     for (const [, id] of asks) expect(txtPreset(id!)?.group).toBe('verify');
   });

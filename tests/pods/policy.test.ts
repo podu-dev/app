@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { classifyName, buildOverrides } from '@/lib/pods/policy';
+import { takenMessage } from '@/lib/pods/taken';
 import { normaliseLookalike } from '@/lib/pods/lookalike';
 import { RESERVED_LIST } from '@/lib/pods/reserved-list';
 import { REASONS } from '@/lib/pods/reserved';
@@ -324,4 +325,42 @@ describe('reserved list', () => {
     for (let i = 0; i < calls; i++) classifyName('my-very-long-community-project-name-' + (i % 50), map);
     expect((performance.now() - t) / calls).toBeLessThan(2);
   });
+});
+
+describe('rule 1b: length and repeated characters (new names only)', () => {
+  const TOO_LONG = 'Pod names can be up to 32 characters. Try a shorter one.';
+  const REPEATS = "That name has one character 5 or more times in a row. Try a word or your project's name.";
+  it('allows exactly 32 characters', () => {
+    expect(kind('my-portfolio-site-for-2027-proj1')).toBe('ok');
+    expect('my-portfolio-site-for-2027-proj1').toHaveLength(32);
+  });
+  it.each(['abcdefghijklmnopqrstuvwxyz0123456', 'johnsmith-photography-portfolio-site', 'nnnnnnnnnnnnnnnnnnnnnnnnnnnneeeeeeeeeeeeeooooooooooooooooohhhhh'])(
+    'refuses %s as too long',
+    (n) => {
+      expect(n.length).toBeGreaterThan(32);
+      expect(classifyName(n, map)).toEqual({ kind: 'invalid', message: TOO_LONG });
+    },
+  );
+  it.each(['nnnnnhello', 'abc00000', 'my-----app', 'zzzzz', 'hi-aaaaaaaa'])('refuses %s for a run of 5+', (n) => {
+    expect(classifyName(n, map)).toEqual({ kind: 'invalid', message: REPEATS });
+  });
+  it.each(['aaaa-tools', 'app-2000', 'zzzz', 'hello-1111-x', 'bookkeeper', 'my---app'])('keeps %s (runs of 4 or less)', (n) => {
+    expect(kind(n)).not.toBe('invalid');
+  });
+  it('an owner allow row never lifts it', () => {
+    const allow = buildOverrides([{ name: 'zzzzzz', action: 'allow' }]);
+    expect(classifyName('zzzzzz', allow).kind).toBe('invalid');
+  });
+  it('over 63 is still the format message', () => {
+    expect(msg('x'.repeat(64))).toBe(FORMAT);
+  });
+});
+
+describe('takenMessage keeps suggestions inside the name rules', () => {
+  it('two suggestions for a short name', () => expect(takenMessage('alice')).toBe('Taken. Try alice-dev or alicecodes.'));
+  it('drops ones over 32 characters', () => {
+    expect(takenMessage('abcdefghijklmnopqrstuvwxyz12')).toBe('Taken. Try abcdefghijklmnopqrstuvwxyz12-dev.');
+    expect(takenMessage('abcdefghijklmnopqrstuvwxyz1234')).toBe('Taken. Try another name.');
+  });
+  it('drops ones that make a run of 5', () => expect(takenMessage('abcccc')).toBe('Taken. Try abcccc-dev.'));
 });

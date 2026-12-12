@@ -65,21 +65,59 @@ describe('a sent request stays confirmed after the refresh brings the open reque
   });
 });
 
-describe('Point it: host cards', () => {
-  it('each host is a label card with a real radio inside, named after the host; a click on the card picks it', () => {
+describe('Point it: record type', () => {
+  it('two label cards with a real radio inside, CNAME and A, each named by its type; a click on the card picks it', () => {
     renderPod(pod({ status: 'reserved' }));
-    const group = screen.getByRole('group', { name: 'Where does your project live?' });
+    const group = screen.getByRole('group', { name: 'Record type' });
     const radios = within(group).getAllByRole('radio');
-    expect(radios.map((r) => r.getAttribute('value'))).toEqual(['vercel', 'netlify', 'ghpages', 'render', 'cfpages', 'railway', 'flyio', 'codeberg', 'hashnode', 'surge', 'server']);
-    for (const r of radios) {
-      const card = r.closest('label')!;
-      expect(card).not.toBeNull();
-      expect(card.textContent).toBe((r as HTMLInputElement).labels![0].textContent);
-    }
-    const netlify = within(group).getByRole('radio', { name: 'Netlify' });
-    fireEvent.click(netlify.closest('label')!);
-    expect(netlify).toBeChecked();
-    expect(screen.getByLabelText('Your Netlify site address')).toBeInTheDocument();
+    expect(radios.map((r) => r.getAttribute('value'))).toEqual(['CNAME', 'A']);
+    expect(radios.map((r) => r.getAttribute('name'))).toEqual([radios[0].getAttribute('name'), radios[0].getAttribute('name')]);
+    for (const r of radios) expect(r.closest('label')).not.toBeNull();
+    const cname = within(group).getByRole('radio', { name: 'CNAME' });
+    const a = within(group).getByRole('radio', { name: 'A' });
+    expect(cname).toBeChecked();
+    expect(cname).toHaveAccessibleDescription('A host name your host gives you');
+    expect(a).toHaveAccessibleDescription('IPv4 address, up to 2, comma separated');
+    expect(screen.getByLabelText('CNAME target')).toBeInTheDocument();
+    fireEvent.click(a.closest('label')!);
+    expect(a).toBeChecked();
+    expect(screen.getByLabelText("Your server's public IPv4 address")).toHaveAttribute('placeholder', '203.0.113.10');
+    expect(screen.queryByRole('group', { name: 'Where does your project live?' })).toBeNull();
+  });
+
+  it('names the host the CNAME value shows and links its guide; an unknown value gets the general hint and the guides index', () => {
+    renderPod(pod({ status: 'reserved' }));
+    const input = screen.getByLabelText('CNAME target');
+    const hint = () => document.getElementById(input.getAttribute('aria-describedby')!.split(' ')[0])!;
+    expect(hint()).toHaveTextContent('Add this pod as a custom domain at your host first, then paste the address it gives you for a CNAME.');
+    expect(within(hint()).getByRole('link')).toHaveAttribute('href', 'https://www.podu.dev/guides');
+    expect(hint()).toHaveAttribute('aria-live', 'polite');
+    fireEvent.change(input, { target: { value: 'myproject.pages.dev' } });
+    expect(hint()).toHaveTextContent('Looks like Cloudflare Pages.');
+    expect(hint()).toHaveTextContent('Your project’s .pages.dev address.');
+    const link = within(hint()).getByRole('link', { name: 'Step-by-step guide for Cloudflare Pages (opens in a new tab)' });
+    expect(link).toHaveAttribute('href', 'https://www.podu.dev/guides/cloudflare-pages');
+    expect(link).toHaveAttribute('target', '_blank');
+    fireEvent.change(input, { target: { value: 'pages.dev.evil.com' } });
+    expect(hint()).not.toHaveTextContent('Looks like');
+    expect(within(hint()).getByRole('link')).toHaveAttribute('href', 'https://www.podu.dev/guides');
+    fireEvent.click(screen.getByRole('radio', { name: 'A' }));
+    expect(hint()).toHaveTextContent('One public IPv4 address, or two separated by a comma.');
+    expect(within(hint()).getByRole('link')).toHaveAttribute('href', 'https://www.podu.dev/guides/own-server');
+  });
+
+  it('an existing pod opens on its record type with its value: A for an own server, CNAME for any other host, other included', () => {
+    const { unmount } = renderPod(server());
+    click('Change where it points');
+    expect(screen.getByRole('radio', { name: 'A' })).toBeChecked();
+    expect(screen.getByLabelText("Your server's public IPv4 address")).toHaveValue('8.8.8.8');
+    unmount();
+    renderPod(pod({ host: 'other', records: { '@': { CNAME: 'my.example.com' } } }));
+    expect(section('overview')).toHaveTextContent('CNAME · Other host');
+    expect(section('overview')).toHaveTextContent('Your host provides the certificate. Podu never issues or stores certificates.');
+    click('Change where it points');
+    expect(screen.getByRole('radio', { name: 'CNAME' })).toBeChecked();
+    expect(screen.getByLabelText('CNAME target')).toHaveValue('my.example.com');
   });
 
   it('the submit sits with the note in the panel foot; a pointed pod keeps Cancel next to Save change', () => {

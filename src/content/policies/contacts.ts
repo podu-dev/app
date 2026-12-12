@@ -16,7 +16,7 @@ export type ContactId = keyof typeof CONTACTS;
 
 export const mail = (id: ContactId): string => `[${CONTACTS[id]}](mailto:${CONTACTS[id]})`;
 
-export const POLICIES_UPDATED = '2026-12-08';
+export const POLICIES_UPDATED = '2026-12-11';
 
 export const APP_REPO_URL = 'https://github.com/podu-dev/app';
 export const CC_BY_URL = 'https://creativecommons.org/licenses/by/4.0/';

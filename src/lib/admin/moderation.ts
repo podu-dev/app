@@ -6,6 +6,7 @@ import { notifyUser } from '@/lib/mail/notify';
 import { accountBanned, podTakenDown } from '@/lib/mail/templates';
 import { normName, type Deps, type SessionUser } from '@/lib/pods/service';
 import { removePodSharedTxt } from '@/lib/pods/shared-sync';
+import { dropDdnsToken } from '@/lib/pods/ddns-token';
 import { actorOf, adminAudit, clockOf, deleteDns, err, requiredNote, type AdminResult, type Tx } from './common';
 import { accountLogin } from '@/lib/account/sign-ins';
 
@@ -22,6 +23,7 @@ async function suspendInTx(tx: Tx, now: Date, admin: SessionUser, pod: PodRow, c
     .where(and(eq(pods.id, pod.id), ne(pods.status, 'suspended')))
     .returning({ host: pods.host, records: pods.records });
   if (!row) return false;
+  await dropDdnsToken(tx, pod.id);
   const at = now.getTime() < pod.createdAt.getTime() ? pod.createdAt : now;
   const after = code === 'report' ? { reason: code, note, report } : { reason: code, note };
   await adminAudit(tx, at, admin, 'takedown', pod.name, { host: row.host, records: row.records }, after);

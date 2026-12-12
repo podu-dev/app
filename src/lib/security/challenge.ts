@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
-export type ChallengeAction = 'claim' | 'name_request';
+export type ChallengeAction = 'claim' | 'name_request' | 'ddns_token';
 
 const TTL_MS = 5 * 60_000;
 const MAX_TOKEN_LENGTH = 512;

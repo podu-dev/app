@@ -31,7 +31,7 @@ export async function verifyRecaptcha(
   token: string,
   ip: string | null,
   expectedHost: string,
-  expectedAction: 'claim' | 'report' | 'name_request',
+  expectedAction: 'claim' | 'report' | 'name_request' | 'ddns_token',
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: boolean; score: number; lowScore?: true }> {
   const data = await siteVerify('RECAPTCHA_SECRET', token, ip, fetchImpl);
