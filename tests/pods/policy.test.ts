@@ -99,26 +99,37 @@ const OK = [
   'uber-cool', 'sony-fan', 'intel-notes', 'nike-run', 'blomberg', 'food-bank', 'bank-holiday', 'river-bank', 'addiction-recovery',
   'recovery-journal', 'secure-notes', 'my-account', 'github-stats', 'github-readme', 'my-github-portfolio', 'my-bank-notes',
   'push-it', 'a-b-c', 'x-y-z',
+  // obscenity allowlist
   'cockpit', 'cockpit-project', 'shiitake-recipes', 'cumin', 'cumin-spice', 'rapeseed', 'shiite', 'dickinson', 'dickson',
   'penistone', 'fagin', 'magna-cum-laude', 'summa-cum-laude', 'cum-laude', 'fire-retardant', 'retardant', 'wankel-engine',
   'pussywillow', 'cock-a-doodle', 'tit-for-tat', 'sex-ed', 'sex-pistols', 'moby-dick', 'dyke-march', 'the-rapist',
 ];
 
+
+// Trust pairs, phishing sets, profanity spellings and the token-bound allowlist (cases A-F).
 const OK_R4 = [
+  // A: two-trust rule uses only the phishing set
   'bitcoin-ethereum-tracker', 'crypto-bitcoin-news', 'invoice-payment', 'payment-security', 'crypto-payments', 'bitcoin-wallet',
   'password-reset', 'mfa-reset', 'reset-password', 'crypto-wallet',
+  // C: dev brands combine only with login/signin/verify/billing/wallet/account/security/bank
   'python-update', 'node-update', 'docker-update', 'linux-support', 'python-support', 'nodesupport', 'ubuntu-update',
   'chrome-update', 'firefox-update',
+  // D: substring checks per hyphen token, not across hyphens
   'apple-ideas', 'pineapple-id', 'zone-drive', 'tiktoken-demo', 'scrum-master-cards', 'bitcoin-base',
   'purchase-bank',
+  // f: exact brands
   'gcp-notes', 'ibm-notes', 'cnn-classifier', 'maple-sap', 'dhl-tracker', 'figma-plugin', 'shopify-app', 'cloudflare-worker',
   'telegram-bot', 'twitch-bot', 'reddit-bot',
+  // F: token-bound allowlist still lets the real phrases through
   'cockpit', 'dickinson', 'magna-cum-laude',
 ];
 const BLOCKED_R4 = [
+  // B: phishing
   'account-recovery', 'account-security', 'update-billing', 'lloyds-bank', 'aws-support', 'aws-billing', 'ibm-login',
   'github-security', 'chaseonline', 'chase-online', 'docker-login', 'python-billing',
+  // E: hyphen-split and extra spellings
   'ni-gg-er', 'fa-gg-ot', 'cu-nt', 'bi-tch', 'f-uck', 'fuc-k', 'shi-t', 'b-i-a-t-c-h', 'phuq', 'sheeit', 'biatch',
+  // F: allowlist is token-bound; semen removed from it
   'drink-semen', 'semen', 'bigdickinson', 'suckmydickson', 'moby-dick-sucker',
 ];
 describe('trust pairs, phishing sets, profanity and the allowlist', () => {
@@ -131,16 +142,24 @@ describe('trust pairs, phishing sets, profanity and the allowlist', () => {
   });
 });
 
+// Names a later pass over the list blocked or freed.
 const BLOCKED_R5 = [
+  // (1) a substring brand also matches a run of whole tokens joined. master-card-trick flipped from ok.
   'discord-nitro-free', 'free-discord-nitro', 'steam-gift-card', 'steam-community-trade', 'wells-fargo-alerts',
   'bank-of-america-alerts', 'american-express-rewards', 'master-card-rewards', 'trust-wallet-app', 'ledger-live-app',
   'wallet-connect-app', 'micro-soft-office', 'goo-gle-docs', 'face-book-photos', 'net-flix-free', 'insta-gram-likes',
   'whats-app-web', 'link-edin-jobs', 'coin-base-app', 'one-drive-share', 'drop-box-files', 'office-365-mail', 'master-card-trick',
+  // (2) offensive words split next to a 1-2 character token
   'nigg-er', 'nigge-r', 'n-igger', 'ni-gger', 'ni-ggers', 'nigg-a', 'bitc-h', 'b-itch', 'whor-e', 'retar-d',
+  // (3) 'online' as a hyphen token only after a finance brand
   'chaseonline', 'chase-online', 'paypalonline', 'lloyds-online', 'barclays-online', 'hsbc-online', 'revolut-online',
+  // (4) delivery and parcel
   'dhl-delivery', 'dhl-parcel', 'usps-delivery', 'fedex-delivery', 'fedex-parcel', 'usps-parcel',
+  // (5) cloudflare, twilio, jira, figma are not dev; dev brands still block login/billing
   'cloudflare-support', 'jira-support', 'figma-support', 'twilio-support', 'docker-login', 'python-billing',
+  // (6) brand + update still blocked
   'apple-update', 'zoom-update', 'update-billing',
+  // (7) tiktokshop
   'tiktokshop', 'tik-tok-shop', 'my-tiktokshop',
 ];
 const OK_R5 = [
@@ -162,14 +181,18 @@ describe('brand and trust words next to ordinary words', () => {
   });
 });
 
+// The pair join stoplist (A) and slur stems (B).
 const OK_FINAL = [
+  // A: common 2-letter words and v+digit pieces no longer join with a neighbour
   'ai-analytics', 'ai-analyst', 'ml-analysis', 'my-analytics', 'js-analyzer', 'ui-analytics', 'ux-analyst', 'bash-it',
   'publish-it', 'finish-it', 'crush-it', 'stash-it', 'hash-it', 'squash-it', 'smash-it', 'fish-it', 'plan-us', 'clean-us',
   'analytics-v2', 'v2-analytics', 'by-analyst',
+  // B stays narrow: pairs that only contain the letters of a stem are not split slurs
   'orbit-chat', 'habit-change', 'bit-chain', 'bit-chat', 'rabbit-chase', 'debit-charge', 'bit-chess', 'deaf-aging',
   'sp-ice', 'spi-cy', 'auspi-cious', 'welfare-tardy', 'staff-agency',
 ];
 const BLOCKED_FINAL = [
+  // B: neighbouring pairs of any length joined against the slur-stem list
   'nigg-ers', 'bitc-hes', 'retar-ded', 'bit-ches', 'sp-ic', 'fagg-ots', 'whor-es', 'cun-ts', 'nig-gers', 'fuc-king',
   'big-bitc-hes', 'sp-ics',
 ];
@@ -184,10 +207,12 @@ describe('pair join stoplist (A) and slur stems (B)', () => {
   });
 });
 
+// robux is a substring entry; profanity split stems.
 const BLOCKED_REVIEW = [
   'free-rob-ux', 'robux', 'freerobux', 'rob-ux', 'robu-x-lab',
   'as-shole', 'bullsh-it', 'dipsh-it', 'be-stiality', 'in-cest', 'hent-ai', 'as-sholes', 'my-in-cest', 'hentai',
 ];
+// The new stems must start the pair, so words that only contain them across a boundary stay free.
 const OK_REVIEW = [
   'class-hole', 'glass-hole', 'mass-hole', 'brass-hole', 'bass-hole', 'prin-cest', 'zinc-est', 'incentive', 'in-centive',
   'assess', 'best-ideas', 'bull-run', 'dip-switch', 'sent-ai', 'rob-unix', 'robot-ux',
@@ -207,17 +232,23 @@ describe('robux substring and profanity split stems', () => {
   });
 });
 
+// Names that stay blocked; these were never caught before.
 const BLOCKED_TRUST_PAIRS = [
+  // glued pairs of two trust words, blocked exactly when the hyphenated pair is
   'banklogin', 'securelogin', 'walletlogin', 'accountverify', 'paylogin', 'payverify', 'bankverify', 'walletverify',
   'securesignin', 'accountlogin', 'loginsecure', 'verifyaccount', 'accountrecovery', 'walletrecovery', 'securebank',
   'updatebilling', 'accountupdate', 'walletupdate', 'paymentupdate', 'banklogin1', 'my-banklogin', 'secure1ogin',
   'bank-login', 'secure-login', 'wallet-login', 'account-verify', 'pay-login',
+  // seed + recovery / phrase
   'seed-recovery', 'seedrecovery', 'seed-phrase', 'seedphrase', 'seed-phrases', 'my-seedphrase', 'recovery-seed',
   'recoveryseed', 's33d-phrase', 'wallet-seed-recovery', 'seed-phrase-check',
+  // outlook + web
   'outlookweb', 'outlook-web', '0utlook-web', 'outlookweb-login', 'outlook-web-app', 'outlook-webapp', 'outlookweb365',
+  // official next to a brand (glued too)
   'chanel-official', 'official-chanel', 'chanelofficial', 'officialchanel', 'apple-official', 'paypal-official',
   'official-github', 'docker-official', 'netflix-official-site',
 ];
+// Pairs whose hyphenated form is free stay free glued; one trust word, or none, stays free.
 const OK_TRUST_PAIRS = [
   'auth-service', 'account-api', 'securedrop', 'secure-drop', 'pay-account', 'payaccount', 'pay-wallet', 'paywallet',
   'securityupdate', 'security-update', 'bankupdate', 'payment-security', 'paymentsecurity', 'my-wallet-app', 'secure-notes',
@@ -230,6 +261,7 @@ const OK_TRUST_PAIRS = [
 describe('trust pairs, seed recovery, outlook web, brand official', () => {
   it.each(BLOCKED_TRUST_PAIRS)('blocked %s', (n) => expect(classifyName(n, map)).toEqual({ kind: 'blocked', message: BRAND }));
   it.each(OK_TRUST_PAIRS)('ok %s', (n) => expect(kind(n)).toBe('ok'));
+  // Empty or digit-only tokens must not split a phrase: secure--login was already blocked, these must be too.
   it.each(['seed--phrase', 'recovery--seed', 'outlook--web', 'seed-0-phrase', 'outlook-web--app'])('blocked %s', (n) =>
     expect(classifyName(n, map)).toEqual({ kind: 'blocked', message: BRAND }));
 });
@@ -283,7 +315,7 @@ describe('owner overrides', () => {
       { name: 'ai', action: 'allow', reason: 'ok' },
     ]);
     for (const n of ['github', 'applelogin', 'cloud', 'ai']) expect(classifyName(n, o)).toEqual({ kind: 'ok' });
-    expect(classifyName('githubx', o).kind).toBe('ok');
+    expect(classifyName('githubx', o).kind).toBe('ok'); // the allowed brand no longer takes part in look-alike checks
     expect(classifyName('paypal', o).kind).toBe('blocked');
     expect(classifyName('apple-login', o).kind).toBe('blocked');
   });

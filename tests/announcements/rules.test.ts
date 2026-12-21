@@ -182,6 +182,7 @@ describe('announcementInput', () => {
     expect(errors({ title: '   ' })).toEqual({ title: 'Write a title of 1 to 80 characters.' });
     expect(errors({ title: 'x'.repeat(81) })).toEqual({ title: 'Write a title of 1 to 80 characters.' });
     expect(ok({ title: 'x'.repeat(80) }).title).toHaveLength(80);
+    // 80 emoji are 80 characters (as Postgres counts them), though 160 UTF-16 units.
     expect(ok({ title: '🎉'.repeat(80) }).title).toBe('🎉'.repeat(80));
     expect(errors({ title: '🎉'.repeat(81) })).toEqual({ title: 'Write a title of 1 to 80 characters.' });
   });

@@ -24,6 +24,7 @@ export function POST(req: Request) {
     if (blocked) return blocked;
     const user = await sessionUser();
     if (!user) return fail(401, 'Sign in first.');
+    // Early access: name requests open on launch day; admins (the admins table) may test them before.
     if (isPrelaunch() && !(await isAdminUser(getDeps(), user))) return fail(503, NAMES_OPEN_TEXT);
     const deps = getDeps();
     const limited = await limitByUser(deps, user.id, USER_WRITES);

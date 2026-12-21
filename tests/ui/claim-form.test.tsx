@@ -17,6 +17,7 @@ import { HOSTS } from '@/content/site/home/hosts';
 
 type FormProps = Omit<ClaimFormProps, 'aside'>;
 const OPEN: FormProps = { initialName: '', availability: { kind: 'open' }, nameRequestClosed: null, earlyAccessNote: null, podsLeft: 4, limit: 5, siteUrl: 'https://www.podu.dev' };
+// The page passes the server-rendered side column in; render it the same way here.
 const form = (over: Partial<FormProps> = {}) => {
   const p = { ...OPEN, ...over };
   return render(<ClaimForm {...p} aside={<ClaimAside limit={p.limit} siteUrl={p.siteUrl} />} />);
@@ -51,6 +52,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+// jsdom's accessible-name maths puts a space between PodAddress's two spans; browsers don't. Match on text instead.
 const h1 = async (text: string | RegExp) => {
   const el = await screen.findByRole('heading', { level: 1, name: (_, e) => !!e.textContent && (typeof text === 'string' ? e.textContent.trim() === text : text.test(e.textContent)) });
   return el;
@@ -61,6 +63,7 @@ const postCalls = () => fetchMock.mock.calls.filter(([u, i]) => u === '/api/pods
 const postBody = (n: number) => JSON.parse(String((postCalls()[n][1] as RequestInit).body)) as Record<string, unknown>;
 const checkBodies = () => fetchMock.mock.calls.filter(([u]) => u === '/api/claim/check').map(([, i]) => JSON.parse(String((i as RequestInit).body)) as { name: string });
 
+/** A free name: a claim asks for nothing else. */
 async function fillValid(name = 'alice-dev') {
   await screen.findByText(`${name}.podu.dev is free`);
 }
@@ -315,7 +318,9 @@ describe('ClaimForm', () => {
     const msg = await screen.findByRole('alert');
     expect(msg).toHaveTextContent('Taken. Try alice-dev-dev or alice-devcodes.');
     expect(nameInput().value).toBe('alice-dev');
+    // The Claim button sits in the name box; the message follows the box and takes focus.
     expect(claimButton().compareDocumentPosition(msg) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Focus moves in an effect after the alert renders, so wait for it.
     await waitFor(() => expect(msg).toHaveFocus());
   });
 
@@ -337,6 +342,7 @@ describe('ClaimForm: errors shown inline', () => {
     fireEvent.click(claimButton());
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Claiming is paused for a moment. Try again soon.');
+    // Focus moves to the alert in an effect after it renders.
     await waitFor(() => expect(alert).toHaveFocus());
     expect(nameInput().value).toBe('alice-dev');
     expect(router.refresh).not.toHaveBeenCalled();
@@ -423,6 +429,7 @@ describe('ClaimForm: layout', () => {
     expect(b).toHaveAccessibleName('Claim alice-dev.podu.dev');
     expect(b.textContent?.startsWith('Claim')).toBe(true);
     expect(nameInput().closest('form')!.contains(b)).toBe(true);
+    // The box holds the input, the suffix and the button.
     expect(b.parentElement!.contains(nameInput())).toBe(true);
   });
 

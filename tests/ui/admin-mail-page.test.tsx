@@ -39,6 +39,7 @@ vi.mock('@/lib/admin/onedrive-status', async (orig) => ({
 import MailPage, { generateMetadata } from '@/app/(dash)/admin/mail/page';
 
 const base: MailStatus = { state: 'not_connected', problem: null, mailbox: null, expectedMailbox: 'hello@podu.dev', connectedAt: null, lastOkAt: null, lastErrorAt: null, lastErrorCode: null, sendAsDenied: false, failing: false, linked: false, authUrlMissing: false };
+// A connected or needs-reconnect state has a row unless a test says otherwise.
 const status = (o: Partial<MailStatus>) => {
   const linked = o.state === 'connected' || o.state === 'needs_reconnect';
   h.status = { ...base, linked, ...(linked ? { mailbox: 'hello@podu.dev' } : {}), ...o };
@@ -64,6 +65,7 @@ describe('Admin › Email page', () => {
     await expect(load()).rejects.toThrow(/^NEXT_REDIRECT \/signin\?callbackUrl=%2Fadmin%2Fmail/);
     h.session = { user: { id: 2, login: 'someone' } };
     await expect(load()).rejects.toThrow('NEXT_NOT_FOUND');
+    // Only the admins lookup for the signed-in account; nothing the page shows is read.
     expect(h.getDeps).toHaveBeenCalledTimes(1);
   });
 
@@ -87,6 +89,7 @@ describe('Admin › Email page', () => {
     expect(screen.queryByRole('button', { name: /^Send test email/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull();
     expect(screen.getByText('Sign in as hello@podu.dev when Microsoft asks.')).toBeInTheDocument();
+    // No connection: no "Connected since" fact.
     expect(screen.queryByText('Connected since')).toBeNull();
   });
 
@@ -207,8 +210,10 @@ describe('Admin › Email page', () => {
     ['blocked', 'alert', 'The request was blocked. Open Admin › Email on the dashboard address and try again.'],
   ])('?result=%s shows its message', async (result, role, text) => {
     render(await load({ result }));
+    // The callout comes first; the actions keep their own (empty) status line after it.
     const el = screen.getAllByRole(role)[0];
     expect(el).toHaveTextContent(text);
+    // Success is an ok callout; any failure is the danger callout.
     expect(el).toHaveAttribute('data-tone', result === 'connected' ? 'ok' : 'bad');
   });
 
@@ -218,9 +223,11 @@ describe('Admin › Email page', () => {
     render(await load({ result: 'connected' }));
     expect(screen.getAllByRole('status')[0]).toHaveTextContent('Connected as hello@podu.dev.');
     await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+    // null state, so Next.js syncs its router to the new URL (state carrying its __NA marker would skip the sync).
     expect(replace.mock.calls[0][0]).toBeNull();
     expect(replace.mock.calls[0][2]).toBe('/admin/mail');
     expect(window.location.search).toBe('');
+    // The banner itself stays on screen until the next refresh.
     expect(screen.getAllByRole('status')[0]).toHaveTextContent('Connected as hello@podu.dev.');
   });
 
@@ -282,3 +289,5 @@ describe('Admin › Email page', () => {
   });
 });
 
+// The mail line on the Admin dashboard is now an item of Overview's "Needs you" list: tests/admin/overview.test.ts
+// (mailProblem, needsYou) and tests/ui/admin-ops-pages.test.tsx (the rendered link).

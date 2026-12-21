@@ -3,6 +3,7 @@ import { resolves, resolvesDelegated } from '@/lib/net/doh';
 
 type Ans = { Status: number; Answer?: { type: number; data: string }[] };
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/dns-json' } }));
+/** A fake fetch answering per record type (A or AAAA). */
 const byType = (a: Ans | Error, aaaa: Ans | Error = { Status: 0 }) =>
   vi.fn((url: string) => {
     const type = new URL(url).searchParams.get('type');
@@ -68,6 +69,7 @@ describe('resolves (DNS over HTTPS)', () => {
 });
 
 describe('resolvesDelegated (NS pods: DNS over HTTPS NS, then SOA)', () => {
+  /** A fake fetch answering per record type. */
   const perType = (answers: Record<string, Ans | Error>) =>
     vi.fn((url: string) => {
       const r = answers[new URL(url).searchParams.get('type') ?? ''] ?? { Status: 0 };

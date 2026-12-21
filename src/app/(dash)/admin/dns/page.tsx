@@ -42,6 +42,7 @@ function syncItems(f: SyncFacts | null): KvItem[] {
   return items;
 }
 
+/** Admin › DNS and journal: the last sync, pods whose DNS write failed (with Re-sync), the shared sets and the write journal. */
 export default async function AdminDnsPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   await requireAdminPage(pathWithQuery('/admin/dns', sp));

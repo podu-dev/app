@@ -5,11 +5,14 @@ import s from './states.module.css';
 type EmptyProps = {
   title: string;
   children?: React.ReactNode;
+  /** The next step: usually one primary button or link. */
   action?: React.ReactNode;
   icon?: AnyIcon;
+  /** Heading level inside the page (default h2; h1 when the state is the whole page). */
   level?: 1 | 2 | 3;
 };
 
+/** Nothing here yet: an icon in a ring, a heading, a line, one action. */
 export function EmptyState({ title, children, action, icon = 'pods', level = 2 }: EmptyProps) {
   const H = `h${level}` as 'h1' | 'h2' | 'h3';
   return (
@@ -24,10 +27,15 @@ export function EmptyState({ title, children, action, icon = 'pods', level = 2 }
   );
 }
 
+/** One grey bar standing in for text while it loads. Decorative. */
 export function Skeleton({ width = '100%' }: { width?: string }) {
   return <span className={s.skel} style={{ width }} aria-hidden="true" />;
 }
 
+/**
+ * Loading rows that keep the final height, announced once as a status with
+ * `label` ("Loading your pods"). The bars are hidden from screen readers.
+ */
 export function LoadingState({ label, rows = 3 }: { label: string; rows?: number }) {
   return (
     <div className={`${s.panel} ${s.loading}`} aria-busy="true">
@@ -48,12 +56,17 @@ export function LoadingState({ label, rows = 3 }: { label: string; rows?: number
 type ErrorProps = {
   title: string;
   children?: React.ReactNode;
+  /** Try again: a handler (client) or a link (reload the page). */
   onRetry?: () => void;
   retryHref?: string;
   retryLabel?: string;
   level?: 1 | 2 | 3;
 };
 
+/**
+ * Something failed to load. role="alert" so it is announced; never shows the raw error (it may hold internal detail).
+ * The retry is a real button or link.
+ */
 export function ErrorState({ title, children, onRetry, retryHref, retryLabel = 'Try again', level = 2 }: ErrorProps) {
   const H = `h${level}` as 'h1' | 'h2' | 'h3';
   return (
@@ -78,6 +91,7 @@ export function ErrorState({ title, children, onRetry, retryHref, retryLabel = '
     </div>
   );
 }
+
 
 const retryClass = `${btn.secondary} ${btn.sm}`;
 

@@ -1,3 +1,7 @@
+/**
+ * Migration 0017: pods.retargeted_at, pods.ai_check and the ai_usage table. Additive: existing pods keep every value and
+ * read null in the new columns, and running the migration again changes nothing.
+ */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';

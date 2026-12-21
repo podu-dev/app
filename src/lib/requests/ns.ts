@@ -19,6 +19,11 @@ export type MyNsRequest = {
   decidedAt: string | null;
 };
 
+/**
+ * The owner of a pod asks for its own nameservers. Nameservers are normalised before they are
+ * validated and stored, each must resolve (DoH, injected), one open request per pod. A pod already on NS may ask for
+ * different nameservers. The admin is mailed; the pod keeps its records until an admin approves.
+ */
 export async function createNsRequest(
   deps: Deps,
   user: SessionUser,
@@ -37,6 +42,7 @@ export async function createNsRequest(
   if (!valid.ok) return err(400, valid.error);
   const why = checkReason(input.reason);
   if ('ok' in why) return why;
+  // Cheap early answer before the DoH lookups; the unique index on open requests is the real guard.
   const [open] = await deps.db.select({ id: nsRequests.id }).from(nsRequests).where(and(eq(nsRequests.podId, pod.id), eq(nsRequests.status, 'open')));
   if (open) return OPEN_EXISTS;
   const found = await Promise.all(nameservers.map((h) => resolveImpl(h)));
@@ -46,6 +52,7 @@ export async function createNsRequest(
   const now = clockOf(deps);
   try {
     const saved = await deps.db.transaction(async (tx) => {
+      // Re-read under a row lock: a takedown or delete that landed meanwhile wins.
       const [locked] = await tx.select({ userId: pods.userId, status: pods.status }).from(pods).where(eq(pods.id, pod.id)).for('update');
       const lockedProblem = podProblem(locked, user);
       if (lockedProblem) return lockedProblem;
@@ -62,6 +69,7 @@ export async function createNsRequest(
   return { ok: true };
 }
 
+/** The user's NS requests: every open one, plus those decided in the last 30 days. Newest first. */
 export async function listMyNsRequests(deps: Deps, user: SessionUser): Promise<MyNsRequest[]> {
   const rows = await deps.db
     .select({ podName: pods.name, r: nsRequests })

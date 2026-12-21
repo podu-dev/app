@@ -20,7 +20,7 @@ const rowsOf = (tbl: string) => store.dayChunks(DAY).filter((c) => c.tbl === tbl
 
 beforeEach(async () => {
   db = await createTestDb();
-  await db.delete(announcements);
+  await db.delete(announcements); // the migration's seed rows: the chunk counts below are of the rows each test adds
   store = new FakeBackupStore();
   logs = [];
   for (const m of ['error', 'warn', 'info', 'log'] as const) vi.spyOn(console, m).mockImplementation((...a: unknown[]) => void logs.push(a.map(String).join(' ')));
@@ -49,16 +49,19 @@ describe('runBackup', () => {
     const snap = store.snapshots.get(DAY)!;
     expect(snap).toMatchObject({ status: 'complete', schema_version: BACKUP_SHAPE_VERSION, lease_owner: null, lease_until: null });
     expect(Object.keys(JSON.parse(snap.counts!))).toEqual([...BACKUP_TABLE_NAMES]);
+    // The table set is exactly this; no audit log, rate limits, abuse reports.
     expect([...new Set(store.dayChunks(DAY).map((c) => c.tbl))].sort()).toEqual([...BACKUP_TABLE_NAMES].sort());
     const all = store.dayChunks(DAY).map((c) => c.data).join('\n');
-    expect(all).not.toContain('203.0.113.99');
+    expect(all).not.toContain('203.0.113.99'); // the audit row's IP
     expect(all).not.toContain('hmac-of-ip');
     expect(all).not.toContain('reporter@example.com');
     expect(all).not.toMatch(/last_?scan|safe_browsing/i);
-    expect(all).not.toContain('admin-login-x');
+    expect(all).not.toContain('admin-login-x'); // who wrote an announcement
+    // Only open and approved requests; rejected ones stay out.
     expect(rowsOf('name_requests').map((x) => x.status).sort()).toEqual(['approved', 'open', 'open']);
     expect(rowsOf('ns_requests').map((x) => x.status).sort()).toEqual(['approved', 'open']);
     expect(rowsOf('mx_requests').map((x) => x.status)).toEqual(['approved']);
+    // Ban, personal limit and takedown state are in.
     expect(rowsOf('users').find((u) => u.id === s.bob.id)).toMatchObject({ banReason: 'phishing', bannedAt: expect.any(String) });
     expect(rowsOf('users').find((u) => u.id === s.carol.id)).toMatchObject({ podLimit: 10, podLimitReason: 'school club' });
     expect(rowsOf('pods').find((p) => p.id === s.taken.id)).toMatchObject({ status: 'suspended' });
@@ -107,16 +110,19 @@ describe('runBackup', () => {
   });
 
   it('out of time: partial (day stays writing, lease released); the next call writes only what differs and the day equals the second read', async () => {
+    // 4200 users → 9 user chunks → more than one store batch.
     await db.insert(users).values(Array.from({ length: 4200 }, (_, i) => ({ id: 100_000 + i, login: `u${i}`, ghCreatedAt: NOW })));
     let checks = 0;
     const first = await runBackup(deps(), store, { elapsedMs: () => (checks++ < 1 ? 0 : 1e9) });
     expect(first).toEqual({ ok: true, status: 'partial', day: DAY, written: 8, remaining: 1, stale: true });
     expect(store.snapshots.get(DAY)).toMatchObject({ status: 'writing', lease_owner: null, lease_until: null });
 
+    // Meanwhile one user signs up and the first user changes login (in the first chunk, already written).
     await db.insert(users).values({ id: 999_999, login: 'late', ghCreatedAt: NOW });
     await db.update(users).set({ login: 'renamed' }).where(eq(users.id, 100_000));
     const second = await runBackup(deps(), store);
     expect(second).toMatchObject({ ok: true, status: 'complete', tables: { users: 4201 }, chunks: 9 });
+    // Chunk 0 changed, chunk 8 is new; chunks 1–7 were already right.
     expect(second.ok && second.status === 'complete' && second.written).toBe(2);
     const stored = rowsOf('users');
     expect(stored).toHaveLength(4201);
@@ -127,8 +133,9 @@ describe('runBackup', () => {
   it('leftover chunks from an earlier attempt that no longer exist are dropped before completing', async () => {
     await db.insert(users).values(Array.from({ length: 1200 }, (_, i) => ({ id: 100_000 + i, login: `u${i}`, ghCreatedAt: NOW })));
     let checks = 0;
-    await runBackup(deps(), store, { elapsedMs: () => (checks++ < 1 ? 0 : 1e9) });
+    await runBackup(deps(), store, { elapsedMs: () => (checks++ < 1 ? 0 : 1e9) }); // all 3 chunks fit in one batch
     expect(store.snapshots.get(DAY)!.status).toBe('complete');
+    // Fresh day with a stale third chunk.
     const day2 = '2027-03-02';
     store.chunks.set(`${day2}\u0000users\u00009`, { day: day2, tbl: 'users', seq: 9, rows: 1, sha256: 'x', data: '[]' });
     store.snapshots.set(day2, { day: day2, status: 'writing', schema_version: 1, started_at: '', finished_at: null, counts: null, sha256: null, lease_owner: null, lease_until: null });
@@ -144,6 +151,7 @@ describe('runBackup', () => {
       const r = await runBackup(deps(at(n)), store);
       expect(r).toMatchObject({ status: 'complete' });
     }
+    // An abandoned writing day three days ago (its complete copy is replaced for this test), and one yesterday.
     const d3 = at(3).toISOString().slice(0, 10);
     Object.assign(store.snapshots.get(d3)!, { status: 'writing' });
     const d1 = at(1).toISOString().slice(0, 10);
@@ -152,11 +160,14 @@ describe('runBackup', () => {
     expect(r).toMatchObject({ status: 'complete' });
     const days = [...store.snapshots.keys()].sort();
     const complete = days.filter((d) => store.snapshots.get(d)!.status === 'complete');
+    // The nightly runs already kept only days 1..14. With d1 and d3 turned into 'writing', the complete days are today,
+    // 2 and 4..14: 13, none removed by age. d3 (stale writing) goes; d1 (recent writing) stays.
     expect(complete).toHaveLength(13);
     expect(complete[0]).toBe(at(14).toISOString().slice(0, 10));
     expect(days).toHaveLength(14);
     expect(days).not.toContain(d3);
     expect(days).toContain(d1);
+    // No chunk without its day.
     expect([...store.chunks.values()].every((c) => store.snapshots.has(c.day))).toBe(true);
   });
 
@@ -184,7 +195,7 @@ describe('readSnapshot: one consistent read', () => {
     const data = await readSnapshot(db);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0][1]).toEqual({ isolationLevel: 'repeatable read', accessMode: 'read only' });
-    expect(selectSpy).not.toHaveBeenCalled();
+    expect(selectSpy).not.toHaveBeenCalled(); // every select ran on the transaction
     expect(Object.keys(data)).toEqual([...BACKUP_TABLE_NAMES]);
   });
 

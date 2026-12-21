@@ -43,15 +43,19 @@ describe('value parsing attacks', () => {
     for (const d of ['x.evilalice.podu.dev', 'alice.podu.devx', 'alice.podu.dev.evil.com', 'evilalice.podu.dev', 'alice.podu', 'podu.dev.alice']) {
       expect(vercel.parse(val(d), 'alice'), d).toMatchObject({ ok: false });
     }
+    // Unicode: homoglyph / dotless i / fullwidth dot / Cyrillic a are refused.
     for (const d of ['alıce.podu.dev', 'alice．podu.dev', 'аlice.podu.dev', 'alice.podu.dev​']) {
       expect(vercel.parse(val(d), 'alice'), JSON.stringify(d)).toMatchObject({ ok: false });
     }
+    // Kelvin sign lower-cases to ASCII k: the canonical (stored) value is still for the user's own pod only.
     const k = vercel.parse(val('Kate.podu.dev'), 'kate');
     expect(k).toMatchObject({ ok: true, value: val('kate.podu.dev') });
     expect(vercel.parse(val('Kate.podu.dev'), 'alice')).toMatchObject({ ok: false });
+    // Tabs and whitespace inside, quotes, commas in token, two prefixes in one value.
     for (const v of [`vc-domain-verify=alice.podu.dev,\t${TOKEN}`, `vc-domain-verify=alice.podu.dev,${TOKEN},x`, `vc-domain-verify=alice.podu.dev,${TOKEN} vc-domain-verify=bob.podu.dev,${TOKEN}`, `vc-domain-verify=alice.podu.dev,'${TOKEN}'`, `vc-domain-verify=alice.podu.dev;${TOKEN}`]) {
       expect(vercel.parse(v, 'alice'), JSON.stringify(v)).toMatchObject({ ok: false });
     }
+    // Pod name passed with odd case/whitespace is normalised, not trusted.
     expect(vercel.parse(val('alice.podu.dev'), '  ALICE ')).toMatchObject({ ok: true });
   });
 });
@@ -139,6 +143,7 @@ describe('pod path never touches shared values (Spaceship)', () => {
     const server = spaceshipServer([TXT('_vercel', val('example.com'))]);
     const clock = () => NOW;
     const a = await owner();
+    // Simulates the function being killed (or COMMIT failing) after applyShared returned: the transaction rolls back.
     const crashing = new Proxy(db, {
       get(target, prop, recv) {
         if (prop === 'transaction') {
@@ -154,14 +159,17 @@ describe('pod path never touches shared values (Spaceship)', () => {
     }) as Db;
     const sd = { ...deps, db: crashing, dns: new SpaceshipDnsProvider(cfg, new DbJournal(db, { clock }), server.impl, { clock }) };
     await expect(addSharedTxt(sd, a.user, a.p.name, 'vercel', val(`${a.p.name}.podu.dev`))).rejects.toThrow('killed before commit');
+    // The PUT landed; the journal row that proves Podu wrote it was rolled back.
     expect(server.zone.map((z) => z.value)).toContain(val(`${a.p.name}.podu.dev`));
 
+    // Later: the value expires and the cron reconciles with a healthy database.
     const later = NOW.getTime() + (SHARED_TXT_TTL_DAYS + 1) * DAY;
     const lclock = () => new Date(later);
     const ld = { ...deps, now: lclock, dns: new SpaceshipDnsProvider(cfg, new DbJournal(db, { clock: lclock }), server.impl, { clock: lclock }) };
     await runSync(ld, { drift: true });
     await runSync(ld, { drift: true });
     expect(await db.select().from(sharedTxt).where(eq(sharedTxt.podId, a.p.id))).toHaveLength(0);
+    // Podu must not leave its own value in the shared set forever.
     expect(server.zone.map((z) => z.value)).not.toContain(val(`${a.p.name}.podu.dev`));
     expect(server.zone.map((z) => z.value)).toContain(val('example.com'));
   });
@@ -176,6 +184,7 @@ describe('pods table sanity', () => {
   });
 });
 
+/** A row and its version bump, as an add commits them. */
 async function addRow(podId: number, value: string) {
   await db.transaction(async (tx) => {
     await tx.insert(sharedTxt).values({ podId, label: '_vercel', value, createdAt: NOW, expiresAt: new Date(NOW.getTime() + 30 * DAY) });
@@ -215,6 +224,8 @@ describe('a writer whose lease expires during its DNS round', () => {
       const h = (init?.headers ?? {}) as Record<string, string>;
       if (method === 'GET') return set ? Response.json({ etag: set.etag, properties: { metadata: { 'managed-by': 'podu-shared' }, TXTRecords: set.values.map((v) => ({ value: [v] })) } }) : new Response('{}', { status: 404 });
       if (slowWriterPuts++ === 0) {
+        // The first writer's PUT is slow (4 rounds of GET+PUT at 8 s each can pass 60 s): its lease runs out, another
+        // add commits and a second writer takes the lease and writes the newer set before this PUT reaches Azure.
         t += SHARED_LEASE_MS + 1000;
         await addRow(b.p.id, val(`${b.p.name}.podu.dev`));
         other = await syncSharedTxt(d, '_vercel');
@@ -227,7 +238,8 @@ describe('a writer whose lease expires during its DNS round', () => {
     }) as typeof fetch;
     d.dns = new AzureDnsProvider(cfg, impl) as unknown as typeof deps.dns;
     await syncSharedTxt(d, '_vercel');
-    expect(other).toBe('ok');
+    expect(other).toBe('ok'); // the second writer told its user the value is live
+    // ...so the value must still be in DNS after the slow writer finishes.
     expect(set!.values).toContain(val(`${b.p.name}.podu.dev`));
   });
 
@@ -244,6 +256,7 @@ describe('a writer whose lease expires during its DNS round', () => {
     const d = { ...deps, now } as typeof deps;
     const impl = (async (input: RequestInfo | URL, init?: RequestInit) => {
       if ((init?.method ?? 'GET') === 'GET' && first) {
+        // The first writer's zone listing is slow (several pages at 8 s each): its lease runs out meanwhile.
         first = false;
         t += SHARED_LEASE_MS + 1000;
         await addRow(b.p.id, val(`${b.p.name}.podu.dev`));
@@ -267,8 +280,10 @@ describe('Spaceship fence and journal ownership', () => {
     const journal = new MemoryJournal();
     journal.rows.push({ podId: 9, type: 'TXT', name: '_vercel', value: V1, writtenAt: new Date(0) });
     const p = new SpaceshipDnsProvider(cfg, journal, server.impl);
+    // The lease ran out while listing: the writer must change nothing.
     await expect(p.applyShared('_vercel', [{ value: V1, podId: 1 }, { value: V2, podId: 2 }], () => false)).rejects.toMatchObject({ retryable: true });
     expect(server.zone.map((z) => z.value)).toEqual([V1]);
+    // V1 is in the zone and was Podu's: it must stay journaled (to its old or new pod), or Podu can never remove it.
     expect(journal.rows.map((r) => r.value)).toContain(V1);
   });
 });

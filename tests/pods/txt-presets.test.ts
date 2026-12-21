@@ -41,6 +41,7 @@ const withMx = (txt: TxtEntry[]) => buildEditRecords({ host: 'server', target: '
 const reserved = (txt: TxtEntry[]) => buildUnpointedRecords({ txt }, CTX);
 const fail = (error: string) => ({ ok: false, error });
 
+/** A value each preset accepts. */
 const GOOD: Record<TxtPresetId, string> = {
   atproto: 'did=did:plc:abc123',
   discord: 'dh=0123abcdef',
@@ -289,6 +290,7 @@ describe('which pods can hold which presets', () => {
     expect(server([e])).toEqual({ ok: true, records: { '@': { A, TXT: [GOOD[preset]] } } });
     expect(cname([e])).toEqual(fail(TXT_AT_NEEDS_A));
     expect(reserved([e])).toEqual(fail(TXT_AT_NEEDS_POINT));
+    // An owner's edit moving to a CNAME host is told to remove them first.
     expect(buildEditRecords({ host: 'vercel', target: 'cname.vercel-dns.com', txt: [e] }, [], CTX)).toEqual(fail(TXT_SWITCH));
   });
 

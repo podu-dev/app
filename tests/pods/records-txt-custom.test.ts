@@ -144,6 +144,7 @@ describe('custom records on the pod name (@)', () => {
       expect(edit(onAWithoutTxt, [e])).toEqual(fail(TXT_AT_NEEDS_A));
       expect(edit(onAWithTxt, [e])).toEqual(fail(TXT_SWITCH));
     }
+    // Without the current records the edit reads as a move (the older callers).
     expect(cnameEdit([custom('@', 'x')])).toEqual(fail(TXT_SWITCH));
   });
   it(`at most ${MAX_AT_TXT} values on the name, custom and presets together`, () => {
@@ -270,6 +271,7 @@ describe(`at most ${MAX_TXT_NAMES} _x names`, () => {
     expect(withMx([...five, ...email]).ok).toBe(true);
     expect(withMx([...five, ...email, custom('_c', 'x')])).toEqual(fail('A pod can have at most 5 TXT names.'));
     expect(cname([...five.slice(0, 4), custom('_c', 'x'), custom('_d', 'x')])).toEqual(fail('A pod can have at most 5 TXT names.'));
+    // Two values at one name are one name.
     expect(cname([...five.slice(0, 4), custom('_c', 'x'), custom('_c', 'y')]).ok).toBe(true);
   });
 });

@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// Lighthouse 2026-11-23: building an Intl.DateTimeFormat at import time cost ~120 ms of main thread per /claim load on
+// a throttled phone, before hydration, for a date only shown after a successful claim. Loading the claim form (and the
+// shared date helpers) must build no formatter; the first date shown builds it once.
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.resetModules();

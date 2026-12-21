@@ -7,6 +7,8 @@ import { approveNameRequest, approveNsRequest, listNsRequests, NS_LOOKUP_CAP } f
 import { takedown } from '@/lib/admin/moderation';
 import { ADMIN, CNAME, daysAgo, makeDeps, mkLivePod, mkPod, mkUser, nm } from './helpers';
 
+// Admin requests: name approval re-runs the name policy; the NS page's DoH lookups are deduplicated and capped;
+// concurrent decisions on one request give exactly one success.
 let db: Db;
 let deps: ReturnType<typeof makeDeps>;
 beforeAll(async () => {

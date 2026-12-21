@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+/**
+ * Announcements: which bar and popup a page shows, their states, and the admin form's rules. Pure, no database.
+ * Text is plain and always rendered as text, so angle brackets and ampersands are allowed; what is refused are
+ * characters that would break the one-line layout (newlines, control characters, line separators).
+ */
+
+/** The cache tag of the pages' announcements read; every admin change refreshes it. */
 export const ANNOUNCEMENTS_TAG = 'announcements';
 
 export const KINDS = ['bar', 'popup'] as const;
@@ -34,11 +41,13 @@ export type Viewer = 'anon' | 'user' | 'admin';
 export type Site = 'dash' | 'www';
 export type AnnouncementState = 'showing' | 'scheduled' | 'ended' | 'off';
 
+/** Lengths in characters (Unicode code points, as Postgres char_length counts them). The table's checks match. */
 export const TITLE_MAX = 80;
 export const BODY_MAX = 300;
 export const LINK_TEXT_MAX = 60;
 export const LINK_URL_MAX = 500;
 
+/** Off when switched off; otherwise by the dates: the start is inclusive, the end exclusive. */
 export function announcementState(a: Pick<Announcement, 'enabled' | 'startsAt' | 'endsAt'>, now: Date): AnnouncementState {
   if (!a.enabled) return 'off';
   const t = now.getTime();
@@ -47,6 +56,7 @@ export function announcementState(a: Pick<Announcement, 'enabled' | 'startsAt' |
   return 'showing';
 }
 
+/** Who may see each audience: everyone sees 'everyone', signed-in users also 'signed_in', admins everything. */
 const SEES: Record<Viewer, readonly AnnouncementAudience[]> = {
   anon: ['everyone'],
   user: ['everyone', 'signed_in'],
@@ -54,12 +64,14 @@ const SEES: Record<Viewer, readonly AnnouncementAudience[]> = {
 };
 
 function visible(a: Announcement, site: Site, viewer: Viewer): boolean {
+  // www is public and static: it only ever gets messages for everyone, whatever the caller says about the viewer.
   if (site === 'www') return a.audience === 'everyone' && (a.where === 'www' || a.where === 'both');
   return (a.where === 'dash' || a.where === 'both') && SEES[viewer].includes(a.audience);
 }
 
 const newer = (a: Announcement, b: Announcement) => a.createdAt.getTime() - b.createdAt.getTime() || a.id - b.id;
 
+/** The one bar and the one popup to show: of the rows showing now for this site and viewer, the newest of each kind. */
 export function pickAnnouncements(rows: readonly Announcement[], ctx: { now: Date; site: Site; viewer: Viewer }): { bar: Announcement | null; popup: Announcement | null } {
   let bar: Announcement | null = null;
   let popup: Announcement | null = null;
@@ -71,7 +83,11 @@ export function pickAnnouncements(rows: readonly Announcement[], ctx: { now: Dat
   return { bar, popup };
 }
 
+/** The browser storage key for a closed show-once popup. An edit changes updatedAt, so the popup shows once more. */
 export const seenKey = (a: Pick<Announcement, 'id' | 'updatedAt'>): string => `podu-announcement-${a.id}-${a.updatedAt.getTime()}`;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The admin form
 
 export const MESSAGES = {
   kind: 'Choose a bar or a popup.',
@@ -94,9 +110,11 @@ export const MESSAGES = {
   showOnce: 'Choose whether it shows once.',
 } as const;
 
+/** Control characters (C0, DEL, C1) and the Unicode line and paragraph separators. */
 const NOT_ONE_LINE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const chars = (s: string) => [...s].length;
 
+/** A trimmed one-line string of min..max characters; missing or null reads as ''. */
 const oneLine = (min: number, max: number, lengthMsg: string, lineMsg: string) =>
   z
     .string({ error: lengthMsg })
@@ -109,6 +127,7 @@ const oneLine = (min: number, max: number, lengthMsg: string, lineMsg: string) =
         .refine((s) => !NOT_ONE_LINE.test(s), { error: lineMsg }),
     );
 
+/** Optional text: blank or missing reads as null. */
 const blankToNull = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? null : v);
 
 const linkUrl = z.preprocess(
@@ -136,6 +155,10 @@ const linkUrl = z.preprocess(
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2})?$/;
 
+/**
+ * A date and time from the form: 'YYYY-MM-DDTHH:mm[:ss[.sss]]' read as UTC (the form sends datetime-local values
+ * as UTC), or the same with 'Z' or an offset. Impossible dates (30 February, hour 24) are refused, never rolled over.
+ */
 export function parseFormDate(raw: string): Date | null {
   const m = DATE_RE.exec(raw.trim());
   if (!m) return null;
@@ -175,6 +198,11 @@ const formDate = (msg: string) =>
     }),
   );
 
+/**
+ * The admin form for one announcement (create and full edit). Trims text, reads blanks as none, keeps the link only
+ * as text plus address together, and stores show once as false for a bar. Field errors carry plain messages
+ * (MESSAGES) on the field's path; the cross-field ones go on the field to fix.
+ */
 export const announcementInput = z
   .object({
     kind: z.enum(KINDS, { error: MESSAGES.kind }),
@@ -210,10 +238,12 @@ export const announcementInput = z
     showOnce: v.kind === 'popup' ? v.showOnce : false,
   }));
 
+/** What the admin form sends (before parsing) and what a valid form becomes. */
 export type AnnouncementInput = z.input<typeof announcementInput>;
 export type AnnouncementFields = z.output<typeof announcementInput>;
 export type AnnouncementField = keyof AnnouncementFields;
 
+/** The first message for each field that is wrong; {} when the form is valid. */
 export function announcementErrors(raw: unknown): Partial<Record<AnnouncementField | 'form', string>> {
   const r = announcementInput.safeParse(raw);
   if (r.success) return {};

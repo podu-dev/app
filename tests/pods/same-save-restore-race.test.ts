@@ -1,3 +1,7 @@
+/**
+ * Two saves of the same records while DNS is slow: the first save's DNS change is refused only after the second save
+ * landed. The refusal must not restore the old records over the second save (point_seq tells the two saves apart).
+ */
 import { beforeAll, expect, it, vi } from 'vitest';
 vi.mock('@/lib/deps', () => ({ getDeps: () => null }));
 vi.mock('@/auth', () => ({ auth: async () => null }));
@@ -10,6 +14,7 @@ import type { Db } from '@/db/client';
 import { claimPod, updatePod, type Deps } from '@/lib/pods/service';
 
 const MIN = 60_000;
+// The refused call's half-made change: the A record set holds an older address.
 const staleA = (ip: string) => (sets: Sets) => sets.map((x) => (x.type === 'A' ? { ...x, values: [ip] } : x));
 let db: Db;
 let now = new Date('2027-04-01T12:00:00Z');
@@ -18,6 +23,10 @@ beforeAll(async () => {
 });
 
 type Sets = Parameters<FakeDnsProvider['applyPod']>[2];
+/**
+ * The first DNS write waits for release(), may leave `stale` behind (a half-made change), then is refused. Later
+ * writes go through, except the ones numbered in `failing`, which fail retryably.
+ */
 function slowFirstRefusal(dns: FakeDnsProvider, opts: { stale?: (sets: Sets) => Sets; failing?: number[] } = {}) {
   const orig = dns.applyPod.bind(dns);
   let release!: () => void;
@@ -60,7 +69,7 @@ it('a pointed pod keeps the second identical save, and DNS left half-changed by 
   const [p] = await db.select().from(pods).where(eq(pods.name, 'samesave'));
   expect({ A: p.records['@'].A, status: p.status, dnsError: p.dnsError }).toEqual({ A: ['8.8.4.81'], status: 'active', dnsError: null });
   expect(dns.sets.find((x) => x.relativeName === 'samesave' && x.type === 'A')?.values).toEqual(['8.8.4.81']);
-  expect(slow.state.calls).toBe(3);
+  expect(slow.state.calls).toBe(3); // the refused save, the second save, the repair
 });
 
 it('when the repair cannot reach DNS either, the pod is left pending with a retryable error for the sync', async () => {

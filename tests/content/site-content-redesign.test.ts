@@ -8,6 +8,7 @@ import { HTTPS_GUIDE } from '@/content/site/guides/https/content';
 import { buildSiteContent } from '@/content/site-export';
 import { classifyName } from '@/lib/pods/policy';
 
+/** The words the www redesign reads (new fields only; the older fields are covered in site-content.test.ts). */
 const files = buildSiteContent();
 const json = <T,>(name: string) => JSON.parse(files.get(name) ?? 'null') as T;
 
@@ -46,6 +47,7 @@ describe('checker.json: the redesign states', () => {
       href: 'https://dash.podu.dev/claim?name=',
     });
     expect(c.reserved).toEqual({ title: "This name can’t be claimed.", why: { text: 'Why names are refused', href: '/faq#refused' } });
+    // The reserved link points at a real FAQ answer.
     expect(FAQ.some((f) => f.id === 'refused')).toBe(true);
   });
 
@@ -56,6 +58,7 @@ describe('checker.json: the redesign states', () => {
     });
     expect(c.invalid.hyphen).toEqual({ title: "Names can’t start or end with a hyphen.", text: 'Move the hyphen inside the name, like my-app.' });
     for (const name of ['a', '7', '-ab', 'ab-', '-']) expect(classifyName(name).kind, name).toBe('invalid');
+    // Two characters are a request, never invalid, so the short text is true.
     expect(classifyName('qz').kind).toBe('request');
   });
 
@@ -186,7 +189,9 @@ describe('site.json: footer groups and the 404 words', () => {
       },
     ]);
     expect(site.footer.links).toEqual(FOOTER_LINKS);
+    // Every old footer and header link (except My Pods and the claim button, which live in the header) is in a group.
     const grouped = new Set(site.footer.groups.flatMap((g) => g.links.map((l) => l.href)));
+    // GitHub is in the bottom line instead, so no group repeats it.
     for (const l of [...FOOTER_LINKS, ...NAV_LINKS]) if (l.label !== 'My Pods') expect(grouped.has(l.href), l.href).toBe(true);
     expect(grouped.has(FOOTER_GITHUB.href)).toBe(false);
     expect(grouped.has(CLAIM_LINK.href)).toBe(false);

@@ -1,3 +1,8 @@
+/**
+ * Admin pages: Pods (list + one pod), Users, Reserved names, Audit log, Email. Access (sign-in, non-admin 404 with
+ * no data read, metadata that never names the page for a non-admin), rendering, and the action wiring (reasons, typed
+ * confirm, the right API with the right body).
+ */
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setFakeAdmins } from '../helpers/session';
@@ -153,6 +158,7 @@ describe('access', () => {
     await expect(load()).rejects.toThrow(`NEXT_REDIRECT /signin?callbackUrl=${encodeURIComponent(path)}`);
     h.session = { user: { id: 2, login: 'someone' } };
     await expect(load()).rejects.toThrow('NEXT_NOT_FOUND');
+    // Only the admins lookup for the signed-in account; nothing the page shows is read.
     expect(h.getDeps).toHaveBeenCalledTimes(1);
   });
 
@@ -194,9 +200,10 @@ describe('Pods list', () => {
     admin();
     render(await PodsPage(sp({ q: 'al', state: 'reserved' })));
     expect(screen.getByRole('searchbox', { name: 'Search pod name or @owner' })).toHaveValue('al');
+    // The status filter is a row of tabs with counts; the search form keeps the chosen status.
     expect(screen.queryByRole('combobox', { name: 'Status' })).toBeNull();
     const tabs = screen.getByRole('navigation', { name: 'Pod status' });
-    expect(tabs.className).toMatch(/scroll/);
+    expect(tabs.className).toMatch(/scroll/); // eight tabs: they scroll sideways on phones instead of squeezing
     expect(within(tabs).getAllByRole('link').map((a) => a.textContent)).toEqual([
       'All3 pods',
       'Live1 pod',
@@ -212,14 +219,20 @@ describe('Pods list', () => {
     expect(within(tabs).getByRole('link', { name: 'All 3 pods' })).toHaveAttribute('href', '/admin/pods?q=al');
     expect(document.querySelector('form[role="search"] input[type="hidden"][name="state"]')).toHaveValue('reserved');
     const table = screen.getByRole('region', { name: 'Pods table' });
+    // Short: the chip says "Reserved", the line only the days left; the release date is in its title.
     expect(within(table).getByText('3 days left')).toHaveAttribute('title', expect.stringMatching(/^Releases /));
     expect(within(table).queryByText(/not pointed yet/)).toBeNull();
     expect(within(table).getByText('Reserved')).toBeInTheDocument();
+    // A taken-down pod has no target line: its status says why.
     expect(within(table).queryByText('Records removed')).toBeNull();
+    // Nameservers keep their prefix; only the value is cut.
     expect(within(table).getByTitle('ns1.example-dns.com, ns2.example-dns.com')).toHaveTextContent(/^Nameservers: ns1\.…/);
+    // A long target is cut in the middle, the full value in its title.
     expect(within(table).getByText('e4cc…vercel-dns-017.com')).toHaveAttribute('title', 'e4cc5786ce828de3.vercel-dns-017.com');
+    // No "Not pointed" or "Owner banned" filler: the status chip and the owner's Banned badge say it.
     expect(within(table).queryByText('Not pointed')).toBeNull();
     expect(within(table).queryByText('Owner banned')).toBeNull();
+    // The pod name itself opens the pod (no separate View column).
     const open = within(table).getAllByRole('link').find((l) => l.getAttribute('href') === '/admin/pods/alice');
     expect(open).toHaveTextContent(/^alice\.podu\.dev$/);
     expect(screen.getByRole('link', { name: 'Next page' })).toHaveAttribute('href', '/admin/pods?q=al&state=reserved&page=2');
@@ -258,6 +271,7 @@ describe('AI page check in Admin', () => {
   it('Pod page: "Not checked" without a result; verdict, brand and reason with one', async () => {
     admin();
     render(await PodPage(pod()));
+    // Unflagged, the check sits under More details.
     expect(screen.getByText('AI page check')).toBeInTheDocument();
     expect(screen.getByText('Not checked')).toBeInTheDocument();
     expect(screen.getByText('AI page check').closest('details')).not.toBeNull();
@@ -267,6 +281,7 @@ describe('AI page check in Admin', () => {
     expect(screen.getByText('Phishing')).toBeInTheDocument();
     expect(screen.getByText('Brand: Example Bank')).toBeInTheDocument();
     expect(screen.getByText('A bank sign-in form posting to another host.')).toBeInTheDocument();
+    // Flagged, it is a callout above the facts, not hidden.
     expect(screen.getByText('The AI page check flagged this pod.')).toBeInTheDocument();    expect(screen.queryByText('Still flagged')).not.toBeInTheDocument();
   });
 
@@ -361,11 +376,14 @@ describe('Users', () => {
     admin();
     const { container } = render(await UsersPage(sp({ filter: 'banned' })));
     expect(screen.getByRole('combobox', { name: 'Show' })).toHaveValue('banned');
+    // No bar and no extra lines: the count alone.
     expect(screen.queryByRole('meter')).toBeNull();
     expect(screen.queryByText('Personal limit')).toBeNull();
+    // Short: the oldest account's provider and its age (octo's oldest is the GitLab one, linked second).
     expect(screen.getByText(/^GitLab · \d+ years$/)).toBeInTheDocument();
     expect(screen.queryByText(/since/)).toBeNull();
     expect(screen.getByText('Spam pages')).toBeInTheDocument();
+    // The count links to the pods; WCAG 2.5.3 label in name: the accessible name starts with the visible "2 of 10".
     const seePods = screen.getByRole('link', { name: '2 of 10 pods: see the pods of @octo' });
     expect(seePods).toHaveAttribute('href', '/admin/pods?q=%40octo');
     expect(seePods).toHaveAttribute('title', 'Personal limit: club');
@@ -373,6 +391,7 @@ describe('Users', () => {
     expect(seePods.textContent?.startsWith('2 of 10')).toBe(true);
     expect(screen.queryByText('See pods')).toBeNull();
     expect(container.textContent).not.toMatch(/@example\.com/);
+    // Delete only for an account with no pods that isn't banned; Lift ban for the banned one, which says why there is no Delete.
     expect(screen.queryByRole('button', { name: 'Delete @octo' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Delete @quiet' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete @spammer' })).toBeNull();
@@ -386,12 +405,16 @@ describe('Users', () => {
     render(await UsersPage(sp()));
     const octo = within(screen.getByRole('list', { name: 'Sign-ins of @octo' })).getAllByRole('listitem');
     expect(octo.map((li) => li.textContent)).toEqual(['GitHub @octo', 'GitLab @octo-on-gitlab-with-a-very-long-name']);
+    // Long logins are cut on screen; the tooltip keeps the whole name.
     const long = within(octo[1]).getByTitle('GitLab @octo-on-gitlab-with-a-very-long-name');
     expect(long.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(long.querySelector('svg')).toHaveAttribute('data-provider', 'gitlab');
     expect(within(octo[0]).getByTitle('GitHub @octo').querySelector('svg')).toHaveAttribute('data-provider', 'github');
+    // quiet has one GitLab sign-in named quiet: the row shows @quiet once.
     expect(screen.queryByRole('list', { name: 'Sign-ins of @quiet' })).toBeNull();
+    // The account age names the oldest account's provider; with none known (quiet), just "Account".
     expect(screen.getByText(/^Account · \d+ years$/)).toBeInTheDocument();
+    // No icon font, no image request.
     expect(document.querySelector('img, link[rel="stylesheet"], i[class]')).toBeNull();
   });
 
@@ -504,6 +527,7 @@ describe('Reserved names', () => {
     expect(mine).toHaveTextContent('bank');
     expect(mine).toHaveTextContent('Phishing magnet');
     expect(mine).toHaveTextContent('Brand');
+    // An add row without a category blocks as platform, and says so; an allow row has no category.
     const cells = (name: string) => {
       const tr = within(mine).getAllByRole('row').find((r) => r.querySelector('td')?.textContent === name)!;
       return within(tr).getAllByRole('cell').map((c) => c.textContent);

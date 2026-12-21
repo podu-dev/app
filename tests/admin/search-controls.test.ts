@@ -12,6 +12,12 @@ import { param } from '@/app/(dash)/admin/shell';
 import { NOW, makeDeps, mkPod, mkReport, mkUser } from './helpers';
 import { truncateCascade } from '../helpers/admins';
 
+/**
+ * Admin list search with C0 control characters: Postgres text can't hold NUL, so a `q` with
+ * "\u0000" used to reach ILIKE and fail the page (500). The parse step drops the controls and caps the length; the
+ * results are those of the cleaned query.
+ */
+
 vi.mock('@/auth', () => ({ auth: async () => null }));
 
 let db: Db;

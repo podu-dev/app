@@ -18,6 +18,7 @@ const ROUTES = { check: CHECK, lookup: LOOKUP } as const;
 type Api = keyof typeof ROUTES;
 let db: Db;
 let ipN = 1;
+/** A fresh client address per test, so limits never leak between tests. */
 const freshIp = () => `198.51.100.${ipN++}`;
 
 type Opts = { origin?: string | null; ip?: string; type?: string | null; body?: unknown; raw?: string };

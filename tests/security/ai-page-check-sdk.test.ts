@@ -5,10 +5,16 @@ import { aiUsage } from '@/db/schema';
 import { aiClientFrom, checkPodPage } from '@/lib/security/ai-page-check';
 import { createTestDb } from '../helpers/db';
 
+/**
+ * The check through the real SDK client, with only its network replaced: a cut-off or refused answer must be stored as
+ * unreadable and its cost recorded, never thrown away (which would skip the monthly cap and call again every run).
+ */
+
 const NOW = new Date('2027-03-01T12:00:00Z');
 
 type Block = { type: 'text'; text: string } | { type: 'thinking'; thinking: string; signature: string };
 
+/** A real Anthropic client whose network answers with one fixed message. Records what was sent. */
 function realClient(stop: string, content: Block[]) {
   const sent: Record<string, unknown>[] = [];
   const f = (async (_url: RequestInfo | URL, init?: RequestInit) => {

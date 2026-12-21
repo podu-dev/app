@@ -161,6 +161,7 @@ describe('admin operations pages: access', () => {
     await expect(load()).rejects.toThrow(`NEXT_REDIRECT /signin?callbackUrl=${encodeURIComponent(path)}`);
     h.session = { user: { id: 2, login: 'someone' } };
     await expect(load()).rejects.toThrow('NEXT_NOT_FOUND');
+    // Only the admins lookup for the signed-in account; nothing the page shows is read.
     expect(h.getDeps).toHaveBeenCalledTimes(1);
   });
 
@@ -209,6 +210,7 @@ describe('Overview', () => {
     expect(within(needs).getByRole('link', { name: 'Open Email' })).toHaveAttribute('href', '/admin/mail');
     expect(within(needs).getByText('Desk intake not configured.')).toBeInTheDocument();
     expect(within(needs).getByRole('link', { name: 'Open System' })).toHaveAttribute('href', '/admin/system');
+    // No second callout or table for open reports: the list item is the one place.
     expect(screen.getAllByText(/abuse reports? (is|are) open/)).toHaveLength(1);
     expect(screen.queryByRole('region', { name: 'Open reports table' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Take down' })).toBeNull();
@@ -263,9 +265,12 @@ describe('System', () => {
     expect(within(healthPanel).getByText('OK · 4 ms')).toBeInTheDocument();
     expect(within(healthPanel).getByText('Dry-run on')).toBeInTheDocument();
     expect(within(healthPanel).getByText('Desk intake not configured')).toBeInTheDocument();
+    // Short dates ("28 Feb"), the full date in the title.
     expect(within(healthPanel).getByTitle('2027-02-28')).toHaveTextContent('28 Feb');
     expect(within(healthPanel).getByText('OneDrive backup: off (mail is not connected).')).toBeInTheDocument();
+    // The link's name starts with what it shows (the sync state), then where it goes.
     expect(within(healthPanel).getByRole('link', { name: /\(open DNS and journal\)$/ })).toHaveAttribute('href', '/admin/dns');
+    // The AI page check: on, this month's spend against the cap.
     expect(within(healthPanel).getByText('AI page check')).toBeInTheDocument();
     expect(within(healthPanel).getByText('On')).toBeInTheDocument();
     expect(healthPanel).toHaveTextContent('$1.25 of $10.00 this month · 42 checks');
@@ -296,6 +301,7 @@ describe('System', () => {
     });
     render(await SystemPage());
     expect(screen.getByText('All checks are OK.')).toBeInTheDocument();
+    // Desk: "OK" and only the waiting count while nothing failed.
     const calm = screen.getByRole('region', { name: 'System health' });
     expect(within(calm).getByText('0 waiting')).toBeInTheDocument();
     expect(within(calm).queryByText(/gave up|failed/)).toBeNull();

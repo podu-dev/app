@@ -1,3 +1,9 @@
+/**
+ * Audit rows in plain words for Admin (the Audit log and a pod's page). Pure, no database: the caller passes the
+ * logins it looked up. Pod lines reuse the owner-facing Activity wording (src/lib/pods/activity.ts) about "it", the
+ * pod in the Target column; admin notes are added because admins wrote them. Never prints raw JSON, provider errors,
+ * tokens or email addresses: every line is built from fixed words, pod names, logins, record values and admin notes.
+ */
 import type { BadgeTone } from '@/components/ui/badge';
 import { PROVIDER_LABELS } from '@/lib/auth/provider-ids';
 import { describeActivity } from '@/lib/pods/activity';
@@ -22,6 +28,7 @@ export const AUDIT_GROUPS = [
 export type AuditGroupId = (typeof AUDIT_GROUPS)[number]['id'];
 export const groupOf = (id: AuditGroupId) => AUDIT_GROUPS.find((g) => g.id === id)!;
 
+/** The short kind word on each row's badge, and its tone (failures warn, take downs and bans are bad). */
 const KIND: Record<string, { word: string; tone?: BadgeTone }> = {
   claim: { word: 'Claim' },
   name_request: { word: 'Name request' },
@@ -82,6 +89,7 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) ? v : null);
 const NOTE_MAX = 500;
+/** An admin's note as a sentence tail: ` Reason: …` (capped, never empty). */
 const withNote = (text: string, note: unknown, word = 'Reason') => {
   const n = str(note);
   return n ? `${text} ${word}: ${n.length > NOTE_MAX ? `${n.slice(0, NOTE_MAX)}…` : n}` : text;
@@ -108,6 +116,7 @@ const ANNOUNCEMENT_VERB: Record<string, string> = {
   announcement_delete: 'Deleted',
 };
 
+/** An announcement row: the verb, the kind and the title as it was after the change (before, for a delete). */
 function announcementLine(action: string, before: Record<string, unknown>, after: Record<string, unknown>): string {
   const v = action === 'announcement_delete' ? before : after;
   const kind = v.kind === 'bar' || v.kind === 'popup' ? v.kind : null;
@@ -116,6 +125,7 @@ function announcementLine(action: string, before: Record<string, unknown>, after
   return kind && title ? `${verb} the ${kind} "${title}".` : `${verb} an announcement.`;
 }
 
+/** The user a row is about: "@login", or "a deleted account" when the row's user is gone. */
 const userOf = (v: Record<string, unknown>, logins: ReadonlyMap<number, string>) => {
   const id = num(v.user);
   if (id === null) return 'a user';
@@ -123,6 +133,7 @@ const userOf = (v: Record<string, unknown>, logins: ReadonlyMap<number, string>)
   return login ? `@${login}` : 'a deleted account';
 };
 
+/** Rows that aren't about a pod, or that need the admin's note. Null falls through to the Activity wording. */
 function adminText(r: AuditRow, logins: ReadonlyMap<number, string>): string | null {
   const before = obj(r.before);
   const after = obj(r.after);
@@ -201,15 +212,18 @@ function adminText(r: AuditRow, logins: ReadonlyMap<number, string>): string | n
   }
 }
 
+/** The Activity wording for a pod row, with every actor accepted (Admin sees all rows, never masked). */
 function describe(r: AuditRow): string | null {
   const item = describeActivity({ id: r.id, userId: r.userId, actor: r.actor, action: r.action, before: r.before, after: r.after, createdAt: new Date(r.at) }, r.userId ?? -1);
   return item?.text ?? null;
 }
 
+/** One audit row in plain words. Unknown actions get their name in words ("set limit"). */
 export function auditText(r: AuditRow, logins: ReadonlyMap<number, string> = new Map()): string {
   return adminText(r, logins) ?? describe(r) ?? `${r.action.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}.`;
 }
 
+/** The thing a row is about: the pod name, the user for user actions, or null. */
 export function auditTarget(r: AuditRow, logins: ReadonlyMap<number, string>): { kind: 'pod'; name: string } | { kind: 'user'; text: string } | { kind: 'none'; text: string } {
   if (r.podName && r.action !== 'reserved_add' && r.action !== 'reserved_remove') return { kind: 'pod', name: r.podName };
   if (r.action === 'reserved_add' || r.action === 'reserved_remove') return { kind: 'none', text: r.podName ?? 'Reserved names' };

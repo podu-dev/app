@@ -1,3 +1,7 @@
+/**
+ * Migration 0014: users.email_verified. Additive: existing users, their emails and pods stay; every existing email is
+ * unverified (the GitHub-only sign-in never checked it), and running the migration again changes nothing.
+ */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';

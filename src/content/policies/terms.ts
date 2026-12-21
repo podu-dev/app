@@ -7,7 +7,7 @@ export const terms: Policy = {
   slug: 'terms',
   title: 'Terms of Service',
   summary:
-    `Podu gives you free name.podu.dev addresses, called pods, that point at a host you choose. It is run by ${OPERATOR.name} in ${OPERATOR.place}. It is free, comes as is, and has no uptime promise. You need to be at least 16 and sign in with a GitHub or GitLab account that is at least 30 days old. You can hold ${LIMITS.podsPerUser} pods unless we set a different limit for your account, however many ways you sign in. A pod you claim is yours at once, but if you don’t point it within ${RESERVE_DAYS} days it is released. Email (MX) records and your own nameservers are added only on request, checked by a person, and approved unless the pod name is tied to a well-known brand or trademark. Keep your pods lawful and follow the [Acceptable Use Policy](/acceptable-use). We can suspend or release pods that break the rules, stop working, or cause legal trouble. Some checks are automatic, and a person reviews every appeal. You can delete your pods in My Pods, except a pod that is taken down, and then your account in Account and data.`,
+    `Podu gives you free name.podu.dev addresses, called pods, that point at a host you choose. It is run by ${OPERATOR.name} in ${OPERATOR.place}. It is free, comes as is, and has no uptime promise. You need to be at least 13 (with a parent’s or guardian’s permission if you are under 18) and sign in with a GitHub or GitLab account that is at least 30 days old. You can hold ${LIMITS.podsPerUser} pods unless we set a different limit for your account, however many ways you sign in. A pod you claim is yours at once, but if you don’t point it within ${RESERVE_DAYS} days it is released. Email (MX) records and your own nameservers are added only on request, checked by a person, and approved unless the pod name is tied to a well-known brand or trademark. Keep your pods lawful and follow the [Acceptable Use Policy](/acceptable-use). We can suspend or release pods that break the rules, stop working, or cause legal trouble. Some checks are automatic, and a person reviews every appeal. You can delete your pods in My Pods, except a pod that is taken down, and then your account in Account and data.`,
   updated: POLICIES_UPDATED,
   sections: [
     {
@@ -34,7 +34,7 @@ export const terms: Policy = {
       blocks: [
         {
           list: [
-            'You must be at least 16 years old.',
+            'You must be at least 13 years old. If you are under 18, you need a parent’s or guardian’s permission to use Podu.',
             'You sign in with GitHub or GitLab. The account you sign in with must be at least 30 days old.',
             'One person has one Podu account. If you sign in with a second provider and its verified email address matches your Podu account, it is added to that account and we email you to say so.',
             'Do not use extra accounts to get more pods or to get around a suspension or ban.',

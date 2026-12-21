@@ -6,6 +6,7 @@ const reqWith = (headers: Record<string, string>) => new Request('https://dash.p
 
 describe('clientIp', () => {
   it('trusts x-real-ip first: a client-sent x-forwarded-for cannot change the address', () => {
+    // On Vercel the platform sets x-real-ip (and overwrites x-forwarded-for) to the connecting client's address.
     for (const fake of ['198.51.100.1', '198.51.100.2, 198.51.100.3', 'garbage']) {
       expect(clientIp(reqWith({ 'x-real-ip': '203.0.113.5', 'x-forwarded-for': fake }))).toBe('203.0.113.5');
     }

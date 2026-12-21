@@ -1,3 +1,8 @@
+/**
+ * Nothing the app does can add or change an admins row: sign-in with any crafted profile (admin-looking fields, the
+ * owner's ids and email on every provider), linking by email, prune, and backup plus restore. The admins table after
+ * all of it is exactly what the owner put there. Admin sessions are made only for the owner's own GitHub account.
+ */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Account } from 'next-auth';
 import { asc } from 'drizzle-orm';
@@ -17,18 +22,20 @@ vi.mock('@/auth', () => ({ auth: async () => null }));
 
 import { jwtCallback, signInCallback, signInEvent } from '@/lib/auth/config';
 
-const OWNER_ID = 100000001;
+const OWNER_ID = 108043975;
 const NOW = new Date('2027-03-01T12:00:00Z');
 const GITLAB_ON = { AUTH_GITLAB_ID: 'id', AUTH_GITLAB_SECRET: 'secret' };
 let db: Db;
 const deps = () => ({ db, mailer: new RecordingMailer(), now: () => NOW });
 const adminRows = () => db.select().from(admins).orderBy(asc(admins.provider), asc(admins.providerAccountId));
 
+/** GitHub's /user/emails answer for the sign-in: this verified primary address. */
 const emailsOf =
   (email: string | null): FetchFn =>
   async () =>
     Response.json(email ? [{ email, primary: true, verified: true }] : []);
 
+/** Fields a provider profile (or someone who controls one) might use to look like an admin. */
 const ADMINISH = { site_admin: true, is_admin: true, isAdmin: true, admin: true, role: 'admin', podLimit: 999, pod_limit: 999, user_id: OWNER_ID, userId: OWNER_ID, uid: OWNER_ID };
 
 const PROFILES: [string, string, Record<string, unknown>, string | null][] = [
@@ -63,14 +70,18 @@ describe('no sign-in, linking, prune or restore can add or change an admins row'
       await signInEvent(deps, acc);
       expect(await adminRows(), what).toEqual(before);
     }
+    // Linking happened (the owner now has the GitLab and second GitHub accounts) without touching admins.
     const owned = await db.select().from(providerAccounts).orderBy(asc(providerAccounts.id));
-    expect(owned.filter((a) => a.userId === OWNER_ID).map((a) => `${a.provider}:${a.providerAccountId}`)).toEqual(['github:100000001', 'github:7002', 'gitlab:9901']);
-    expect((await db.select().from(adminSessions)).map((s) => `${s.provider}:${s.providerAccountId}`)).toEqual(['github:100000001']);
+    expect(owned.filter((a) => a.userId === OWNER_ID).map((a) => `${a.provider}:${a.providerAccountId}`)).toEqual(['github:108043975', 'github:7002', 'gitlab:9901']);
+    // Only the owner's GitHub account, with two-factor on, got an admin session.
+    expect((await db.select().from(adminSessions)).map((s) => `${s.provider}:${s.providerAccountId}`)).toEqual(['github:108043975']);
 
+    // Prune, far enough ahead that the session and idle users are all past their time.
     await prune({ db, now: () => new Date(NOW.getTime() + 400 * 86_400_000) });
     expect(await adminRows()).toEqual(before);
     expect(await db.select().from(adminSessions)).toEqual([]);
 
+    // Backup and restore into a fresh database: admins is never carried over.
     const store = new FakeBackupStore();
     expect(await runBackup({ db, now: () => NOW }, store)).toMatchObject({ status: 'complete' });
     const target = await createTestDb();

@@ -4,8 +4,13 @@ export const DESK_URL = 'https://desk.test.invalid/api/intake/podu-report';
 export const DESK_SECRET = 'test-desk-secret-0123456789abcdef-xyz';
 
 export type DeskCall = { url: string; ts: string; sig: string; body: string; json: Record<string, unknown>; signedOk: boolean; redirect?: RequestRedirect };
+/** What the fake answers: a status (+ headers), a thrown error, or a hang until the request is aborted. */
 export type DeskReply = { status: number; headers?: Record<string, string> } | { throws: Error } | { hang: true; ignoreAbort?: boolean };
 
+/**
+ * A fake Podu Desk: records every call, checks the signature the way the desk does, and answers from a queue of
+ * replies (the last one repeats). Never touches the network.
+ */
 export class FakeDesk {
   calls: DeskCall[] = [];
   private replies: DeskReply[];

@@ -10,6 +10,8 @@ import { DnsError } from '@/lib/dns/types';
 import { createTestDb } from '../helpers/db';
 import { ADMIN, daysAgo, makeDeps, mkPod, mkUser, nm, podByName } from '../admin/helpers';
 
+// "pod live": mailed once, when a newly claimed pod first becomes active (dns_synced_at was null).
+// A claim reserves the pod with no DNS; it first becomes active when its owner points it.
 let db: Db;
 let deps: ReturnType<typeof makeDeps>;
 beforeAll(async () => {
@@ -24,6 +26,7 @@ afterEach(() => vi.restoreAllMocks());
 const target = { host: 'vercel' as const, target: 'cname.vercel-dns.com' };
 const liveMails = (name: string) => deps.mailer.sent.filter((m) => m.subject === `${name}.podu.dev is live`);
 const session = (u: { id: number; login: string }) => ({ id: u.id, login: u.login });
+/** Claim (reserved, only the "is yours" mail) and point the pod: the pointing's result. */
 async function claimAndPoint(u: { id: number; login: string }, name: string) {
   expect(await claimPod(deps, session(u), { name })).toMatchObject({ ok: true, status: 'reserved' });
   return updatePod(deps, session(u), name, target);

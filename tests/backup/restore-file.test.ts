@@ -25,6 +25,7 @@ const refusal = (f: () => unknown) => {
   }
   throw new Error('not refused');
 };
+/** The file's JSON, changed by `edit`, gzipped again. */
 const rewrite = (body: Buffer, edit: (doc: Record<string, unknown>) => void) => {
   const doc = JSON.parse(gunzipSync(body).toString('utf8')) as Record<string, unknown>;
   edit(doc);
@@ -60,6 +61,7 @@ describe('restore from a downloaded file', () => {
     expect(snap).toMatchObject({ day: DAY, schemaVersion: BACKUP_SHAPE_VERSION, sha256: file.sha256, carried: [...BACKUP_TABLE_NAMES] });
     expect(snap.counts.pods).toBe(6);
 
+    // The same day read back from the store gives the same rows.
     const store = new FakeBackupStore();
     await runBackup({ db: source, now: () => NOW }, store);
     const fromStore = await loadSnapshot(store, DAY);
@@ -90,6 +92,7 @@ describe('restore from a downloaded file', () => {
     expect(refusal(() => loadSnapshotFile(rewrite(body, (d) => void (d.day = '2027-02-30x'))))).toBe('bad-day');
     expect(refusal(() => loadSnapshotFile(Buffer.from('not gzip')))).toBe('corrupt');
     expect(refusal(() => loadSnapshotFile(gzipSync(Buffer.from('{not json'))))).toBe('corrupt');
+    // A row with an extra field fails the row check even with a matching checksum.
     const extra = rewrite(body, (d) => {
       const t = d.tables as Record<string, Record<string, unknown>[]>;
       t.users[0].isAdmin = true;
@@ -98,6 +101,7 @@ describe('restore from a downloaded file', () => {
     });
     expect(refusal(() => loadSnapshotFile(extra))).toBe('corrupt');
   });
+  /** A current file rewritten as an older data shape version: the tables and fields that version did not have dropped. */
   const asVersion = (body: Buffer, version: number) =>
     rewrite(body, (d) => {
       const t = d.tables as Record<string, Record<string, unknown>[]>;

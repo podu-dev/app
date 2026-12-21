@@ -18,6 +18,7 @@ import { AnnouncementRowActions } from '@/app/(dash)/admin/announcements/announc
 import { SystemView } from '@/app/(dash)/admin/system/system-view';
 import type { Health } from '@/lib/admin/health';
 
+/** The shared parts pass axe's structural rules (colour contrast is not computed in jsdom). */
 async function violations(el: Element) {
   const r = await axe.run(el, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
   return r.violations.map((v) => `${v.id}: ${v.nodes.length}`);

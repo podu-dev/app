@@ -25,8 +25,15 @@ const RECORD_TYPES: readonly { type: RecordType; text: string }[] = [
 ];
 const VALUE_LABEL: Record<RecordType, string> = { CNAME: 'CNAME target', A: "Your server's public IPv4 address" };
 
+/** The host the form is on: `server` for A, else the host the CNAME value shows (`other` when none does). */
 const hostFor = (type: RecordType, target: string): ClaimHost => hostOf(type === 'A' ? 'server' : recogniseHost(target));
 
+/**
+ * Where the pod points: a record type (CNAME or A, each a label card with a real radio inside) and one value. The host
+ * is recognised from a CNAME value as it is typed; its hint and guide show under the field, and the API stores the same
+ * host. The pod's TXT, DKIM CNAME and MX records go along unchanged; the same shared rules the API applies run first,
+ * with its messages. The form spans the panel body and foot, so the submit button sits in the foot as in the design.
+ */
 export function PointForm(props: { pod: PatchPod; login: string; siteUrl: string; submitLabel: string; onSaved: (host: ClaimHost, target: string, pending: boolean) => void; onCancel?: () => void }) {
   const id = useId();
   const { pod } = props;
@@ -37,6 +44,7 @@ export function PointForm(props: { pod: PatchPod; login: string; siteUrl: string
   const pickerRef = useRef<HTMLFieldSetElement>(null);
   const host = hostFor(type, target);
   const keep = currentEdit(pod);
+  // TXT on the pod name sits next to A records only: say so as soon as CNAME is picked, not only on Save.
   const atTxt = keep.txt.some((t) => (txtPreset(t.preset)?.where === 'at' || (t.preset === 'custom' && t.name === AT_LABEL)) && !isEmailAuthTxt(t));
   const switchBlocked = type === 'CNAME' && atTxt;
 
@@ -137,6 +145,10 @@ export function PointForm(props: { pod: PatchPod; login: string; siteUrl: string
   );
 }
 
+/**
+ * Point it: open while the pod is reserved (the design's main panel); once pointed it shows where it points and
+ * "Change where it points". After a save the next step at the host stays on screen (the refresh updates the rest).
+ */
 export function PointSection(props: { pod: PatchPod; login: string; siteUrl: string; reserved: boolean }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<{ host: ClaimHost; target: string; pending: boolean } | null>(null);
@@ -158,6 +170,7 @@ export function PointSection(props: { pod: PatchPod; login: string; siteUrl: str
   };
   const saved = (host: ClaimHost, target: string, pending: boolean) => {
     setDone({ host, target, pending });
+    // Check now runs once by itself once DNS has the change; while it is still on its way a check would only say so.
     if (!pending) requestAutoCheck(props.pod.name, host.id);
     if (!props.reserved) close();
   };

@@ -44,6 +44,7 @@ beforeEach(async () => {
   err = vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
+  // Every test: no log line carries a token, secret, address, subject or body, and nothing ever used /users/{id}/sendMail.
   for (const l of logged(err)) for (const s of SECRETS) expect(l).not.toContain(s);
   for (const fm of fms) for (const c of fm.calls) expect(c.url).not.toContain('/users/');
   vi.restoreAllMocks();
@@ -194,6 +195,7 @@ describe('DelegatedMailer: sending', () => {
     const fm = fakeMicrosoft({
       respond: async (c) => {
         if (c.url !== SEND_URL) return undefined;
+        // On the second 401, another instance refreshes (version bump), so this send's needs-reconnect CAS loses.
         if (++sends === 2) await db.update(mailConnection).set({ version: sql`${mailConnection.version} + 1` });
         return new Response(null, { status: 401 });
       },
@@ -213,6 +215,7 @@ describe('DelegatedMailer: sending', () => {
     expect(fm.tokenCalls()).toHaveLength(1);
     expect(fm.sends().map((x) => x.headers.Authorization)).toEqual(['Bearer at-1', 'Bearer at-1', 'Bearer at-1']);
     expect((await row()).version).toBe(5);
+    // Settled entries are dropped: a later refresh (from the new version) makes its own token call.
     await db.update(mailConnection).set({ accessExpiresAt: new Date(NOW.getTime() - MIN) });
     expect(await m.sendChecked(msg)).toBe('sent');
     expect(fm.tokenCalls()).toHaveLength(2);
@@ -280,6 +283,7 @@ describe('DelegatedMailer: sending', () => {
     expect(await mk(fm).sendChecked(msg)).toBe('failed');
     expect((await row()).lastErrorCode).toBe(code);
     const lines = logged(err);
+    // A 400 first retries without our Message-ID (one note), then fails like any other status.
     expect(lines).toHaveLength(status === 400 ? 2 : 1);
     expect(lines.at(-1)).toContain(String(status));
   });
@@ -289,6 +293,7 @@ describe('DelegatedMailer: sending', () => {
     const fm = fakeMicrosoft({ respond: (c) => { if (c.url === SEND_URL) throw new TypeError(`fetch failed for ${TO} SUPER-SECRET`); return undefined; } });
     expect(await mk(fm).sendChecked(msg)).toBe('failed');
     expect(logged(err)).toEqual([expect.stringContaining('TypeError')]);
+    // The failed send is recorded like any other (a safe class name as the code).
     expect(await row()).toMatchObject({ lastErrorCode: 'TypeError', lastErrorAt: NOW, status: 'connected' });
     const fm1 = fakeMicrosoft({ respond: (c) => { if (c.url === SEND_URL) throw new DOMException('The operation timed out.', 'TimeoutError'); return undefined; } });
     expect(await mk(fm1).sendChecked(msg)).toBe('failed');
@@ -421,13 +426,16 @@ describe('DelegatedMailer: concurrent refresh race', () => {
     const fm = fakeMicrosoft({ tokenBarrier: 2 });
     const [a, b] = [mk(fm), mk(fm)];
     expect(await Promise.all([a.sendChecked(msg), b.sendChecked(msg)])).toEqual(['sent', 'sent']);
+    // Both refreshed with the same old token; exactly one compare-and-swap won.
     expect(fm.tokenCalls().map((t) => new URLSearchParams(t.body).get('refresh_token'))).toEqual(['rt-0', 'rt-0']);
     const r = await row();
     expect(r.version).toBe(8);
     const access = await stored('mail:access');
     const refresh = await stored('mail:refresh');
     expect(['at-1', 'at-2']).toContain(access);
+    // The stored pair is the winner's own pair: nothing mixed, nothing lost.
     expect(refresh).toBe(access!.replace('at-', 'rt-'));
+    // The loser read the row again and sent with the winner's token.
     expect(fm.sends().map((s) => s.headers.Authorization)).toEqual([`Bearer ${access}`, `Bearer ${access}`]);
     expect(fm.tokenCalls()).toHaveLength(2);
   });

@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
+/** The dialog must leave other code's inert state alone, and leave nothing inert behind. */
 function Page() {
   const [open, setOpen] = useState(false);
   return (
@@ -21,7 +22,7 @@ describe('ConfirmDialog inert bookkeeping', () => {
     const other = document.createElement('div');
     other.setAttribute('inert', '');
     document.body.appendChild(other);
-    const launch = document.createElement('dialog');
+    const launch = document.createElement('dialog'); // a body-level native dialog, like the announcement popup
     document.body.appendChild(launch);
     const { container } = render(<Page />);
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));

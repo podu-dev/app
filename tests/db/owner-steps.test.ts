@@ -1,3 +1,10 @@
+/**
+ * The owner's setup notes (a markdown file kept next to the app, outside this repo) hold SQL the owner pastes into
+ * the database console: check, add and remove admins, list and end admin sessions, create and remove the podu_app
+ * role. This test pulls every ```sql block out of that file and runs them in order on a PGlite database migrated the
+ * way production was (users first, then the multi-login migration), with the <placeholders> filled in, and checks
+ * what each one does. Where the file is absent (a published copy of the app), the test is skipped.
+ */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -8,6 +15,7 @@ const STEPS_FILE = resolve(process.cwd(), '..', '..', 'docs', 'OWNER-STEPS-2026-
 const present = existsSync(STEPS_FILE);
 if (!present) console.warn(`owner-steps: ${STEPS_FILE} not found, skipping (expected in a published copy)`);
 
+/** Every ```sql block, keyed by its first line (a `-- ` comment naming it). */
 function sqlBlocks(md: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const m of md.matchAll(/^```sql\n([\s\S]*?)^```$/gm)) {
@@ -20,7 +28,7 @@ function sqlBlocks(md: string): Map<string, string> {
   return out;
 }
 
-const OWNER = 100000001;
+const OWNER = 108043975;
 const ALICE = 77;
 const BOB = 78;
 const HASH = (ch: string) => ch.repeat(64);
@@ -35,6 +43,7 @@ const block = (key: string) => {
   return b;
 };
 
+/** The owner's placeholders, each replaced by a test value; anything else in angle brackets is an error. */
 function fill(sql: string, values: Record<string, string> = {}): string {
   let out = sql;
   for (const [k, v] of Object.entries(values)) out = out.split(k).join(v);
@@ -44,6 +53,7 @@ function fill(sql: string, values: Record<string, string> = {}): string {
 }
 
 let c: PGlite;
+/** Runs a block; returns the rows of its last statement that returned rows. */
 async function run(sql: string): Promise<Record<string, unknown>[]> {
   const results: Results[] = await c.exec(sql);
   const withRows = results.filter((r) => r.fields.length > 0);
@@ -57,6 +67,7 @@ async function addSession(ch: string, accountId: number) {
 
 describe.skipIf(!present)('owner steps: every sql block runs and does what the text says', () => {
   beforeAll(async () => {
+    // Production had users before the multi-login migration: migrate up to the one before it, add users, then the rest.
     const journal = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8')) as { entries: { idx: number; tag: string }[] };
     const before = journal.entries.find((e) => e.tag.endsWith('_multi_login'))!.idx - 1;
     const at = await createTestDbAt(before);
@@ -128,7 +139,9 @@ describe.skipIf(!present)('owner steps: every sql block runs and does what the t
       [String(OWNER), OWNER, expect.any(String)],
       [String(ALICE), ALICE, 'Helps with reports'],
     ]);
+    // The switch lasted only for that transaction.
     await expect(c.exec(`update admins set note = 'x'`)).rejects.toThrow(/admins can only be changed/);
+    // An account id that isn't a GitHub sign-in account adds nothing.
     await run(fill(block('-- Add an admin'), { '<why>': 'nobody', '<provider account id>': '999' }));
     expect(await all(`select count(*)::int as n from admins`)).toEqual([{ n: 2 }]);
 
@@ -143,6 +156,7 @@ describe.skipIf(!present)('owner steps: every sql block runs and does what the t
     await run(fill(block('-- End one admin session'), { '<token hash>': HASH('b') }));
     expect(await sessions()).toEqual([String(OWNER), String(ALICE), String(OWNER)]);
 
+    // Removing an admin ends that account's sessions too, and leaves the user and the owner alone.
     await run(fill(block('-- Remove an admin'), { '<provider account id>': String(ALICE) }));
     expect((await run(fill(block('-- Check the admins rows')))).map((r) => r.provider_account_id)).toEqual([String(OWNER)]);
     expect(await sessions()).toEqual([String(OWNER), String(OWNER)]);
@@ -172,6 +186,7 @@ describe.skipIf(!present)('owner steps: every sql block runs and does what the t
       { table_name: 'pods', rights: 'DELETE, INSERT, SELECT, UPDATE' },
       { table_name: 'users', rights: 'DELETE, INSERT, SELECT, UPDATE' },
     ]);
+    // As podu_app: admins reads, but no write gets through, even with the owner switch.
     try {
       await c.exec('SET ROLE podu_app');
       expect((await c.query(`select count(*)::int as n from admins`)).rows).toEqual([{ n: 1 }]);

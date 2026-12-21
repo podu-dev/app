@@ -4,6 +4,10 @@ import { Icon } from '@/components/ui/icon';
 import type { NeedsItem } from '@/lib/admin/overview';
 import s from './ops.module.css';
 
+/**
+ * A list of things to act on, urgent ones marked, each with its button (on phones a round arrow button, the label kept
+ * for screen readers). `empty` is shown when there are none.
+ */
 export function NeedsList({ items, empty }: { items: readonly NeedsItem[]; empty: React.ReactNode }) {
   if (items.length === 0) return <>{empty}</>;
   return (

@@ -1,3 +1,7 @@
+/**
+ * The real sign-in notice cookie module: name, attributes and what goes on the wire, with Next's own cookie classes
+ * standing in for the request (as tests/admin/session-cookie.test.ts does).
+ */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ request: '', response: new Headers() }));
@@ -39,7 +43,7 @@ describe('the sign-in notice cookie', () => {
     expect(await readSignInNotice()).toBe('RateLimited');
     h.request = '__Host-podu.signin-notice=<script>';
     expect(await readSignInNotice()).toBeNull();
-    h.request = 'podu.signin-notice=RateLimited';
+    h.request = 'podu.signin-notice=RateLimited'; // the plain name doesn't count over https
     expect(await readSignInNotice()).toBeNull();
   });
 

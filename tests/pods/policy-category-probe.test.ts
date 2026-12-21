@@ -1,3 +1,4 @@
+/** The policy reads reserved_names.category only; the reason is free text it never parses. */
 import { describe, expect, it } from 'vitest';
 import { buildOverrides, classifyName } from '@/lib/pods/policy';
 

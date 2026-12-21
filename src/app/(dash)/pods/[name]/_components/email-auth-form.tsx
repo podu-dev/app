@@ -16,15 +16,22 @@ import s from './pod.module.css';
 export { SPF_MSG };
 
 type DkimKind = 'txt' | 'cname';
+/** `selector` is '' until one is picked from DKIM_SELECTORS. */
 type DkimRow = { selector: DkimSelector | ''; kind: DkimKind; value: string };
 const EMPTY_DKIM: DkimRow = { selector: '', kind: 'txt', value: '' };
 
+/** The form's starting rows: the pod's DKIM keys, TXT ones and CNAME ones, in stored order. */
 function dkimRows(keep: EditKeep): DkimRow[] {
   const txt = keep.txt.flatMap((t): DkimRow[] => (t.preset === 'dkim' && t.selector ? [{ selector: t.selector, kind: 'txt', value: t.value }] : []));
   const cname = (keep.dkimCname ?? []).map((d): DkimRow => ({ selector: d.selector, kind: 'cname', value: d.target }));
   return [...txt, ...cname];
 }
 
+/**
+ * SPF, DMARC and DKIM for a pod with approved email (MX) records: one SPF value on the pod name,
+ * one DMARC value at `_dmarc`, and up to MAX_DKIM DKIM selectors, each a TXT key or a CNAME to the mail provider.
+ * An empty field removes that record. The edit is checked with the API's own rules before it is sent.
+ */
 export function EmailAuthForm(props: {
   name: string;
   login: string;

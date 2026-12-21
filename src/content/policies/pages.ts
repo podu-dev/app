@@ -1,6 +1,10 @@
 import { CONTACTS, SITE_ORIGIN } from './contacts';
 import type { PolicySlug } from './types';
 
+/**
+ * The page title and meta description of each policy page (`/<slug>`). The abuse page is titled for its report form,
+ * so its page title differs from the policy's own title. Plain Node loads this file too: relative imports only.
+ */
 export const POLICY_PAGES: Readonly<Record<PolicySlug, { title: string; description: string }>> = {
   terms: {
     title: 'Terms of Service',
@@ -27,6 +31,12 @@ export const POLICY_PAGES: Readonly<Record<PolicySlug, { title: string; descript
   },
 };
 
+/**
+ * The report section on /abuse, above the policy text, and the /report page (the form on its own). `email` is a sentence
+ * with the abuse address and one link, to how reports are handled (every report goes through the form or abuse@ to the
+ * support desk). `formLink` labels a link or button to the form, for a page that shows the section without the form
+ * (the public site's /abuse). `page` is /report's meta description.
+ */
 export const ABUSE_REPORT = {
   id: 'report',
   title: 'Report a pod',

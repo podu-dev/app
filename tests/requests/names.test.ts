@@ -15,6 +15,7 @@ let db: Db;
 let uid = 8000;
 let seq = 0;
 let mailer: RecordingMailer;
+// Two-letter names are request-only: a letter then a digit gives 260 distinct ones.
 const two = () => {
   const i = seq++;
   return `${'abcdefghijklmnopqrstuvwxyz'[Math.floor(i / 10) % 26]}${i % 10}`;
@@ -48,12 +49,14 @@ describe('createNameRequest', () => {
     const [r] = await openFor(name);
     expect(r).toMatchObject({ userId: u.id, reason: REASON, host: null, records: null, status: 'open' });
     expect(r.createdAt).toEqual(NOW);
+    // No target, so nothing to check against Safe Browsing.
     expect(isUnsafeTarget).not.toHaveBeenCalled();
     const audits = await db.select().from(auditLog).where(and(eq(auditLog.userId, u.id), eq(auditLog.action, 'name_request')));
     expect(audits).toHaveLength(1);
     expect(audits[0]).toMatchObject({ actor: '@' + u.login, podName: name, after: null });
     expect(mailer.sent).toEqual([expect.objectContaining({ to: 'admin@podu.dev', subject: `Name request for ${name}.podu.dev` })]);
     expect(mailer.sent[0].text).toContain(REASON);
+    // A request never creates a pod.
     expect(await db.select().from(pods).where(eq(pods.name, name))).toHaveLength(0);
   });
 

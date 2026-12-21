@@ -1,3 +1,14 @@
+/**
+ * Linking and rows written before provider accounts existed.
+ *
+ * 1. Emails stored before migration 0013 were never checked for verification: the GitHub-only sign-in stored Auth.js's
+ *    GitHub profile email, which falls back to the PRIMARY email from /user/emails without looking at `verified` (and to
+ *    emails[0] when none is primary): node_modules/@auth/core/providers/github.js. Linking a verified provider email to
+ *    such a row would let whoever planted the address on their own GitHub account receive the victim's later GitLab
+ *    sign-in (and every pod the victim then claims).
+ * 2. A user row written by the GitHub-only sign-in after the migration ran but before the new code was deployed (the
+ *    ship order is migration first, then the code) has no provider_accounts row; its GitHub account must still sign in.
+ */
 import { describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createTestDbAt } from '../helpers/db';
@@ -22,10 +33,12 @@ const acct = (over: Partial<VerifiedAccount>): VerifiedAccount => ({
 describe('linking never trusts an email stored before emails were verified', () => {
   it("a victim's first GitLab sign-in is not attached to an attacker's legacy row carrying the victim's address", async () => {
     const at = await createTestDbAt(12);
+    // The attacker signed in under the old code with an unverified primary email victim@corp.example on GitHub.
     await at.client.query(`insert into users (id, login, email, gh_created_at) values (4242, 'mallory', 'victim@corp.example', '2019-01-01')`);
     await at.migrateRest();
     const deps = { db: at.db, mailer: new RecordingMailer(), now: () => NOW };
 
+    // The victim owns victim@corp.example (GitLab confirmed it) and signs in to Podu for the first time.
     const r = await resolveSignIn(deps, 'gitlab', acct({ providerAccountId: '777', login: 'victim', verifiedEmail: 'victim@corp.example' }));
 
     expect(r).not.toBeNull();
@@ -37,6 +50,7 @@ describe('a user made by the old code between the migration and the deploy can s
   it('a GitHub users row without its provider row (written after the backfill) is adopted, not refused', async () => {
     const at = await createTestDbAt(12);
     await at.migrateRest();
+    // The old upsert (still deployed) makes this row after migration 0013 ran: no provider_accounts row.
     await at.client.query(`insert into users (id, login, email, gh_created_at) values (5150, 'early', 'early@example.com', '2019-01-01')`);
     const deps = { db: at.db, mailer: new RecordingMailer(), now: () => NOW };
 
@@ -48,6 +62,7 @@ describe('a user made by the old code between the migration and the deploy can s
   });
 });
 
+/** A database at migration 13 with legacy rows (written before email_verified existed), then migrated as a deploy would. */
 async function legacyDb(rows: [id: number, login: string, email: string | null][]) {
   const at = await createTestDbAt(13);
   for (const [id, login, email] of rows) {
@@ -66,9 +81,11 @@ describe('users.email_verified: set only from a provider-verified email', () => 
     const t = await legacyDb([[6001, 'olive', 'Olive@Example.com']]);
     expect(await t.row(6001)).toMatchObject({ email: 'Olive@Example.com', emailVerified: false });
 
+    // GitHub sign-in without a verified primary email: nothing about the email changes.
     await resolveSignIn(t.deps, 'github', acct({ providerAccountId: '6001', login: 'olive', verifiedEmail: null }));
     expect(await t.row(6001)).toMatchObject({ email: 'Olive@Example.com', emailVerified: false });
 
+    // With a verified primary email: written and marked verified.
     await resolveSignIn(t.deps, 'github', acct({ providerAccountId: '6001', login: 'olive', verifiedEmail: 'olive@example.com' }));
     expect(await t.row(6001)).toMatchObject({ email: 'olive@example.com', emailVerified: true });
 
@@ -115,13 +132,14 @@ describe('users.email_verified: set only from a provider-verified email', () => 
     expect(await t.row(r!.userId)).toMatchObject({ email: 'victim2@corp.example', emailVerified: true });
     expect(await t.row(6006)).toMatchObject({ emailVerified: false });
     expect(t.deps.mailer.sent).toEqual([]);
+    // The victim's later sign-ins through another account link to the victim, not to the attacker.
     const again = await resolveSignIn(t.deps, 'gitlab', acct({ providerAccountId: '9106', login: 'victim2-g', verifiedEmail: 'Victim2@corp.example' }));
     expect(again!.userId).toBe(r!.userId);
   });
 });
 
 describe('only plain ASCII emails link', () => {
-  const KELVIN = 'K';
+  const KELVIN = 'K'; // KELVIN SIGN: Unicode case folding turns it into "k"
 
   it('a verified email with the Kelvin sign never links to the ASCII address, and the reverse', async () => {
     const t = await legacyDb([]);
@@ -130,10 +148,12 @@ describe('only plain ASCII emails link', () => {
 
     const k1 = await resolveSignIn(t.deps, 'gitlab', acct({ providerAccountId: '9007', login: 'k1', verifiedEmail: `${KELVIN}im@example.com` }));
     expect(k1!.userId).not.toBe(kim!.userId);
+    // Still signs in as a new user, with its own verified (non-ASCII) email.
     expect(await t.row(k1!.userId)).toMatchObject({ email: `${KELVIN}im@example.com`, emailVerified: true });
 
+    // A stored verified non-ASCII email never matches an ASCII one either, nor an identical non-ASCII one.
     const k2 = await resolveSignIn(t.deps, 'gitlab', acct({ providerAccountId: '9008', login: 'k2', verifiedEmail: 'KIM@example.com' }));
-    expect(k2!.userId).toBe(kim!.userId);
+    expect(k2!.userId).toBe(kim!.userId); // the ASCII user, by ASCII case folding only
     const k3 = await resolveSignIn(t.deps, 'gitlab', acct({ providerAccountId: '9009', login: 'k3', verifiedEmail: `${KELVIN}im@example.com` }));
     expect([kim!.userId, k1!.userId]).not.toContain(k3!.userId);
     expect(await t.accounts(k1!.userId)).toEqual(['gitlab']);

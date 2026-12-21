@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toMyPod } from '@/lib/pods/queries';
 
+// pods.last_scan.safe_browsing is true when Google Safe Browsing matched the site.
 const row = (safeBrowsing: unknown) =>
   ({
     name: 'alice',

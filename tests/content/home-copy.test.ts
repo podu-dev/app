@@ -1,3 +1,4 @@
+/** The home page copy exported for the static site (src/content/site/home), checked as data. Was tests/ui/home-page. */
 import { describe, expect, it } from 'vitest';
 import { HOME } from '@/content/site/home/copy';
 import { HOSTS } from '@/content/site/home/hosts';

@@ -4,8 +4,12 @@ import { loginText, type ProviderLogin } from '@/lib/account/provider-login';
 import { RESERVE_DAYS } from '@/lib/pods/constants';
 import { line, renderMail, type Button, type Fact, type Head, type Quote, type RenderedMail, type Status, type Tone } from './layout';
 
+/** Mail templates: each one an HTML mail and its plain-text version. Pure functions of their fields and the configured origins. */
+
 export type MailContent = RenderedMail;
 
+// Links are built when a mail is made: dashboard pages (My Pods, claim, Admin) on the dashboard origin (AUTH_URL,
+// src/lib/origins.ts); the footer links to the public site.
 const addr = (name: string) => `${name}.podu.dev`;
 const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const dm = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -31,6 +35,7 @@ const pod = (name: string): Head => ({ kind: 'address', value: addr(name) });
 const NO_HEAD: Head = { kind: 'none' };
 const note = (n?: string): Quote | undefined => (n ? { label: 'Note from Podu', text: n } : undefined);
 const reason = (text: string): Quote => ({ label: 'Reason', text });
+/** A user as mails show them: "GitHub @alice" with the provider, "@alice" from a bare login. Plain text, never an icon. */
 export type MailLogin = string | ProviderLogin;
 const who = (w: MailLogin): string => (typeof w === 'string' ? `@${line(w)}` : loginText({ provider: w.provider, login: line(w.login) }));
 const from = (login: MailLogin): Fact => ({ label: 'From', value: who(login) });
@@ -108,6 +113,7 @@ const RELEASE_BODY = {
   },
 } as const;
 
+/** `pending`: the DNS removal was left to the sync (the provider failed), so the records are not gone yet. */
 export const podReleased = (name: string, cause: 'dangling' | 'inactive', opts: { pending?: boolean } = {}) =>
   mail({
     subject: `${addr(name)} has been released`,
@@ -119,6 +125,10 @@ export const podReleased = (name: string, cause: 'dangling' | 'inactive', opts: 
     why: 'pod',
   });
 
+/**
+ * Sent on a claim and on an approved name request (`approved`, with the admin's note). `until`: end of the pointing
+ * clock (RESERVE_DAYS). Only a CNAME or A record stops it.
+ */
 export const podReserved = (name: string, until: Date, opts: { approved?: boolean; note?: string } = {}) =>
   mail({
     subject: `${addr(name)} is yours`,
@@ -139,6 +149,7 @@ export const podReserved = (name: string, until: Date, opts: { approved?: boolea
     why: 'pod',
   });
 
+/** The 7-day and 1-day reminders before an unpointed pod is released. */
 export const reserveReminder = (name: string, daysLeft: number, until: Date) =>
   mail({
     subject: `${days(daysLeft)} left to point ${addr(name)}`,
@@ -150,6 +161,7 @@ export const reserveReminder = (name: string, daysLeft: number, until: Date) =>
     why: 'pod',
   });
 
+/** `pending`: the DNS removal was left to the sync, so the name is not free yet. */
 export const reserveReleased = (name: string, opts: { pending?: boolean } = {}) =>
   mail({
     subject: `${addr(name)} has been released`,
@@ -300,6 +312,7 @@ export const adminSafeBrowsing = (name: string, target: string) =>
 
 const AI_VERDICT: Record<AiCheck['verdict'], string> = { phishing: 'Phishing', suspicious: 'Suspicious', clean: 'Clean', unreadable: 'Unreadable' };
 
+/** The AI page check flagged a pod in its first week. Nothing was changed: a person decides. */
 export const adminAiFlag = (name: string, check: AiCheck) =>
   mail({
     subject: `AI page check flagged ${addr(name)}`,
@@ -329,6 +342,7 @@ export const adminSyncCap = (count: number) =>
     why: 'admin',
   });
 
+/** A shared verification set could not be written because a record set Podu did not create holds the name. */
 export const adminSharedTxtRefused = (label: string) =>
   mail({
     subject: `Shared verification set not written: ${line(label)}.podu.dev`,
@@ -344,6 +358,10 @@ export const adminSharedTxtRefused = (label: string) =>
 
 export type DeskGaveUp = { reportId: number; podName: string | null; lastError: string | null };
 const DESK_LIST_MAX = 20;
+/**
+ * Podu Desk refused reports or decisions for good, or they still failed after 3 days. One mail per delivery run (at
+ * most 20 listed, the rest counted). `lastError` is a short code (http_400, timeout).
+ */
 export const adminDeskGaveUp = (items: DeskGaveUp[]) => {
   const shown = items.slice(0, DESK_LIST_MAX);
   const more = items.length - shown.length;
@@ -369,6 +387,7 @@ export const adminDeskGaveUp = (items: DeskGaveUp[]) => {
   });
 };
 
+/** Podu Desk answered 401 (signature refused). Sent at most once a day; delivery keeps retrying. */
 export const adminDeskUnauthorized = () =>
   mail({
     subject: 'Podu Desk refuses the intake signature',
@@ -381,6 +400,7 @@ export const adminDeskUnauthorized = () =>
     why: 'admin',
   });
 
+/** Owner mail for a ban: the ban, the reason, the pods taken down with it and how to appeal. */
 export const accountBanned = (login: MailLogin, banReason: string, podNames: string[], appeal = 'abuse@podu.dev') =>
   mail({
     subject: 'Your Podu account has been banned',
@@ -397,6 +417,10 @@ export const accountBanned = (login: MailLogin, banReason: string, podNames: str
 const utcTime = (d: Date) =>
   `${day(d)}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' })} UTC`;
 
+/**
+ * To the account's address when a sign-in through another provider was linked to it by the same verified email.
+ * `provider` is the provider's name (GitLab), `login` the username there.
+ */
 export const providerLinked = (provider: string, login: string, at: Date, security = 'security@podu.dev') =>
   mail({
     subject: `${line(provider)} was linked to your Podu account`,
@@ -415,6 +439,7 @@ export const providerLinked = (provider: string, login: string, at: Date, securi
     why: 'account',
   });
 
+/** Admin › Email › Send test mail: fixed text, to MAIL_ADMIN_TO only. */
 export const mailTest = () =>
   mail({
     subject: 'Podu test mail',
@@ -426,6 +451,11 @@ export const mailTest = () =>
     why: 'admin',
   });
 
+/**
+ * To Podu's own address on every new admin session, so a sign-in nobody expected is seen at once. `provider` is the
+ * provider's name (GitHub), `login` the username there. `twoFactorUnknown`: the provider did not say whether
+ * two-factor authentication is on.
+ */
 export const adminSignIn = (provider: string, login: string, at: Date, twoFactorUnknown: boolean, security = 'security@podu.dev') => {
   const who = `${line(provider)} @${line(login)}`;
   return mail({

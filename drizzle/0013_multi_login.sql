@@ -65,4 +65,13 @@ DO $$ BEGIN
     EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated';
   END IF;
 END $$;--> statement-breakpoint
-REVOKE ALL ON FUNCTION admins_guard() FROM PUBLIC;
+REVOKE ALL ON FUNCTION admins_guard() FROM PUBLIC;--> statement-breakpoint
+-- Seed the owner (the owner's GitHub account), only where that user exists (a fresh database has no users yet; the owner adds
+-- the row by hand after the first sign-in there). The permission is switched off again straight after, so it never
+-- reaches a later migration that runs in the same transaction.
+SET LOCAL podu.allow_admin_change = 'on';--> statement-breakpoint
+INSERT INTO admins (provider, provider_account_id, user_id, note)
+SELECT 'github', '108043975', 108043975, 'Owner, seeded 2026-11-25'
+WHERE EXISTS (SELECT 1 FROM users WHERE id = 108043975)
+ON CONFLICT DO NOTHING;--> statement-breakpoint
+SET LOCAL podu.allow_admin_change = 'off';

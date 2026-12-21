@@ -16,12 +16,14 @@ export function GET() {
   });
 }
 
+/** Ask for email (MX) records on one of your pods; an admin approves or refuses by hand. */
 export function POST(req: Request) {
   return guarded(async () => {
     const blocked = csrfBlock(req, { json: true });
     if (blocked) return blocked;
     const user = await sessionUser();
     if (!user) return fail(401, 'Sign in first.');
+    // Early access: email requests open on launch day; admins (the admins table) may test them before.
     if (isPrelaunch() && !(await isAdminUser(getDeps(), user))) return fail(503, MX_OPENS_TEXT);
     const deps = getDeps();
     const limited = await limitByUser(deps, user.id, USER_WRITES);

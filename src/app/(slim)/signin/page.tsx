@@ -29,16 +29,24 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
+/** Auth.js sends errors here (pages.error) as ?error=<code>. Known codes get a sentence; the raw value is never shown. */
 function errorText(code: string | undefined): string | null {
   if (!code) return null;
   if (code === 'AccessDenied') return ACCESS_DENIED_TEXT;
   return "Sign-in didn't work this time. Please try again.";
 }
 
+/**
+ * The dashboard's front door: a night panel about Podu beside the sign-in column, which is
+ * main#main. No header: the panel carries the wordmark. Signed in → straight to the sanitised callbackUrl (or My Pods). Signed out → one
+ * POST form per provider that is turned on ("Sign in with GitHub", "Sign in with GitLab"; src/app/(slim)/signin/actions.ts).
+ * The intro and the account-age rule name the providers that are turned on.
+ */
 export default async function SignInPage({ searchParams }: Props) {
   const [params, user, notice] = await Promise.all([searchParams, sessionUser(), readSignInNotice()]);
   const callbackUrl = safeCallback(first(params.callbackUrl));
   if (user) redirect(callbackUrl);
+  // A refusal's reason comes in the sign-in notice cookie; ?error= (Auth.js's own, newer when present) wins.
   const error = errorText(first(params.error)) ?? (notice ? NOTICE_TEXT[notice] : null);
   const www = publicOrigin();
   const enabled = enabledProviders().map((p) => p.id);

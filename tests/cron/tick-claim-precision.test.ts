@@ -8,6 +8,9 @@ vi.mock('@/auth', () => ({ auth: async () => null }));
 vi.mock('@/lib/deps', () => ({ getDeps: () => null, dnsProvider: () => null, backupStore: () => null }));
 import { createTestDb } from '../helpers/db';
 
+// Postgres keeps microseconds; a JS Date read back from it keeps only milliseconds. A last good run stored with
+// sub-millisecond digits (written by SQL now(), a restore or a manual fix) must not make the claim's "not finished
+// since it was read" check fail for good: the job would answer skipped-busy on every call and never run again.
 let db: Db;
 
 beforeAll(async () => {

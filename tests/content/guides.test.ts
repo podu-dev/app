@@ -16,6 +16,8 @@ import { isDkimSelector, presetForRecord } from '@/lib/pods/txt-presets';
 import { validateHostname, validateTxtValue } from '@/lib/pods/validate';
 import { OWN_PROVIDERS, withoutPickedHosts } from '../helpers/own-providers';
 
+// Guide examples use the documentation range 203.0.113.0/24, which the real IP check (rightly) refuses as not
+// public. Let only that range through here, so the rest of validateRecords still runs on every guide's records.
 vi.mock('@/lib/pods/validate', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/pods/validate')>();
   return {
@@ -52,13 +54,24 @@ const SLUGS = [
   'nameservers',
 ];
 
+/** Any CNAME host on the claim form: buildRecords only cares that it isn't `server`. */
 const SOME_CNAME_HOST = 'netlify';
 
+/** The guides' example login and pod. */
 const CTX = { login: 'alice', podName: 'alice' };
+/**
+ * Guide TXT records that no preset makes (a TXT record is added only by picking what it is for, and
+ * `custom`/`github-org` went). The GitHub organisation guide no longer needs one, so none is left.
+ */
 const NO_PRESET_YET: string[] = [];
 const noPreset = (g: Guide) =>
   g.records.filter((r) => r.type === 'TXT' && !presetForRecord(r.name, r.value, CTX.login)).map((r) => `${g.slug} ${r.name}`);
 
+/**
+ * A guide's records as the edit input buildRecords takes: A records make it an own-server pod, a CNAME a host pod, each
+ * TXT record goes to `txt` as the preset that makes it, a DKIM CNAME to `dkimCname`, MX (only reached through an
+ * approved request) to `mx`. Guides that show only `_x` TXT records get a plain CNAME, as any pod has.
+ */
 function asClaim(g: Guide): ClaimTarget {
   const a = g.records.filter((r) => r.type === 'A').map((r) => r.value);
   const cname = g.records.find((r) => r.type === 'CNAME' && r.name === '@')?.value;
@@ -84,6 +97,7 @@ function asClaim(g: Guide): ClaimTarget {
   };
 }
 
+/** The NS guide's records as stored: NS never goes through buildRecords (only an approved request sets it). */
 const nsRecords = (g: Guide): PodRecords => ({ '@': { NS: g.records.filter((r) => r.type === 'NS').map((r) => r.value) } });
 
 const allText = (g: Guide) => [g.label, g.title, g.summary, g.intro, ...g.setup, ...g.podu, g.https, ...g.troubleshooting].join('\n');

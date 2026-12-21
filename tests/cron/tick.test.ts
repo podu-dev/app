@@ -43,6 +43,7 @@ const at = (iso: string) => {
 };
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
+/** Fake runners: each records its call and answers ok (backup: today's copy complete). */
 function fakes(over: Partial<Record<TickJob, JobRunner>> = {}): Partial<Record<TickJob, JobRunner>> {
   const out: Partial<Record<TickJob, JobRunner>> = {};
   for (const job of TICK_JOBS) {
@@ -173,6 +174,7 @@ describe('tick: due rules', () => {
     const done = { lastOkAt: new Date('2027-03-01T02:10:00Z'), lastSummary: { ok: true, status: 'exists', day: '2027-03-01' } };
     expect(isDue('backup', done, new Date('2027-03-01T02:59:59Z'))).toBe(true);
     expect(isDue('backup', done, new Date('2027-03-01T03:00:00Z'))).toBe(false);
+    // Yesterday's copy reported today (just after midnight) does not count as today's.
     const late = { lastOkAt: new Date('2027-03-01T00:20:00Z'), lastSummary: { ok: true, status: 'complete', day: '2027-02-28' } };
     expect(isDue('backup', late, new Date('2027-03-01T05:00:00Z'))).toBe(true);
     expect(isDue('sync', ok('2027-03-01T10:00:00Z'), new Date('2027-03-01T10:00:00Z'))).toBe(true);
@@ -183,6 +185,7 @@ describe('tick: due rules', () => {
     expect(isDue('backup', run('skipped-budget'), new Date('2027-03-01T03:05:00Z'))).toBe(true);
     expect(isDue('backup', run('skipped-budget'), new Date('2027-03-01T23:55:00Z'))).toBe(true);
     for (const final of ['uploaded', 'not-allowed', 'not-connected', 'error']) expect(isDue('backup', run(final), new Date('2027-03-01T03:05:00Z')), final).toBe(false);
+    // Yesterday's skipped OneDrive step does not keep today's backup due before its window.
     const old = { lastOkAt: new Date('2027-02-28T23:00:00Z'), lastSummary: { ok: true, status: 'exists', day: '2027-02-28', onedrive: 'skipped-budget' } };
     expect(isDue('backup', old, new Date('2027-03-01T01:00:00Z'))).toBe(false);
   });
@@ -222,6 +225,7 @@ describe('tick: backup', () => {
     const store = h.store as FakeBackupStore;
     completeOn(store, '2027-02-28');
     let stall = true;
+    // Time runs out before the first chunk write of the first run.
     store.beforeBatch = (n) => {
       if (stall && n === 1) elapsed = 10 * TICK_BUDGET_MS;
     };
@@ -229,6 +233,7 @@ describe('tick: backup', () => {
     let r = await tick(real());
     expect(r.status).toBe(200);
     expect(r.body.jobs.backup).toMatchObject({ status: 'ran', summary: { status: 'partial', day: '2027-03-01', stale: false } });
+    // Out of tick budget: the rest waits for the next tick and records nothing.
     expect(statuses(r.body)).toMatchObject({ inactive: 'skipped-budget', release: 'skipped-budget', scan: 'skipped-budget' });
     expect(await row('inactive')).toBeUndefined();
     stall = false;
@@ -424,11 +429,13 @@ describe('claimJob', () => {
   it('claims a new job and a finished one; refuses one finished by another call since it was read', async () => {
     expect(await claimJob(db, 'scan', T, null)).toBe(true);
     await seed('release', { lastStartedAt: new Date('2027-03-01T09:54:00Z'), lastOkAt: okAt });
+    // Read before that run finished (no good run seen): another call has done it since.
     expect(await claimJob(db, 'release', T, null)).toBe(false);
     expect(await claimJob(db, 'release', T, new Date(okAt.getTime() - 1))).toBe(false);
     expect((await row('release'))?.lastStartedAt?.toISOString()).toBe('2027-03-01T09:54:00.000Z');
     expect(await claimJob(db, 'release', T, okAt)).toBe(true);
     expect((await row('release'))?.lastStartedAt?.toISOString()).toBe(T.toISOString());
+    // Now held: a second claim fails until the run ends or the hold runs out.
     expect(await claimJob(db, 'release', new Date(T.getTime() + 1000), okAt)).toBe(false);
     expect(await claimJob(db, 'release', new Date(T.getTime() + 90_001), okAt)).toBe(true);
   });
@@ -448,6 +455,7 @@ describe('tick: real jobs and bookkeeping', () => {
     expect(statuses(r.body)).toEqual({ sync: 'ran', backup: 'ran', inactive: 'ran', release: 'ran', scan: 'ran' });
     expect(JSON.stringify(r.body)).not.toMatch(PERSONAL);
     const all = await db.select().from(cronRuns);
+    // The backup's OneDrive step keeps its own row (mail is not set up here: its final word for today).
     expect(all.find((x) => x.job === 'backup_onedrive')?.lastSummary).toEqual({ day: '2027-03-01', status: 'not-connected' });
     expect(r.body.jobs.backup.summary).toMatchObject({ status: 'complete', onedrive: 'not-connected' });
     const rows = all.filter((x) => x.job !== 'backup_onedrive');
@@ -470,6 +478,7 @@ describe('tick: real jobs and bookkeeping', () => {
     expect(drift(await runTick(h.deps as never, { elapsedMs: () => elapsed, runners: realSync() }))).toBe('not-due');
     at('2027-03-01T10:35:00Z');
     const url = new URL('https://dash.podu.dev/api/cron/tick?drift=1');
+    // The fake provider has no drift planner: a due drift answers 'skipped'.
     expect(drift(await runTick(h.deps as never, { elapsedMs: () => elapsed, runners: realSync(), url }))).toBe('skipped');
     at('2027-03-01T11:00:00Z');
     expect(drift(await runTick(h.deps as never, { elapsedMs: () => elapsed, runners: realSync() }))).toBe('skipped');

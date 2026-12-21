@@ -3,6 +3,9 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import type { MyPod } from '@/lib/pods/queries';
 import { txtRows } from '@/lib/pods/txt-presets';
 
+// Removing a live DNS record (a TXT row, a shared _vercel value) asks first, in the shared
+// ConfirmDialog (destructive, no typed confirmation). Cancel sends nothing and puts focus back on the Remove button.
+
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }), usePathname: () => '/pods/alice' }));
 
@@ -24,6 +27,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const button = (name: string) => screen.getByRole('button', { name });
+/** Click like a browser: the button takes focus first (the dialog returns focus to whatever had it). */
 const press = (name: string) => {
   const b = button(name);
   b.focus();

@@ -11,6 +11,7 @@ import { createTestDb } from '../helpers/db';
 import { FakeBackupStore } from '../helpers/backup-store';
 import { NOW } from './helpers';
 
+/** Edge cases: retention under long outages, and a run that outlives its lease. */
 const DAY = NOW.toISOString().slice(0, 10);
 const at = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
 let db: Db;
@@ -18,7 +19,7 @@ let store: FakeBackupStore;
 
 beforeEach(async () => {
   db = await createTestDb();
-  await db.delete(announcements);
+  await db.delete(announcements); // the migration's seed rows: the chunk counts below are of users only
   store = new FakeBackupStore();
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -29,11 +30,15 @@ const complete = () => [...store.snapshots.values()].filter((s) => s.status === 
 describe('retention under failures', () => {
   it('20 failed nights never delete anything; the first good night keeps itself (never zero snapshots)', async () => {
     await db.insert(users).values({ id: 1, login: 'a', ghCreatedAt: NOW });
+    // 14 good nights, from 34 to 21 days ago.
     for (let n = 34; n >= 21; n--) expect(await runBackup({ db, now: () => at(n) }, store)).toMatchObject({ status: 'complete' });
     expect(complete()).toHaveLength(14);
+    // 20 nights where the store fails on every chunk write.
     store.failWhen = (s) => s.sql === SQL.putChunk;
     for (let n = 20; n >= 1; n--) expect(await runBackup({ db, now: () => at(n) }, store)).toEqual({ ok: false, error: 'store' });
     expect(complete()).toHaveLength(14);
+    // Recovery: today completes. Retention is by count: the 13 newest old copies stay with today;
+    // only the oldest complete day goes, plus 19 stale writing days (yesterday's is kept).
     store.failWhen = undefined;
     const r = await runBackup({ db, now: () => NOW }, store);
     expect(r).toMatchObject({ status: 'complete', removedDays: 20 });
@@ -50,6 +55,7 @@ describe('retention under failures', () => {
       expect(r).toMatchObject({ status: 'partial', remaining: 1, stale: true });
     }
     expect(complete()).toEqual([]);
+    // 21 abandoned 'writing' days with all their chunks: never cleaned while no night completes.
     expect(store.snapshots.size).toBe(21);
     expect(store.chunks.size).toBe(21 * 8);
   });
@@ -61,13 +67,14 @@ describe('a run that outlives its lease', () => {
     const late = new Date(NOW.getTime() + BACKUP_LEASE_MS + 1000);
     let bResult: unknown;
     let stalled = false;
+    // A's store: before A's first chunk write, A "stalls" past its lease; meanwhile data changes and B runs fully.
     const aStore: BackupStore = {
       execute: (s) => store.execute(s),
       batch: async (stmts: BackupStmt[]) => {
         if (!stalled && stmts[0]?.sql === SQL.putChunk) {
           stalled = true;
           await db.update(users).set({ login: 'renamed' }).where(eq(users.id, 100_000));
-          await db.delete(users).where(gte(users.id, 102_000));
+          await db.delete(users).where(gte(users.id, 102_000)); // B has fewer chunks than A
           bResult = await runBackup({ db, now: () => late }, store, { owner: 'B' });
         }
         return store.batch(stmts);
@@ -77,6 +84,7 @@ describe('a run that outlives its lease', () => {
     const a = await runBackup({ db, now: () => NOW }, aStore, { owner: 'A' });
     expect(bResult).toMatchObject({ status: 'complete', tables: { users: 2000 }, chunks: 4 });
     expect(a).toEqual({ ok: true, status: 'busy', day: DAY, stale: false });
+    // No A-owned chunk write ever landed.
     const aPuts = store.log.filter((l) => l.sql === SQL.putChunk && l.args.at(-1) === 'A');
     expect(aPuts.length).toBeGreaterThan(0);
     const snap = store.snapshots.get(DAY)!;
@@ -90,8 +98,8 @@ describe('a run that outlives its lease', () => {
     await db.insert(users).values(Array.from({ length: 4200 }, (_, i) => ({ id: 100_000 + i, login: `u${i}`, ghCreatedAt: NOW })));
     let checks = 0;
     expect(await runBackup({ db, now: () => NOW }, store, { elapsedMs: () => (checks++ < 1 ? 0 : 1e9) })).toMatchObject({ status: 'partial', written: 8 });
-    await db.delete(users).where(eq(users.id, 100_250));
-    await db.delete(users).where(gte(users.id, 103_100));
+    await db.delete(users).where(eq(users.id, 100_250)); // shifts every chunk from 0 on
+    await db.delete(users).where(gte(users.id, 103_100)); // 3099 rows → 7 chunks: stored chunk 7 must be dropped
     const r = await runBackup({ db, now: () => NOW }, store);
     expect(r).toMatchObject({ status: 'complete', chunks: 7, dropped: 1, tables: { users: 3099 } });
     const snap = store.snapshots.get(DAY)!;

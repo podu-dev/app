@@ -8,6 +8,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => h.pathname }));
 import { Sidebar } from '@/components/dash/sidebar';
 import { CrumbBar } from '@/components/dash/crumb-bar';
 
+/** Everything the chrome draws sits in a landmark (axe "region"; the sidebar is an <aside>). */
 async function regionViolations() {
   const r = await axe.run(document.body, { runOnly: ['region'] });
   return r.violations.flatMap((v) => v.nodes.map((n) => n.target.join(' ')));

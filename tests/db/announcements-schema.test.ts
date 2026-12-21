@@ -1,3 +1,4 @@
+/** announcements (migration 0012): the two seed rows and the table's checks. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { asc } from 'drizzle-orm';
 import type { Db } from '@/db/client';

@@ -1,3 +1,7 @@
+/**
+ * A DNS refusal that comes back after a later update with the same token has landed never gives back the slot
+ * the later update took, and never undoes its address.
+ */
 import { beforeAll, expect, it, vi } from 'vitest';
 vi.mock('@/lib/deps', () => ({ getDeps: () => null }));
 vi.mock('@/auth', () => ({ auth: async () => null }));

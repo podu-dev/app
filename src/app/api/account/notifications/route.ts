@@ -7,6 +7,7 @@ import { getDeps } from '@/lib/deps';
 export const dynamic = 'force-dynamic';
 
 const bodySchema = z.strictObject({ notifyHealth: z.boolean() });
+// A person flips this a few times at most; a script toggling it in a loop only fills the audit log.
 const NOTIFY_LIMIT: Limit = {
   bucket: 'account-notify',
   windows: [
@@ -17,6 +18,15 @@ const NOTIFY_LIMIT: Limit = {
 };
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
+/**
+ * PATCH /api/account/notifications { notifyHealth: boolean }: the signed-in user turns health alert emails on or off.
+ * Same-origin JSON only, counted per user, strict body. Reminders and decisions always go, so they are not settings.
+ *   200 { ok: true, notifyHealth }
+ *   400 { error }  bad body (any other key, or not a boolean)
+ *   401 / 403 { error }  not signed in / CSRF
+ *   404 { error }  the account row is gone
+ *   429 { error }  too many changes (Retry-After)
+ */
 export function PATCH(req: Request) {
   return guarded(async () => {
     const blocked = csrfBlock(req, { json: true });

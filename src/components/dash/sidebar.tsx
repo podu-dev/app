@@ -13,13 +13,16 @@ import s from './dash.module.css';
 
 type Props = {
   viewer: DashViewer;
+  /** null when the count query failed: the labels show without numbers and the meter is left out. */
   counts: DashCounts | null;
   guidesUrl: string;
   signOutAction: () => void | Promise<void>;
 };
 
+/** At most this many slots in the "Pods used" meter; a larger personal limit draws one continuous bar. */
 const MAX_SLOTS = 30;
 
+/** "Pods used": one slot per pod the user may have, the used ones in pea. */
 function PodsUsed({ used, limit }: { used: number; limit: number }) {
   const left = Math.max(0, limit - used);
   const slots = limit > 0 && limit <= MAX_SLOTS;
@@ -47,6 +50,13 @@ function PodsUsed({ used, limit }: { used: number; limit: number }) {
   );
 }
 
+/**
+ * The sidebar for everyone, on the dark night ground: the wordmark and the collapse button, the green Claim a pod
+ * button, My Pods (count), Requests (open count) and Account, the "Pods used" meter, the Admin and Site groups for
+ * admins only, and at the foot Host guides and the account button with its menu (Sign out). Collapsed on wide screens
+ * it keeps the icons (side-toggle.tsx). On phones the same sidebar is a dark band at the top: wordmark, account button
+ * and Claim a pod, with every section in one row that scrolls sideways.
+ */
 export function Sidebar({ viewer, counts, guidesUrl, signOutAction }: Props) {
   const pathname = usePathname() ?? '';
   const userCount = (href: string): { count?: number; unit?: string } => {

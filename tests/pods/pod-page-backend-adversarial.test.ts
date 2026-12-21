@@ -1,3 +1,7 @@
+/**
+ * Adversarial checks for the pod page backend: data that must never reach the owner's pod page, and
+ * Check now answers that must not tell someone else's pod from no pod.
+ */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDb } from '../helpers/db';
 import { auditLog, pods, rateLimits, users } from '@/db/schema';
@@ -50,10 +54,14 @@ describe('pod page detail never carries other people, admin notes or provider te
       createdAt: created,
     });
     await db.insert(auditLog).values([
+      // Previous lifetime of the name.
       { userId: OTHER.id, actor: OTHER.login, action: 'claim', podName: 'reused', after: { records: { '@': { CNAME: 'old-owner.example.com' } } }, createdAt: new Date(created.getTime() - 5 * DAY) },
+      // Admin action in this lifetime with a private note and the admin's login in the JSON.
       { userId: ADMIN.id, actor: ADMIN.login, action: 'takedown', podName: 'reused', before: { note: 'PRIVATE-ADMIN-NOTE' }, after: { reason: 'report', note: 'PRIVATE-ADMIN-NOTE', by: ADMIN.login }, createdAt: new Date(created.getTime() + DAY) },
       { userId: ADMIN.id, actor: ADMIN.login, action: 'restore', podName: 'reused', after: { note: 'PRIVATE-ADMIN-NOTE' }, createdAt: new Date(created.getTime() + DAY + 1000) },
+      // A row in this lifetime written by another user (should never happen, but must not show if it does).
       { userId: OTHER.id, actor: OTHER.login, action: 'update', podName: 'reused', after: { host: 'x', records: { '@': { CNAME: 'other-user-target.example.com' } } }, createdAt: new Date(created.getTime() + 2000) },
+      // Provider error text in a failed update.
       { userId: OWNER.id, actor: OWNER.login, action: 'update_failed', podName: 'reused', after: { error: 'RAW-PROVIDER-ERROR key=SUPERSECRET' }, createdAt: new Date(created.getTime() + 3000) },
     ]);
     const d = await getMyPodDetail(h.deps as never, OWNER, 'reused', { journaled: false });

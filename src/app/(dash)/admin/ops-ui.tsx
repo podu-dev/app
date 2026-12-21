@@ -2,6 +2,12 @@ import { Badge, type BadgeTone } from '@/components/ui/badge';
 import type { CronState } from '@/lib/admin/health';
 import s from './ops.module.css';
 
+/**
+ * Shared pieces of the Admin operations pages: the page frame with its heading, a pod address, times,
+ * and the cron state badge. Server components; no client code.
+ */
+
+/** An admin page: one h1, an optional line under it and actions on the right. */
 export function AdminPage({ title, sub, actions, children }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className={s.page}>
@@ -17,6 +23,7 @@ export function AdminPage({ title, sub, actions, children }: { title: string; su
   );
 }
 
+/** "alice.podu.dev" with the name in the pea colour (design .addr). */
 export function Addr({ name, md }: { name: string; md?: boolean }) {
   return (
     <span className={md ? `${s.addr} ${s.addrMd}` : s.addr}>
@@ -28,6 +35,7 @@ export function Addr({ name, md }: { name: string; md?: boolean }) {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/** "1 Mar 2027, 12:00 UTC" (UTC, so server and screen agree), or "–" for none. */
 export function stamp(iso: string | null): string {
   if (!iso) return '–';
   const d = new Date(iso);
@@ -35,6 +43,7 @@ export function stamp(iso: string | null): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${iso.slice(11, 16)} UTC`;
 }
 
+/** A time as text with the full date in a <time> element for assistive tech and hover. */
 export function When({ iso, text }: { iso: string | null; text?: string }) {
   if (!iso) return <span className={s.muted}>–</span>;
   return (
@@ -59,6 +68,7 @@ export function CronBadge({ state }: { state: CronState }) {
   );
 }
 
+/** A section with an h2 and an optional link or action on the right. */
 export function Section({ id, title, aside, children }: { id: string; title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className={s.section} aria-labelledby={id}>
@@ -73,6 +83,7 @@ export function Section({ id, title, aside, children }: { id: string; title: str
   );
 }
 
+/** A panel with a heading bar (design .panel + .panel-head). */
 export function Panel({ id, title, aside, children, foot }: { id: string; title: string; aside?: React.ReactNode; children: React.ReactNode; foot?: React.ReactNode }) {
   return (
     <section className={s.panel} aria-labelledby={id}>
@@ -91,17 +102,20 @@ export function Panel({ id, title, aside, children, foot }: { id: string; title:
 const DAY_FMT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const DAY_YEAR_FMT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
+/** A date in a table: "22 Nov" this year, "22 Nov 2025" otherwise (UTC). */
 export function dayText(iso: string, now: Date): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '–';
   return d.getUTCFullYear() === now.getUTCFullYear() ? DAY_FMT.format(d) : DAY_YEAR_FMT.format(d);
 }
 
+/** "22 Nov 2026" (UTC). */
 export const fullDay = (iso: string) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '–' : DAY_YEAR_FMT.format(d);
 };
 
+/** A labelled date box for a filter form (the label is shown: a bare date box says nothing). */
 export function DateField({ label, name, defaultValue }: { label: string; name: string; defaultValue: string }) {
   return (
     <label className={s.dateField}>

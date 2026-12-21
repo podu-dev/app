@@ -3,17 +3,27 @@ import type { HttpsProblem } from '@/lib/net/reach';
 import type { ClaimTarget } from '@/lib/pods/records';
 import type { TxtPresetId } from '@/lib/pods/txt-presets';
 
+/**
+ * One host the pod page's Point it section knows (the hosts of the www guides, plus `other`). The host is recognised
+ * from the value typed (src/lib/pods/recognise-host.ts); its hint and guide then show under the field.
+ */
 export type ClaimHost = {
   id: ClaimTarget['host'];
+  /** The host's guide page (`/guides/<guide>`), the same as the home page's HOSTS. None for `other`: it links to /guides. */
   guide?: GuideSlug;
   label: string;
+  /** The record it creates. */
   type: 'CNAME' | 'A';
+  /** An example value: what the host's guide shows (the field's placeholder for `other` and `server`). */
   placeholder: string;
   hint: string;
+  /** The "Next step" text on the live panel. */
   next: string;
+  /** The verification TXT preset this host asks for, if any: the TXT picker starts on it. */
   verify?: TxtPresetId;
 };
 
+/** Vercel checks its TXT value at _vercel.podu.dev, which no pod owns: the pod page adds it to the shared set. */
 const VERCEL_TXT = 'If Vercel asks for a TXT record on _vercel.podu.dev, add the value it shows under Verification on this page.';
 
 export const CLAIM_HOSTS: readonly ClaimHost[] = [
@@ -22,7 +32,9 @@ export const CLAIM_HOSTS: readonly ClaimHost[] = [
     guide: 'vercel',
     label: 'Vercel',
     type: 'CNAME',
+    // Each project has its own value; this is the example from Vercel's docs.
     placeholder: 'd1d4fc829fe7bc7c.vercel-dns-017.com',
+    // A `_vercel` TXT would land on _vercel.<pod>, but Vercel checks _vercel.podu.dev: the pod page adds it to that shared set.
     hint: `Copy the value Vercel shows under Settings › Domains. Each project has its own; older projects use cname.vercel-dns.com. ${VERCEL_TXT}`,
     next: 'Open your project, go to Settings › Domains and add this address. Vercel issues HTTPS on its own.',
   },
@@ -160,12 +172,14 @@ export const CLAIM_HOSTS: readonly ClaimHost[] = [
     guide: 'own-server',
     label: 'Own server',
     type: 'A',
+    // 203.0.113.0/24 is the documentation range (RFC 5737), never a real server.
     placeholder: '203.0.113.10',
     hint: 'One public IPv4 address, or two separated by a comma. Install a certificate yourself: .dev only works over HTTPS.',
     next: 'Add this address to your web server and get a certificate, for example with sudo certbot --nginx.',
   },
 ];
 
+/** Check now: why HTTPS failed, one plain sentence per reason (src/lib/net/reach.ts). */
 export const HTTPS_PROBLEM_TEXT: Record<HttpsProblem, string> = {
   'name-mismatch': 'The HTTPS certificate is for another name. Usually your host hasn’t added this address yet.',
   expired: 'The HTTPS certificate has expired. Your host needs to renew it.',
@@ -175,11 +189,17 @@ export const HTTPS_PROBLEM_TEXT: Record<HttpsProblem, string> = {
   other: 'HTTPS didn’t work, and we couldn’t tell why.',
 };
 
+/** Said while the certificate is still missing or for another name, within this long of pointing the pod. */
 export const HTTPS_SETTLING = 'Your host may need a few minutes to set up HTTPS.';
 export const HTTPS_SETTLING_MS = 30 * 60_000;
 
 const hostNext = (id: ClaimHost['id']): string => CLAIM_HOSTS.find((h) => h.id === id)!.next;
 
+/**
+ * Check now: the next step at the host for each HTTPS reason it can help with. Every host has a row, so the pod page
+ * and the guides (src/content/site/guides/hosts.ts, whose menu names these use) say the same thing. Where the Point it
+ * "Next step" already says what to do, it is reused as is.
+ */
 export const HTTPS_STEPS: Record<ClaimHost['id'], Partial<Record<HttpsProblem, string>>> = {
   vercel: { 'name-mismatch': hostNext('vercel'), untrusted: 'Vercel issues the certificate once the domain shows as valid in Settings › Domains.' },
   netlify: { 'name-mismatch': hostNext('netlify'), untrusted: 'Check the certificate under Domain management › HTTPS.' },

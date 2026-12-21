@@ -41,6 +41,7 @@ beforeEach(async () => {
   err = vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
+  // No token, upload URL, file name, address or row value in any log line.
   for (const l of logged(err)) {
     for (const s of [...SECRETS, 'UPLOAD-SECRET', 'upload.example.test', 'podu-db-', 'Podu backups', 'phishing', 'school club']) expect(l).not.toContain(s);
   }
@@ -155,7 +156,7 @@ describe('OneDrive: when it does nothing', () => {
   it('no files permission (no stored scopes, or mail scopes only): not-allowed with no Graph call', async () => {
     for (const s of [null, 'Mail.Send User.Read openid profile']) {
       await db.delete(mailConnection);
-      await connect(s, new Date(NOW.getTime() + MIN));
+      await connect(s, new Date(NOW.getTime() + MIN)); // even with a token due for refresh
       const fd = fakeDrive();
       expect((await run(fd)).status).toBe('not-allowed');
       expect(fd.calls).toHaveLength(0);
@@ -210,6 +211,7 @@ describe('OneDrive: prune keeps the newest 14 copies', () => {
     const kept = fd.names().filter((n) => /^podu-db-\d{4}-\d{2}-\d{2}\.json\.gz$/.test(n) && n !== file('2026-01-02'));
     expect(kept).toEqual([...Array.from({ length: 13 }, (_, i) => file(day(i))), NAME].sort());
     for (const n of [...others, file('2026-01-02')]) expect(fd.names()).toContain(n);
+    // The list followed every next link, and every delete went to /me/drive/items/<id>.
     expect(fd.calls.filter((c) => c.url.includes(':/children')).length).toBeGreaterThan(1);
     for (const c of fd.calls.filter((x) => x.method === 'DELETE')) expect(c.url).toMatch(/^https:\/\/graph\.microsoft\.com\/v1\.0\/me\/drive\/items\/old\d+$/);
   });
@@ -230,6 +232,7 @@ describe('OneDrive: prune keeps the newest 14 copies', () => {
     ];
     expect(pruneList(items, '2027-03-01', 2)).toEqual([f(file('2027-02-27')).id]);
     expect(pruneList(items, '2027-03-01', 0)).toEqual([f(file('2027-02-28')).id, f(file('2027-02-27')).id]);
+    // Future-named copies never push today's file out.
     const future = [f(file('2099-01-01')), f(file('2099-01-02')), f(file('2027-03-01'))];
     expect(pruneList(future, '2027-03-01', 1)).toEqual([f(file('2099-01-01')).id]);
   });

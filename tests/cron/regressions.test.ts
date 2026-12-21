@@ -31,6 +31,7 @@ describe('cron regressions', () => {
     const orig = dns.applyPod.bind(dns);
     vi.spyOn(dns, 'applyPod').mockImplementation(async (id, name, sets) => {
       await orig(id, name, sets);
+      // A takedown lands while the PUT is in flight (its DNS delete ran before the PUT).
       await db.update(pods).set({ status: 'suspended' }).where(eq(pods.id, id));
     });
     await runSync(deps, { drift: true });

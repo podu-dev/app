@@ -1,3 +1,8 @@
+/**
+ * scripts/sql/app-role.sql: the podu_app role reads and writes the app's tables but can only read admins. PGlite runs
+ * as a superuser and enforces table and sequence privileges after SET ROLE, which is what these tests check. It can't
+ * test a real login with the password or the Supabase pooler.
+ */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
@@ -6,9 +11,10 @@ import { createTestDbAt } from '../helpers/db';
 const SCRIPT = readFileSync('scripts/sql/app-role.sql', 'utf8');
 const UNDO = readFileSync('scripts/sql/app-role-undo.sql', 'utf8');
 const withPassword = SCRIPT.replace("'CHANGE-ME-choose-a-password'", "'test-only-password-0123456789'");
-const OWNER = 100000001;
+const OWNER = 108043975;
 const HASH = (ch: string) => ch.repeat(64);
 
+/** Runs SQL as podu_app; returns the error message or null. The role is always reset afterwards. */
 async function asApp(c: PGlite, q: string): Promise<string | null> {
   try {
     await c.exec(`SET ROLE podu_app; ${q}`);
@@ -21,6 +27,7 @@ async function asApp(c: PGlite, q: string): Promise<string | null> {
   }
 }
 const one = async <T>(c: PGlite, q: string) => (await c.query<T>(q)).rows[0];
+/** The rows podu_app can see in a table. */
 async function countAs(c: PGlite, table: string): Promise<number> {
   await c.exec('SET ROLE podu_app');
   try {
@@ -80,6 +87,7 @@ describe('app-role.sql', () => {
     expect(await asApp(c, `drop trigger admins_guard_rows on admins`)).toMatch(/must be owner|permission denied/);
     expect(await asApp(c, `alter table admins disable trigger all`)).toMatch(/must be owner|permission denied/);
     expect(await asApp(c, `create table sneaky (id int)`)).toMatch(/permission denied/);
+    // podu_app is a member of no other role. (SET ROLE itself can't be tested here: PGlite's session user is a superuser.)
     expect(await one(c, `select count(*)::int as n from pg_auth_members m join pg_roles r on r.oid = m.member where r.rolname = 'podu_app'`)).toEqual({ n: 0 });
   });
 
@@ -100,7 +108,9 @@ describe('app-role.sql', () => {
       ),
     ).toBeNull();
     expect(await one(c, `select u.login, (u.id >= 1000000000000000) as local from users u join provider_accounts p on p.user_id = u.id where p.provider = 'gitlab'`)).toEqual({ login: 'gl-user-2', local: true });
+    // An admin session for an account not in admins is refused by the key, whoever writes it.
     expect(await asApp(c, `insert into admin_sessions (token_hash, provider, provider_account_id, expires_at) values ('${HASH('b')}', 'github', '77', now())`)).toMatch(/foreign key/);
+    // No setval: ids can't be moved.
     expect(await asApp(c, `select setval('users_local_id_seq', 1000000000000000)`)).toMatch(/permission denied/);
   });
 
@@ -119,9 +129,11 @@ describe('app-role.sql', () => {
         and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname and p.policyname = 'podu_app_all')`),
     ).toEqual({ n: 0 });
     expect(await one(c, `select cmd, roles::text from pg_policies where tablename = 'admins' and policyname = 'podu_app_all'`)).toEqual({ cmd: 'SELECT', roles: '{podu_app}' });
+    // The policy lets rows through; the grants still refuse every write to admins.
     expect(await countAs(c, 'admins')).toBe(1);
     for (const q of [`insert into admins (provider, provider_account_id, user_id, note) values ('github', '77', 77, 'me')`, `update admins set note = 'x'`, `delete from admins`])
       expect(await asApp(c, `BEGIN; SET LOCAL podu.allow_admin_change = 'on'; ${q}; COMMIT;`), q).toMatch(/permission denied/);
+    // A later table with row level security on (as every migration must leave it) is closed until the script runs again.
     await c.exec(`create table later_rls (id bigserial primary key, v text); alter table later_rls enable row level security; insert into later_rls (v) values ('owner row')`);
     const seen = () => countAs(c, 'later_rls');
     expect(await seen()).toBe(0);

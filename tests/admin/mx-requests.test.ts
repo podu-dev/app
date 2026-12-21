@@ -19,6 +19,7 @@ beforeEach(() => {
   deps = makeDeps(db);
 });
 
+/** A pod on A records whose DNS is really in the fake provider. */
 async function mkServerPod(userId: number, over: Parameters<typeof mkPod>[2] = {}) {
   const p = await mkPod(db, userId, { host: 'server', records: A, ...over });
   await deps.dns.applyPod(p.id, p.name, [
@@ -91,7 +92,7 @@ describe('MX requests: approve', () => {
 
   it('re-checks at decision time: pod moved to a CNAME, taken down, owner banned, decided, missing (nothing written)', async () => {
     const u = await mkUser(db);
-    const moved = await mkPod(db, u.id);
+    const moved = await mkPod(db, u.id); // on a CNAME now
     const r1 = await mkMx(moved.id);
     expect(await approveMxRequest(deps, ADMIN, r1.id, '')).toEqual({ ok: false, status: 409, error: 'This pod no longer points at A records, so MX records cannot sit next to it.' });
     const down = await mkPod(db, u.id, { host: 'server', records: A, status: 'suspended' });

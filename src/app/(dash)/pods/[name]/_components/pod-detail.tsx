@@ -31,6 +31,7 @@ import { LAUNCH_DATE_TEXT } from '@/lib/launch';
 import s from './pod.module.css';
 
 export type SectionId = 'overview' | 'point' | 'records' | 'email' | 'nameservers' | 'verification' | 'activity' | 'public' | 'danger';
+/** Section names: the public guides quote them, so they change only together with the guides. */
 export const SECTION_TITLE: Record<SectionId, string> = {
   overview: 'Overview',
   point: 'Point it',
@@ -43,6 +44,10 @@ export const SECTION_TITLE: Record<SectionId, string> = {
   danger: 'Danger zone',
 };
 
+/**
+ * Which sections a pod's page has. A taken-down pod is read-only (overview, activity, public record); a pod being
+ * released shows only its status and activity. Every other state gets the whole domain-management page.
+ */
 export function sectionsFor(key: PodDetail['pod']['state']['key']): SectionId[] {
   if (key === 'suspended') return ['overview', 'activity', 'public'];
   if (key === 'deleting') return ['overview', 'activity'];
@@ -56,6 +61,7 @@ const requestEntries = <T extends { status: RequestEntry['status']; createdAt: s
 
 const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
+/** A side section: a panel of its own. */
 function SideSection({ id, children }: { id: SectionId; panel?: boolean; children: React.ReactNode }) {
   return (
     <PodPanel id={id} title={SECTION_TITLE[id]}>
@@ -64,6 +70,15 @@ function SideSection({ id, children }: { id: SectionId; panel?: boolean; childre
   );
 }
 
+/**
+ * One pod's page: the address as the heading with its state, pointing clock and Copy;
+ * a jump list of the sections; Overview and Point it across the page; then DNS records, Email, Nameservers and
+ * Verification beside Activity and the Public record; the Danger zone last. Every section has an id for deep links
+ * (/pods/<name>#records). All data comes from the server; the client parts are the forms. The chrome's breadcrumb
+ * names the pod (PageCrumb), so the page has no breadcrumb of its own. `login` is the user's GitHub login, which
+ * GitHub Pages names its TXT record after ('' without a linked GitHub account). `availability` says whether this user
+ * can send email (MX) and NS requests now (early access, banned); when not, those sections show why instead of a button.
+ */
 export function PodDetailView({
   detail,
   login,
@@ -77,6 +92,7 @@ export function PodDetailView({
   now: Date;
   siteUrl: string;
   availability: { mx: RequestAvailability; ns: RequestAvailability };
+  /** The dashboard's host name, for the router settings of automatic IP updates. */
   dashHost?: string;
 }) {
   const { pod } = detail;
@@ -90,9 +106,12 @@ export function PodDetailView({
   const records: RecordItem[] = detail.records.map((r) => ({ name: r.name, type: r.type, value: r.value, syncKind: r.sync.kind, syncText: syncLabel(r.sync) }));
   const hostVerify = CLAIM_HOSTS.find((h) => h.id === pod.host)?.verify;
   const verifyTxt = pod.txt.filter((t) => t.preset && txtPreset(t.preset)?.group === 'verify');
+  // The API takes a `_vercel` value for any pointed or reserved pod, but it is mostly for Vercel: up front for a Vercel
+  // or reserved pod (or while it has values), otherwise tucked under "Other hosts".
   const vercelUpFront = pod.host === 'vercel' || reserved || pod.sharedTxt.length > 0;
   const at = pod.records['@'] ?? {};
   const address = `${pod.name}.podu.dev`;
+  // Email and Nameservers collapse to one line while their requests are closed (early access) and nothing was asked.
   const mxLater = availability.mx.kind === 'prelaunch' && detail.mx.length === 0 && !at.MX?.length;
   const nsLater = availability.ns.kind === 'prelaunch' && detail.ns.length === 0 && !delegated;
   const clock = reserved
@@ -199,6 +218,7 @@ export function PodDetailView({
               unpointed={reserved}
               initialPreset={hostVerify}
             />
+            {/* Closed for now (early access) and nothing asked yet: one short panel for both, the details on request. */}
             {mxLater && nsLater ? (
               <PodPanel
                 id="email"

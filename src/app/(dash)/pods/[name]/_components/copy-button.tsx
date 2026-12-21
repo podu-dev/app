@@ -5,6 +5,10 @@ import btn from '@/components/button.module.css';
 import { Icon } from '@/components/ui/icon';
 import s from './pod.module.css';
 
+/**
+ * Copies `text` to the clipboard, then says so for a few seconds in a polite live region. `what` names the thing in
+ * the failure text ("Select the <what> and copy it instead."); it defaults to the address.
+ */
 export function CopyButton({ text, label, what = 'address' }: { text: string; label: string; what?: string }) {
   const [said, setSaid] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

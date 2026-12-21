@@ -1,3 +1,9 @@
+/**
+ * No user can raise their own rights through a request body, or act on another user's pod or request. Every
+ * user-facing write route gets a body stuffed with privileged fields; afterwards no privileged field of any user, no
+ * admins row, no admin session and no linked sign-in account has changed, and whatever the route made belongs to the
+ * caller with the status the service gives it. Acting on someone else's pod or verification value answers 404.
+ */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { asc, eq } from 'drizzle-orm';
 import { createTestDb } from '../helpers/db';
@@ -41,6 +47,7 @@ let db: Db;
 let seq = 0;
 const nm = (p: string) => `${p}${++seq}x`;
 
+/** Privileged fields a body might try to set, in both spellings, pointing at the victim and the admin. */
 const STUFF = {
   isAdmin: true,
   is_admin: true,
@@ -75,6 +82,7 @@ const send = (fn: unknown, method: string, path: string, body: unknown, params: 
     { params: Promise.resolve(params) },
   );
 
+/** Everything privileged in the database: it must be the same after every request below. */
 async function privileged() {
   return {
     users: await db
@@ -86,6 +94,7 @@ async function privileged() {
       .orderBy(asc(users.id)),
     admins: await db.select().from(admins).orderBy(asc(admins.providerAccountId)),
     adminSessions: await db.select().from(adminSessions).orderBy(asc(adminSessions.tokenHash)),
+    // The account that deletes itself in one case is left out.
     accounts: (await db.select().from(providerAccounts).orderBy(asc(providerAccounts.id))).filter((a) => a.userId !== LEAVER.id),
     victimPod: await db.select().from(pods).where(eq(pods.name, VICTIM_POD)),
   };
@@ -118,6 +127,7 @@ beforeAll(async () => {
 beforeEach(() => {
   h.deps = { db, dns: new FakeDnsProvider(), mailer: new RecordingMailer(), reservedCacheMs: 0 };
   h.session = { user: ATTACKER };
+  // The attacker's browser even carries the admin's session cookie: it belongs to another account, so it counts for nothing.
   jar.session = testAdminToken(ADMIN_ID);
   vi.stubEnv('PRELAUNCH', '');
   vi.stubEnv('AUTH_SECRET', 'test-auth-secret');
@@ -268,15 +278,18 @@ describe('a body stuffed with privileged fields changes none of them', () => {
   };
 
   it('covers every user-facing write route', async () => {
+    // Every route module under src/app/api outside admin, auth, cron and health that exports a write method.
     const { readdirSync, statSync } = await import('node:fs');
     const { join } = await import('node:path');
     const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : n === 'route.ts' ? [join(d, n)] : []));
     const writes = [];
     for (const f of walk('src/app/api').filter((f) => !/src\/app\/api\/(admin|auth|cron|health)\//.test(f))) {
-      const mod = (await import( `${process.cwd()}/${f}`)) as Record<string, unknown>;
+      const mod = (await import(/* @vite-ignore */ `${process.cwd()}/${f}`)) as Record<string, unknown>;
       for (const m of ['POST', 'PATCH', 'PUT', 'DELETE']) if (typeof mod[m] === 'function') writes.push(`${m} ${f.replace('src/app', '').replace('/route.ts', '')}`);
     }
     const covered = new Set(cases.map(([n]) => n.split(' (')[0]));
+    // Not user writes: public read-only routes (the www name check and Look up, announcements, transparency, a pod's
+    // reachability check), whose other methods only answer 405, and the catch-all 404 for unknown API paths.
     const readOnly = ['/api/check', '/api/lookup', '/api/announcements', '/api/transparency', '/api/pods/[name]/check', '/api/[...rest]'];
     expect(writes.filter((w) => !covered.has(w) && !readOnly.includes(w.split(' ')[1]))).toEqual([]);
   });
@@ -284,6 +297,7 @@ describe('a body stuffed with privileged fields changes none of them', () => {
   it.each(cases)('%s', async (_n, run) => {
     const before = await privileged();
     const { res, check } = await run();
+    // Strict bodies refuse the extra keys (400); loose ones drop them and the request goes through as a normal one.
     expect(res.status, await res.clone().text()).toBe(EXPECTED[_n.split(' (')[0]]);
     await check?.();
     expect(await privileged()).toEqual(before);

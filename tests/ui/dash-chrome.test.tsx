@@ -219,6 +219,7 @@ describe('AccountMenu', () => {
     menu({ viewer: { ...USER, signIn: { provider: 'gitlab', login: 'octo-gl' } } });
     const button = screen.getByRole('button', { name: 'Account menu for octo-gl (GitLab)' });
     expect(button).toHaveAttribute('title', 'GitLab @octo-gl');
+    // The badge still comes from the account login.
     expect(button.querySelector('[data-avatar]')).toHaveTextContent(/^O$/);
     fireEvent.click(button);
     const mark = document.querySelector('svg[data-provider]')!;

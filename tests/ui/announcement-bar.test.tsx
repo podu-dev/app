@@ -60,6 +60,7 @@ describe('AnnouncementBar', () => {
     expect(text).toBeDefined();
     expect(text).not.toHaveAttribute('aria-hidden');
     expect(text.className).toMatch(/body/);
+    // Visually hidden by default (phones), shown from the wide layout up.
     expect(css).toMatch(/\.body\s*\{[^}]*clip/);
     expect(css).toMatch(/@media \(min-width: 820px\)[\s\S]*\.body\s*\{[^}]*position: static/);
   });

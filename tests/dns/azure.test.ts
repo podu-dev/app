@@ -143,6 +143,8 @@ describe('AzureDnsProvider', () => {
   });
 
   it('sends a TXT value longer than 255 characters as consecutive strings of at most 255, and reads it back joined', async () => {
+    // Azure REST takes each TXT string separately, 255 characters at most:
+    // https://learn.microsoft.com/en-us/azure/dns/dns-zones-records
     const long = Array.from({ length: 600 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('');
     const m = mock();
     await mk(m).applyPod(7, 'alice', [
@@ -215,6 +217,7 @@ describe('AzureDnsProvider', () => {
     const m = mock({
       pages: [{ value: [rs('alice', 'CNAME', '7'), rs('_old.alice', 'TXT', '7'), rs('malice', 'CNAME', '9'), rs('alice', 'MX', null)] }],
     });
+    // MX untagged at a needed name would refuse; so only need name 'alice' -> use A: conflicts with untagged MX
     await expect(mk(m).applyPod(7, 'alice', [{ relativeName: 'alice', type: 'A', values: ['203.0.113.1'] }])).rejects.toThrow('Name is held by a record Podu does not manage');
     expect(m.writes()).toEqual([]);
     const m2 = mock({ pages: [{ value: [rs('alice', 'CNAME', '7'), rs('_old.alice', 'TXT', '7'), rs('malice', 'CNAME', '9'), rs('www', 'A', null)] }] });
@@ -444,6 +447,7 @@ describe('AzureDnsProvider', () => {
     await expect(mk(m2, { dryRun: true }).deletePod(7)).rejects.toMatchObject({ message: 'DNS dry run: not applied', retryable: true });
     expect(m2.writes()).toEqual([]);
     expect(info.mock.calls).toEqual([['[dns dry-run] DELETE CNAME/alice']]);
+    // A dry run with nothing to change has nothing left unapplied.
     await mk(mock({ pages: [{ value: [rs('bob', 'CNAME', '8')] }] }), { dryRun: true }).deletePod(7);
   });
 

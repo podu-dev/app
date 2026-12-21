@@ -14,6 +14,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/**
+ * The abuse report form: where the public site's "Report a pod" links go
+ * (`/report?pod=<name>`). Public on the dashboard (no sign-in; reCAPTCHA guards it). `?pod=` prefills the pod when it
+ * is a valid name. Static: the prefill happens after load, and the header's "Sign in" is the same for everyone
+ * (sign-in sends a signed-in visitor straight on to My Pods).
+ */
 export default function ReportPage() {
   return (
     <SlimChrome
@@ -52,6 +58,7 @@ export default function ReportPage() {
             </>
           }
         >
+          {/* /report#report (links from the public site and the policies) lands on the form, not on the notes beside it. */}
           <div id={R.id} className={s.anchor}>
             <ReportFormFromUrl />
           </div>

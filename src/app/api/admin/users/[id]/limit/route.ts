@@ -1,11 +1,13 @@
 import { adminAction, adminOnlyMethod, limitBody, routeId } from '@/lib/admin/route';
 import { setPodLimit } from '@/lib/pods/limits';
 
+/** Set a personal pod limit (0–100), or null for the default; reason required. */
 export const POST = adminAction(limitBody, async (deps, admin, body, { id }: { id: string }) => {
   const userId = routeId(id);
   return userId === null ? null : setPodLimit(deps, admin, userId, body.limit, body.reason);
 });
 
+// Every other method: 404 for non-admins (the route isn't advertised), 405 for an admin.
 export const GET = adminOnlyMethod;
 export const PUT = adminOnlyMethod;
 export const PATCH = adminOnlyMethod;

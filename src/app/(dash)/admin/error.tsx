@@ -5,6 +5,10 @@ import { useRouter } from 'next/navigation';
 import { ErrorState } from '@/components/ui/states';
 import s from './ops.module.css';
 
+/**
+ * An admin page failed to render (the database is down, say). The error itself is never shown: it may hold internal
+ * detail. The words don't name the admin area either. Try again refetches the server data and re-renders.
+ */
 export default function AdminError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const router = useRouter();
   const retry = () =>

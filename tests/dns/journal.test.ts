@@ -16,11 +16,13 @@ describe('journalKey', () => {
   });
 });
 
+/** A fake clock shared by a test and its journal; `tick` moves it forward. */
 function fakeClock(start = Date.parse('2027-01-01T00:00:00Z')) {
   let t = start;
   return { now: () => new Date(t), tick: (ms: number) => { t += ms; } };
 }
 type Clock = ReturnType<typeof fakeClock>;
+/** Rows without `writtenAt`, for comparing contents. */
 const bare = (rows: JournalRow[]): JournalRow[] => rows.map(({ podId, type, name, value }) => ({ podId, type, name, value }));
 
 const stores: [string, (clock?: Clock) => Promise<DnsJournal>][] = [
@@ -113,7 +115,7 @@ describe.each(stores)('%s', (_label, make) => {
     await j.record([a(1), a(1, 'bob')]);
     clock.tick(1_000);
     const cut = clock.now();
-    await j.record([a(1, 'bob'), a(1, 'carol')]);
+    await j.record([a(1, 'bob'), a(1, 'carol')]); // bob re-asserted at the cut-off, carol new
     clock.tick(1_000);
     const removed = await j.dropIfOlder([a(1), { type: 'A', name: 'BOB', value: '203.0.113.5' }, a(1, 'carol'), a(1, 'nobody')], cut);
     expect(removed).toBe(1);
@@ -131,6 +133,8 @@ describe('DbJournal without a database call for empty input', () => {
   });
 });
 
+// Simulates a parallel writer committing the same key between DbJournal.record's read and its insert:
+// the rival row is inserted on the same transaction just before record's own insert runs.
 function racingDb(db: Db, rival: JournalRow): Db {
   return new Proxy(db, {
     get(target, prop, receiver) {

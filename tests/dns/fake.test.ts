@@ -13,6 +13,7 @@ describe('FakeDnsProvider', () => {
     expect(d.sets).toEqual([{ relativeName: 'alice', type: 'CNAME', values: ['b.vercel.app'], podId: 1 }]);
   });
 
+
   it('refuses protected names (www, _vercel, selector1._domainkey, a.x._domainkey.alice) and writes nothing', async () => {
     const d = new FakeDnsProvider();
     await expect(d.applyPod(1, 'www', [cname('www')])).rejects.toMatchObject({ message: 'Protected name', retryable: false });

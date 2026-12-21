@@ -11,11 +11,20 @@ import { actorOf, adminAudit, clockOf, deleteDns, err, requiredNote, type AdminR
 import { accountLogin } from '@/lib/account/sign-ins';
 
 const ABUSE = 'abuse@podu.dev';
+/**
+ * Transparency codes (the monthly transparency counts group takedowns by after.reason): 'report' for a takedown from an abuse
+ * report, 'admin' for one by pod name without a report, 'ban' for the other pods of a banned owner. Free text goes in
+ * after.note.
+ */
 type TakedownCode = 'report' | 'admin' | 'ban';
 type PodRow = typeof pods.$inferSelect;
 type Done = { suspended: { id: number; name: string }[]; owner: { id: number; login: string }; banned: boolean; name: string };
 type Queued = (OutboxRow | undefined)[];
 
+/**
+ * Suspends one pod with its `takedown` audit row, inside the caller's transaction. Conditional on the pod not being
+ * suspended already. The row is dated no earlier than the pod, so the public history (bounded by created_at) shows it.
+ */
 async function suspendInTx(tx: Tx, now: Date, admin: SessionUser, pod: PodRow, code: TakedownCode, note: string, report: number | null): Promise<boolean> {
   const [row] = await tx
     .update(pods)
@@ -30,6 +39,7 @@ async function suspendInTx(tx: Tx, now: Date, admin: SessionUser, pod: PodRow, c
   return true;
 }
 
+/** Bans a locked user row and suspends every pod of theirs that isn't suspended yet. `already` = pods this action took down first. */
 async function banInTx(tx: Tx, now: Date, admin: SessionUser, userId: number, note: string, already: PodRow[]): Promise<PodRow[]> {
   await tx.update(users).set({ bannedAt: now, banReason: note }).where(eq(users.id, userId));
   const rest = await tx.select().from(pods).where(and(eq(pods.userId, userId), ne(pods.status, 'suspended'))).orderBy(asc(pods.id)).for('update');
@@ -40,6 +50,7 @@ async function banInTx(tx: Tx, now: Date, admin: SessionUser, userId: number, no
   return done;
 }
 
+/** After the commit: DNS removal for each suspended pod (a failure is stored as dns_error; the sync removes leftovers), then the owner's mail. */
 async function finish(deps: Deps, done: Done, note: string): Promise<void> {
   const now = clockOf(deps);
   for (const p of done.suspended) {
@@ -54,6 +65,11 @@ async function finish(deps: Deps, done: Done, note: string): Promise<void> {
 
 export type TakedownInput = { reportId?: number; podName?: string; note: string; ban: boolean };
 
+/**
+ * Take down a pod (from a report, or by name). The pod is suspended, every open report for its
+ * name is actioned, and with `ban` the owner is banned and all their pods suspended: all in one transaction with the
+ * audit rows. DNS removal and the owner's mail follow the commit and never fail the action.
+ */
 export async function takedown(deps: Deps, admin: SessionUser, input: TakedownInput): Promise<AdminResult> {
   const n = requiredNote(input.note);
   if ('ok' in n) return n;
@@ -81,6 +97,7 @@ export async function takedown(deps: Deps, admin: SessionUser, input: TakedownIn
       .set({ status: 'actioned', decidedBy: actorOf(admin), decisionNote: n.note, resolvedAt: now })
       .where(and(eq(abuseReports.podName, pod.name), eq(abuseReports.status, 'open')))
       .returning({ id: abuseReports.id });
+    // Podu Desk learns the decision on every report this closed (same transaction; delivered after the commit).
     const desk: Queued = [];
     for (const r of actioned.sort((a, b) => a.id - b.id)) desk.push(...(await queueStatus(tx, r.id, 'taken_down', n.note, now)));
     const suspended = [pod, ...others].map((p) => ({ id: p.id, name: p.name }));
@@ -92,6 +109,7 @@ export async function takedown(deps: Deps, admin: SessionUser, input: TakedownIn
   return { ok: true };
 }
 
+/** Admin › Users: ban a user (reason required) and suspend all their pods; one mail with the reason and the appeal route. */
 export async function banUser(deps: Deps, admin: SessionUser, userId: number, reason: string): Promise<AdminResult> {
   const n = requiredNote(reason);
   if ('ok' in n) return n;
@@ -108,6 +126,7 @@ export async function banUser(deps: Deps, admin: SessionUser, userId: number, re
   return { ok: true };
 }
 
+/** Clears the ban. Pods stay suspended until each is restored or released. */
 export async function unbanUser(deps: Deps, admin: SessionUser, userId: number, reason: string): Promise<AdminResult> {
   const n = requiredNote(reason);
   if ('ok' in n) return n;
@@ -122,6 +141,7 @@ export async function unbanUser(deps: Deps, admin: SessionUser, userId: number, 
   });
 }
 
+/** Closes a report without action; Podu Desk gets a `dismissed` status (queued in the same transaction). */
 export async function dismissReport(deps: Deps, admin: SessionUser, reportId: number, note: string): Promise<AdminResult> {
   const n = requiredNote(note);
   if ('ok' in n) return n;
@@ -142,6 +162,7 @@ export async function dismissReport(deps: Deps, admin: SessionUser, reportId: nu
 export type AdminReport = {
   id: number;
   podName: string;
+  /** Null when no pod has that name (any more). */
   podStatus: string | null;
   owner: string | null;
   reason: string;
@@ -154,6 +175,7 @@ export type AdminReport = {
   resolvedAt: string | null;
 };
 
+/** Admin › Reports: open first, then newest (100). */
 export async function listReports(deps: Pick<Deps, 'db'>): Promise<AdminReport[]> {
   const rows = await deps.db
     .select({ r: abuseReports, podStatus: pods.status, owner: users.login })

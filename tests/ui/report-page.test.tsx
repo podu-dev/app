@@ -24,6 +24,7 @@ describe('/report (public on the dashboard: no sign-in, reCAPTCHA)', () => {
     expect(d.body.textContent).toContain("You don't need an account. Reports stay private.");
     expect((d.getElementById('r-pod') as HTMLInputElement).value).toBe('');
     expect(d.body.textContent).toContain('abuse@podu.dev');
+    // The line links to how reports are handled, never to GitHub.
     expect(d.querySelector('a[href="https://www.podu.dev/abuse#what-happens"]')?.textContent).toBe('what happens after you report');
     expect(d.querySelector('a[href*="github.com"]')).toBeNull();
     expect([...d.querySelectorAll('aside h2')].at(-1)?.textContent).toBe('Prefer email?');

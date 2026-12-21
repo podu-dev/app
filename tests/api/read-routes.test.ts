@@ -126,6 +126,7 @@ describe('POST /api/reports', () => {
   });
   it('6th report from one IP in an hour: 429; failed reCAPTCHA does not count; another IP is fine; IP stored only as a hash', async () => {
     h.recaptcha = { ok: false, score: 0.1 };
+    // 4 + 5 + 1 attempts stay within the route's 10 attempts per minute (tests/api/route-limits.test.ts covers that one).
     for (let i = 0; i < 4; i++) expect((await report({ ...good, podName: `ipr-bot${i}` }, { ip: '203.0.113.50' })).status).toBe(400);
     h.recaptcha = { ok: true, score: 0.9 };
     for (let i = 0; i < 5; i++) expect((await report({ ...good, podName: `ipr-${i}` }, { ip: '203.0.113.50' })).status).toBe(201);

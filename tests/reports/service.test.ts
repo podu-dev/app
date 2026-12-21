@@ -14,6 +14,7 @@ beforeAll(async () => {
   deps = { db, dns: new FakeDnsProvider() };
 });
 const ok = { podName: 'rep-one', reason: 'phishing' as const, details: 'Looks like a fake login page.' };
+// A fresh caller key per call, so the per-pod tests are not limited by the per-IP limit.
 let caller = 0;
 const run = (o: Record<string, unknown>, key = `caller-${++caller}`, d: Deps = deps) =>
   createAbuseReport(d, { ...ok, ...o } as Parameters<typeof createAbuseReport>[1], key);
@@ -51,6 +52,7 @@ describe('createAbuseReport', () => {
   it('the per-pod 429 says when the oldest counted report leaves the hour (retryAfter, whole seconds)', async () => {
     const at = (iso: string): Deps => ({ ...deps, now: () => new Date(iso) });
     for (let i = 0; i < 5; i++) expect(await run({ podName: 'rep-wait' }, undefined, at(`2031-01-01T10:0${i}:00.000Z`))).toEqual({ ok: true });
+    // The 5th newest was sent at 10:00:00, so a slot frees at 11:00:00.
     expect(await run({ podName: 'rep-wait' }, undefined, at('2031-01-01T10:20:00.500Z'))).toMatchObject({ status: 429, retryAfter: 2400 });
   });
   it('old reports fall out of the window', async () => {
@@ -63,6 +65,7 @@ describe('createAbuseReport: per-IP and global limits', () => {
   const PER_IP = { ok: false, status: 429, error: "You've sent several reports in the last hour. Try again later or email abuse@podu.dev.", retryAfter: 3300 };
   const GLOBAL = { ok: false, status: 429, error: "We're getting a lot of reports right now. Please email abuse@podu.dev.", retryAfter: 3600 };
   const at = (iso: string): Deps => ({ ...deps, now: () => new Date(iso) });
+  /** Hits stored for bucket+key in the hour window starting at `hour`. */
   const countFor = async (bucket: string, key: string, hour: string) =>
     (await db.select().from(rateLimits).where(and(eq(rateLimits.bucket, bucket), eq(rateLimits.key, key), eq(rateLimits.windowStart, new Date(hour))))).reduce(
       (n, r) => n + r.hits,
@@ -97,6 +100,7 @@ describe('createAbuseReport: per-IP and global limits', () => {
     const d = at('2030-01-03T10:00:00.000Z');
     for (let i = 0; i < 200; i++) expect(await run({ podName: `glob-${i}` }, `g-${Math.floor(i / 5)}`, d)).toEqual({ ok: true });
     expect(await countFor('report-all:3600', 'global', '2030-01-03T10:00:00.000Z')).toBe(200);
+    // g-0 already sent 5: refused per IP before the global count is touched.
     expect(await run({ podName: 'glob-x' }, 'g-0', d)).toEqual({ ...PER_IP, retryAfter: 3600 });
     expect(await countFor('report-all:3600', 'global', '2030-01-03T10:00:00.000Z')).toBe(200);
     expect(await run({ podName: 'glob-last' }, 'g-fresh', d)).toEqual(GLOBAL);

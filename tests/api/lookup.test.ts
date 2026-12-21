@@ -35,6 +35,7 @@ beforeAll(async () => {
     description: 'private note',
     dnsError: 'secret detail',
   });
+  // A GitLab-first owner who linked a GitHub account later, under another login.
   await db.insert(users).values({ id: 78, login: 'gl-ann', ghCreatedAt: new Date('2020-01-01'), email: 'ann@example.com' });
   await db.insert(providerAccounts).values([
     { userId: 78, provider: 'gitlab', providerAccountId: '501', login: 'gl-ann', accountCreatedAt: new Date('2020-01-01') },
@@ -42,6 +43,7 @@ beforeAll(async () => {
   ]);
   await db.insert(pods).values({ name: 'annpod', userId: 78, host: 'vercel', records: { '@': { CNAME: 'cname.vercel-dns.com' } }, status: 'active' });
 });
+// Turnstile off here (tests/api/www-apis.test.ts covers Turnstile, CORS and methods for both APIs).
 beforeEach(() => {
   vi.stubEnv('TURNSTILE_SECRET', '');
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -57,6 +59,7 @@ describe('POST /api/lookup', () => {
     expect(r.status).toBe(200);
     expect(r.headers.get('cache-control')).toBe('no-store');
     expect(await r.json()).toMatchObject({ name: 'readme', pod: { name: 'readme', owner: 'z****', ownerProvider: 'github', status: 'live' } });
+    // The full username never leaves the API.
     expect(JSON.stringify(await (await lookup('readme', '203.0.113.9')).json())).not.toContain('zed');
   });
 

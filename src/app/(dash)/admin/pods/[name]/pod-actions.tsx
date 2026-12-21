@@ -8,6 +8,7 @@ import { call } from '@/app/(dash)/pods/[name]/_components/pod-api';
 import { ResyncButton } from '../../dns/resync-button';
 import s from '../../ops.module.css';
 
+/** The services' rule (requiredNote in src/lib/admin/common.ts): 3–500 characters. */
 const NOTE = { min: 3, max: 500, required: true } as const;
 const REASONS: Record<Kind, ReasonField> = {
   takedown: { label: 'Reason (sent to the owner)', hint: 'Required, 3 to 500 characters. The owner gets it by email.', ...NOTE },
@@ -23,6 +24,11 @@ const DONE: Record<Exclude<Kind, 'release'>, string> = {
   restore: 'Restored. Its records are going back into DNS.',
 };
 
+/**
+ * The actions on an admin pod page, through the existing admin APIs (each audit-logged): Re-sync (no reason, it only
+ * retries the owner's own records), Take down and Restore (a reason each), Release (a reason and the pod's name
+ * typed). After a release the pod is gone, so the page goes back to the list with a note.
+ */
 export function PodActions({ name, resync, takedown, restore, release }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState<Kind | null>(null);

@@ -28,6 +28,7 @@ const connect = async (grantedScopes: string | null, accessExpiresAt = new Date(
   await seedConnected(db, key, { accessExpiresAt });
   await db.update(mailConnection).set({ grantedScopes, lastOkAt: new Date(NOW.getTime() - 60 * MIN) }).where(eq(mailConnection.id, 1));
 };
+/** The mail row fields a OneDrive failure must never touch. */
 const mailFacts = async () => {
   const r = (await readConnection(db))!;
   return { status: r.status, lastOkAt: r.lastOkAt, lastErrorAt: r.lastErrorAt, lastErrorCode: r.lastErrorCode, connectedAt: r.connectedAt, mailbox: r.mailbox, connectedBy: r.connectedBy, updatedAt: r.updatedAt };

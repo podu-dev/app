@@ -21,6 +21,7 @@ const run = (req: Request) =>
     basePath: '/api/auth',
   });
 
+/** Every Set-Cookie header of a response, split into name and attributes. */
 function cookies(res: Response) {
   return res.headers.getSetCookie().map((line) => {
     const [pair, ...attrs] = line.split(';').map((s) => s.trim());
@@ -28,6 +29,7 @@ function cookies(res: Response) {
   });
 }
 
+/** What a browser requires of a __Host- cookie: Secure, Path=/, no Domain. Plus HttpOnly and SameSite=Lax. */
 function expectHostCookies(list: ReturnType<typeof cookies>) {
   expect(list.length).toBeGreaterThan(0);
   for (const c of list) {
@@ -42,6 +44,7 @@ function expectHostCookies(list: ReturnType<typeof cookies>) {
 
 const token = (name: string, t: Record<string, unknown>) => encode({ token: t, secret: SECRET, salt: name });
 
+/** The signed-in user Auth.js reads from the cookies (GET /api/auth/session), or null. */
 async function sessionOf(cookie: string): Promise<{ id: number; login: string } | null> {
   const res = await run(new Request(`${DASH}/api/auth/session`, { headers: { cookie } }));
   expect(res.status).toBe(200);
@@ -92,6 +95,7 @@ describe('Auth.js cookies over https (AUTH_URL https): __Host- names, host-only'
     const list = cookies(res);
     expect(list.map((c) => c.name)).toEqual(expect.arrayContaining(['__Host-authjs.pkce.code_verifier', '__Host-authjs.callback-url']));
     expectHostCookies(list);
+    // PKCE / state keep Auth.js's 15-minute lifetime.
     expect(list.find((c) => c.name === '__Host-authjs.pkce.code_verifier')!.attrs.some((a) => a.startsWith('max-age=900') || a.startsWith('expires='))).toBe(true);
   });
 

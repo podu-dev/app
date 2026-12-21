@@ -2,20 +2,32 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { DAY_RE, RestoreRefused, revive, type BackupCountsByTable, type LoadedSnapshot } from './restore';
 import { BACKUP_SHAPE_VERSION, BACKUP_TABLE_NAMES, BACKUP_TABLES, READABLE_SHAPE_VERSIONS, sha256, tablesOfVersion, type BackupTableName, type SnapshotData, type SnapshotRow } from './tables';
 
+/**
+ * One backup day as a single file: gzip of the JSON
+ * `{ format: 'podu-backup', shapeVersion, day, createdAt, counts, sha256, tables }`, where `tables` holds the same rows
+ * the off-site store keeps (timestamps as ISO strings) and `sha256` is over the canonical JSON of `tables` (the tables
+ * in backup order). The nightly OneDrive copy is this file; loadSnapshotFile reads it back for a restore.
+ */
+
 export const BACKUP_FILE_FORMAT = 'podu-backup';
+/** Exactly a backup file's name, nothing before or after it. */
 export const BACKUP_FILE_RE = /^podu-db-\d{4}-\d{2}-\d{2}\.json\.gz$/;
+/** A gunzipped file larger than this is refused (far above any real backup). */
 export const MAX_FILE_JSON_BYTES = 512 * 1024 * 1024;
 
+/** `podu-db-YYYY-MM-DD.json.gz` for a valid day; throws for anything else, so no other text reaches a file name. */
 export function backupFileName(day: string): string {
   if (!DAY_RE.test(day)) throw new RestoreRefused('bad-day', 'The day must be YYYY-MM-DD');
   return `podu-db-${day}.json.gz`;
 }
 
+/** The canonical JSON of the tables a day carries: backup order, rows as stored. */
 const canonicalTables = (tables: Partial<Record<BackupTableName, unknown>>, names: readonly BackupTableName[]): string =>
   JSON.stringify(Object.fromEntries(names.map((n) => [n, tables[n]])));
 
 export type BackupFile = { name: string; body: Buffer; sha256: string; counts: BackupCountsByTable };
 
+/** The file for `day` from a snapshot read (readSnapshot). Every backed-up table is carried. */
 export function buildBackupFile(data: SnapshotData, day: string, createdAt: Date): BackupFile {
   const name = backupFileName(day);
   const tablesJson = canonicalTables(data, BACKUP_TABLE_NAMES);
@@ -30,6 +42,12 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const sameKeys = (o: Record<string, unknown>, names: readonly string[]) => Object.keys(o).sort().join() === [...names].sort().join();
 const corrupt = (message: string) => new RestoreRefused('corrupt', message);
 
+/**
+ * Reads and checks a downloaded backup file: gzip, the format, a data shape this code reads, the day, exactly the
+ * tables of that version, one count per table, the checksum over the tables and every table's row count. Anything
+ * else → RestoreRefused. Returns the same shape a restore from the store uses (restoreSnapshot), so it restores the
+ * same way. Pure: reads nothing but the bytes given.
+ */
 export function loadSnapshotFile(buf: Uint8Array): LoadedSnapshot {
   let text: string;
   try {

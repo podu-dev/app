@@ -9,6 +9,7 @@ import { RowActions } from '@/components/ui/row-actions';
 import { call } from '@/app/(dash)/pods/[name]/_components/pod-api';
 import s from '../ops.module.css';
 
+/** The services' rules: notes 3–500 (requiredNote), the limit reason 3–200 and the limit 0–100 (setPodLimit). */
 const NOTE = { min: 3, max: 500, required: true } as const;
 const BAN_REASON: ReasonField = { label: 'Reason (sent to the user)', hint: 'Required, 3 to 500 characters. They get it by email with how to appeal.', ...NOTE };
 const UNBAN_REASON: ReasonField = { label: 'Reason (kept in the audit log)', hint: 'Required, 3 to 500 characters.', ...NOTE };
@@ -23,6 +24,10 @@ type Ctx = { target: LimitTarget | null; open: (t: LimitTarget, opener: HTMLElem
 const LimitCtx = createContext<Ctx | null>(null);
 const PANEL_ID = 'limit-panel';
 
+/**
+ * Holds which user's pod limit is being changed ("Change pod limit for @user" under the table).
+ * Wrap the table and <LimitPanel/> in it.
+ */
 export function LimitEditor({ children }: { children: React.ReactNode }) {
   const [target, setTarget] = useState<LimitTarget | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -41,6 +46,7 @@ export function LimitEditor({ children }: { children: React.ReactNode }) {
   return <LimitCtx.Provider value={ctx}>{children}</LimitCtx.Provider>;
 }
 
+/** Parses the limit box: '' = the default (null), else a whole number 0–100. */
 export function parseLimit(raw: string): { ok: true; limit: number | null } | { ok: false } {
   const t = raw.trim();
   if (t === '') return { ok: true, limit: null };
@@ -48,6 +54,7 @@ export function parseLimit(raw: string): { ok: true; limit: number | null } | { 
   return { ok: true, limit: Number(t) };
 }
 
+/** The pod limit form for the chosen user; nothing while no one is chosen. Focus moves into it when it opens. */
 export function LimitPanel() {
   const ctx = useContext(LimitCtx);
   const router = useRouter();
@@ -173,6 +180,11 @@ export function LimitPanel() {
 type Kind = 'ban' | 'unban' | 'delete';
 type RowProps = { user: LimitTarget & { banned: boolean } };
 
+/**
+ * One user's row actions as icon buttons (each named in full, "Ban @alice", with a short tooltip): Change limit (opens
+ * the panel), Ban or Lift ban, and Delete for an account with no pods that isn't banned. Nothing here changes who is an
+ * admin: that is set in the database by the owner only.
+ */
 export function UserActions({ user }: RowProps) {
   const ctx = useContext(LimitCtx);
   const router = useRouter();

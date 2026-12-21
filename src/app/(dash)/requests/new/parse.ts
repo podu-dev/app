@@ -9,8 +9,13 @@ const lines = (text: string) =>
     .map((l) => l.trim())
     .filter(Boolean);
 
+/** A line with a priority and a host ("10 mx.example.com"); just a host is priority 10. */
 const MX_LINE = /^(\S+)(?:\s+(\S+))?$/;
 
+/**
+ * The MX box: one record per line, priority first. Normalised as the API does (lower case, no trailing dot), then the
+ * shared rules (1–5 records, priority 0–65535, a host name) with the API's own messages.
+ */
 export function parseMxLines(text: string): Parsed<MxEntry[]> {
   const out: MxEntry[] = [];
   for (const l of lines(text)) {
@@ -23,6 +28,7 @@ export function parseMxLines(text: string): Parsed<MxEntry[]> {
   return v.ok ? { ok: true, value: out } : { ok: false, error: v.error };
 }
 
+/** The NS box: one nameserver per line, normalised, then the shared rules (2–6, different, host names). */
 export function parseNsLines(text: string): Parsed<string[]> {
   const out = lines(text).map(canonicalHost);
   const v = validateNameservers(out);

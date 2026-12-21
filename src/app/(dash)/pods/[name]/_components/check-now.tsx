@@ -10,8 +10,14 @@ import { checkPod, type CheckResult } from './pod-api';
 import s from './pod.module.css';
 
 type LineInput = Pick<CheckResult, 'resolves' | 'reaches' | 'https'> & Partial<Pick<CheckResult, 'httpsProblem'>>;
+/** `host`: the pod's host id, for its next step. `settling`: the pod was pointed within the last 30 minutes. */
 type LineContext = { host?: string | null; settling?: boolean };
 
+/**
+ * The result of a check in plain words. `reaches` null: not checked (own nameservers). A .dev address needs HTTPS, so
+ * an answer over plain HTTP alone is a problem, never live. When HTTPS fails: why, then the host's next step for that
+ * reason if it has one.
+ */
 export function checkLines(r: LineInput, ctx: LineContext = {}): string[] {
   const lines = [r.resolves ? 'The address resolves in DNS.' : 'The address doesn’t resolve in DNS yet.'];
   if (r.reaches === null) return lines;
@@ -29,6 +35,12 @@ export function checkLines(r: LineInput, ctx: LineContext = {}): string[] {
 
 type Shown = { result: CheckResult; host: string | null; checkedAt: number };
 
+/**
+ * Check now: asks the server to resolve the pod's address and contact it (POST /api/pods/<name>/check). Nothing is
+ * stored; the regular check keeps its own schedule. The result shows next to the button until the page reloads.
+ * After Point it saves, it runs once by itself (auto-check.ts), through the same route and limits; a refusal then
+ * (the hourly limit, say) shows nothing, since nobody pressed the button.
+ */
 export function CheckNow({ name, host = null }: { name: string; host?: string | null }) {
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState<Shown | null>(null);
@@ -49,6 +61,7 @@ export function CheckNow({ name, host = null }: { name: string; host?: string | 
     [name, host],
   );
   useEffect(() => {
+    // Takes a waiting request (removing it), so a re-run of this effect never checks twice.
     const take = () => {
       const req = takeAutoCheck(name);
       if (req) void run({ host: req.host });

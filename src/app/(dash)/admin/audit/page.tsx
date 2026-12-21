@@ -22,8 +22,10 @@ const GROUP_OPTIONS = [{ value: 'all', label: 'All kinds' }, ...AUDIT_GROUPS.map
 const href = (q: AuditQuery, page: number) =>
   query('/admin/audit', { actor: q.actor, group: q.group === 'all' ? undefined : q.group, pod: q.pod, from: q.from, to: q.to, page: page === 1 ? undefined : page });
 
+/** "22 Nov 14:05" in UTC, from the full stamp. */
 const short = (iso: string) => stamp(iso).replace(/ \d{4},/, '').replace(' UTC', '');
 
+/** Admin › Audit log: who did what to which pod or user, in plain words, filtered and paged. */
 export default async function AdminAuditPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   await requireAdminPage(pathWithQuery('/admin/audit', sp));
@@ -48,6 +50,7 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: S
             </Link>
           )}
         </Toolbar>
+        {/* Dates are rarely needed: closed unless a date is set. */}
         <MoreDetails summary="Date range" open={!!(q.from || q.to)}>
           <div className={s.filters}>
             <DateField label="From" name="from" defaultValue={q.from} />

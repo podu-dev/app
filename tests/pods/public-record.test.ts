@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PUBLIC_RECORD_STATUSES, publicRecord } from '@/lib/pods/public-record';
 
 const CLAIMED = new Date('2026-11-01T10:00:00.000Z');
+/** A pod row as the pod page reads it: it has a host, which the public record leaves out. */
 const row = (r: { name: string; login: string; host: string | null; status: string; records: unknown; createdAt: Date }) => r;
 
 describe('publicRecord: the pod as its public record (pod page, Public record)', () => {

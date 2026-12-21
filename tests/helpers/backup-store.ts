@@ -18,6 +18,11 @@ const k = (day: string, tbl: string, seq: number) => `${day}\u0000${tbl}\u0000${
 const str = (v: BackupValue) => v as string;
 const num = (v: BackupValue) => v as number;
 
+/**
+ * In-memory model of the backup store's two tables, answering exactly the statements in src/lib/backup/sql.ts (any
+ * other SQL throws). A batch applies all or nothing. Never the network.
+ * Hooks: `beforeBatch` (runs before each batch, e.g. to simulate another writer), `failWhen` (makes a statement fail).
+ */
 export class FakeBackupStore implements BackupStore {
   snapshots = new Map<string, Snap>();
   chunks = new Map<string, ChunkRow>();

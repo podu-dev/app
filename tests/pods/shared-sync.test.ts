@@ -35,6 +35,7 @@ async function owner() {
   const p = await mkPod(db, u.id);
   return { u, p, user: as(u) };
 }
+/** A row and its version bump, as an add commits them. */
 async function addRow(podId: number, value: string) {
   await db.transaction(async (tx) => {
     await tx.insert(sharedTxt).values({ podId, label: '_vercel', value, createdAt: NOW, expiresAt: new Date(NOW.getTime() + DAY) });
@@ -54,6 +55,7 @@ describe('lease', () => {
     deps.dns.applyShared = async (label: string, values: SharedValue[], stillMine: SharedFence) => {
       seen.push(values.map((v) => v.value));
       if (seen.length === 1) {
+        // Another add commits and tries to write while this one holds the set.
         await addRow(b.p.id, val(b.p.name));
         inner = await syncSharedTxt(deps, '_vercel');
       }
@@ -135,6 +137,7 @@ describe('lease clock', () => {
 
 describe('no database transaction is open during a DNS call', () => {
   it('the provider can run a query on the (single) connection from inside every shared write', async () => {
+    // PGlite runs one transaction at a time: a query from outside an open transaction waits for it to end.
     const real = deps.dns.applyShared.bind(deps.dns);
     const probes: string[] = [];
     deps.dns.applyShared = async (label: string, values: SharedValue[], stillMine: SharedFence) => {

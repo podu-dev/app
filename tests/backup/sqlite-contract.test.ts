@@ -10,6 +10,7 @@ import { SqliteBackupStore } from '../helpers/sqlite-backup-store';
 import { NOW } from '../cron/helpers';
 import { seedBackupSource } from './seed';
 
+/** The statements in src/lib/backup/sql.ts on a real SQLite engine (the dialect libSQL speaks). */
 const DAY = NOW.toISOString().slice(0, 10);
 let source: Db;
 let store: SqliteBackupStore;
@@ -24,7 +25,7 @@ describe('backup SQL on SQLite', () => {
   it('backup, rerun (exists), list, load and restore round trip', async () => {
     await seedBackupSource(source);
     await source.insert(users).values(Array.from({ length: 1100 }, (_, i) => ({ id: 400_000 + i, login: `w${i}`, ghCreatedAt: NOW })));
-    expect(await runBackup({ db: source, now: () => NOW }, store)).toMatchObject({ status: 'complete', chunks: 13 });
+    expect(await runBackup({ db: source, now: () => NOW }, store)).toMatchObject({ status: 'complete', chunks: 13 }); // users in 3 chunks, every other table in 1
     expect(await runBackup({ db: source, now: () => NOW }, store)).toEqual({ ok: true, status: 'exists', day: DAY });
     expect((await listSnapshots(store)).map((s) => [s.day, s.status, s.schemaVersion])).toEqual([[DAY, 'complete', BACKUP_SHAPE_VERSION]]);
     const target = await createTestDb();
@@ -42,12 +43,13 @@ describe('backup SQL on SQLite', () => {
     const put = (who: string) => store.execute({ sql: SQL.putChunk, args: [DAY, 'users', 0, 0, 'h', '[]', DAY, who] });
     expect((await put('b')).rowsAffected).toBe(0);
     expect((await put('a')).rowsAffected).toBe(1);
-    expect((await put('a')).rowsAffected).toBe(1);
+    expect((await put('a')).rowsAffected).toBe(1); // upsert of the same chunk
     await claim('b', 1100);
     expect(await owner()).toBe('b');
     expect((await store.execute({ sql: SQL.complete, args: ['t', '{}', 'h', DAY, 'a'] })).rowsAffected).toBe(0);
     expect((await store.execute({ sql: SQL.dropChunk, args: [DAY, 'users', 0, DAY, 'a'] })).rowsAffected).toBe(0);
     expect((await store.execute({ sql: SQL.complete, args: ['t', '{}', 'h', DAY, 'b'] })).rowsAffected).toBe(1);
+    // A complete day can't be claimed again.
     await claim('c', 99_999);
     expect((await store.execute({ sql: SQL.getSnapshot, args: [DAY] })).rows[0]).toMatchObject({ status: 'complete', lease_owner: null });
   });
@@ -55,6 +57,7 @@ describe('backup SQL on SQLite', () => {
   it('retention deletes a day and its chunks, but not a day under a live lease', async () => {
     const at = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
     for (let n = 16; n >= 0; n--) await runBackup({ db: source, now: () => at(n) }, store);
+    // Empty source: no chunks; seed one so chunk deletion is exercised.
     await seedBackupSource(source);
     const tomorrow = new Date(NOW.getTime() + 86_400_000);
     await runBackup({ db: source, now: () => tomorrow }, store);

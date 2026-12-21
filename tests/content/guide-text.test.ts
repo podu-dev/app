@@ -1,3 +1,4 @@
+/** Guide markup links (src/content/site/guides/rich-text.ts), as the static site renders them. Was tests/ui/https-guide. */
 import { describe, expect, it } from 'vitest';
 import { parseGuideText } from '@/content/site/guides/rich-text';
 import { GUIDES } from '@/content/site/guides/hosts';
@@ -25,6 +26,7 @@ describe('guide text links', () => {
     ]) {
       expect(hrefs(bad).filter((h) => h !== '/ok'), bad).toEqual([]);
     }
+    // A same-site path, even with encoded slashes, is still a path on this site.
     expect(hrefs('[x](/%2F%2Fevil.com)')).toEqual(['/%2F%2Fevil.com']);
   });
 

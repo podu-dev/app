@@ -6,6 +6,10 @@ import btn from '@/components/button.module.css';
 import { call } from '@/app/(dash)/pods/[name]/_components/pod-api';
 import s from '../ops.module.css';
 
+/**
+ * Re-sync one pod (the existing admin API: re-applies its records, audit-logged). It changes nothing for the owner
+ * beyond retrying their own records, so it needs no reason. The page refreshes to show the new state.
+ */
 export function ResyncButton({ name }: { name: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

@@ -39,6 +39,7 @@ const audits = (login: string, action?: string) =>
 const TAKEDOWN = 'This pod was taken down. Contact abuse@podu.dev.';
 const ADMIN = { id: 1, login: 'boss' };
 
+/** Gives a pod MX records the only way a user can get them: a request, approved by an admin. */
 async function giveMx(deps: Deps, name: string, mailServers: { priority: number; host: string }[]) {
   const p = await row(name);
   const [r] = await db.insert(mxRequests).values({ podId: p.id, mailServers, provider: 'Zoho Mail', reason: 'Team email for my project' }).returning();
@@ -46,6 +47,7 @@ async function giveMx(deps: Deps, name: string, mailServers: { priority: number;
 }
 const MSG409 = "That name can't be used right now. Try another.";
 
+/** A pod claimed (reserved) and then pointed at its target: what a claim with a target was before the reserved lifecycle. */
 async function pointed(deps: Deps, u: SessionUser, input: { name: string } & ClaimTarget) {
   const { name, ...t } = input;
   const c = await claimPod(deps, u, { name });
@@ -88,6 +90,7 @@ describe('claimPod', () => {
     expect(r).toEqual({ ok: false, status: 403, error: "Your account can't claim pods." });
   });
 
+  // A limit of 5 keeps these under the hourly change limit; the default limit is covered in limits.test.ts.
   it('rejects the pod over the limit with 403', async () => {
     const u = await mkUser({ podLimit: 5, podLimitReason: 'test' });
     const { deps } = mkDeps();
@@ -223,6 +226,8 @@ describe('updatePod', () => {
   });
 
   it('an edit left pending (retryable failure) clears the old target\'s scan dates too', async () => {
+    // The sync later settles the pod with a plain settle(); stale dates would then make the scan release the NEW
+    // target as dangling on its first failed check (scan.ts coalesces unresolved_since).
     const u = await mkUser();
     const { dns, deps } = mkDeps();
     const name = nm();
@@ -488,7 +493,7 @@ describe('DNS record policy ', () => {
     expect(await updatePod(deps, u, name, { host: 'server', target: '8.8.8.8', mx: [mx10] })).toEqual({ ok: false, status: 400, error: MX_ON_REQUEST });
     expect((await row(name)).records).toEqual({ '@': { A: ['8.8.8.8'] } });
     expect(dns.sets.map((x) => x.type)).toEqual(['A']);
-    expect(await audits(u.login, 'update')).toHaveLength(1);
+    expect(await audits(u.login, 'update')).toHaveLength(1); // the first pointing only
   });
 
   it('update: an omitted mx keeps the approved MX records; an empty list removes them without approval, audited', async () => {
@@ -578,6 +583,7 @@ describe('DNS record policy ', () => {
     const u = await mkUser();
     const name = nm();
     const { dns, deps } = mkDeps({
+      // Runs between the edit's read of the pod and its write: the approval wins the race.
       isUnsafeTarget: async () => {
         await giveMx(deps, name, [mx10]);
         return false;
@@ -839,10 +845,11 @@ describe('reserved list cache', () => {
     const deps = { db: counted, dns: new FakeDnsProvider(), now: () => NOW } as Deps;
     await checkName(deps, 'g00gle');
     const warm = selects;
-    expect(warm).toBe(1);
+    expect(warm).toBe(1); // the overrides read
     await checkName(deps, 'paypal');
     await checkName(deps, 'admin');
     expect(selects).toBe(warm);
+    // Request-only names read pods once (taken wins over request), but never the overrides again.
     await checkName(deps, 'ai');
     await checkName(deps, 'cloud');
     expect(selects).toBe(warm + 2);

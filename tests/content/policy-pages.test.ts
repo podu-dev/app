@@ -1,3 +1,4 @@
+/** The five policies exported for the static site and security:md, checked as data. */
 import { describe, expect, it } from 'vitest';
 import { CONTACTS, OPERATOR, POLICIES, abuse, acceptableUse, privacy, security, terms, type Policy } from '@/content/policies';
 import { plainText } from '@/content/policies/inline';
@@ -52,7 +53,7 @@ describe('policies', () => {
 
   it('terms name the operator, the age, account age and pod limits, and Bangladeshi law', () => {
     const t = plainText(allText(terms));
-    for (const s of ['Instructorium', 'Dhaka, Bangladesh', 'at least 16', 'at least 30 days old', 'up to 15 pods', '10 pod changes per hour', 'laws of Bangladesh', 'courts of Dhaka', 'at least 14 days']) {
+    for (const s of ['Instructorium', 'Dhaka, Bangladesh', 'at least 13', 'at least 30 days old', 'up to 15 pods', '10 pod changes per hour', 'laws of Bangladesh', 'courts of Dhaka', 'at least 14 days']) {
       expect(t).toContain(s);
     }
   });

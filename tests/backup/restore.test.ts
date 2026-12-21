@@ -21,6 +21,7 @@ const DAY = NOW.toISOString().slice(0, 10);
 let source: Db;
 let store: FakeBackupStore;
 
+/** Every backed-up table as plain JSON, in key order. */
 async function dump(db: Db): Promise<Record<string, SnapshotRow[]>> {
   return JSON.parse(JSON.stringify(await readSnapshot(db)));
 }
@@ -54,13 +55,15 @@ describe('restore round trip', () => {
     expect(counts).toEqual(snap.counts);
     expect(await dump(target)).toEqual(await dump(source));
 
+    // Ban, personal limit, takedown, records and dates come back as they were.
     const [bob] = await target.select().from(users).where(sql`${users.login} = 'bob'`);
     expect(bob.bannedAt).toBeInstanceOf(Date);
     expect(bob.banReason).toBe('phishing');
     const restoredPods = await target.select().from(pods).orderBy(asc(pods.id));
-    expect(restoredPods.map((p) => p.lastScan)).toEqual(restoredPods.map(() => null));
+    expect(restoredPods.map((p) => p.lastScan)).toEqual(restoredPods.map(() => null)); // scan results are not backed up
     expect(restoredPods.find((p) => p.status === 'suspended')).toBeTruthy();
 
+    // New rows don't collide with restored ids.
     const maxId = Math.max(...restoredPods.map((p) => p.id));
     const [fresh] = await target.insert(pods).values({ name: 'brand-new', userId: bob.id, host: 'vercel', records: { '@': { CNAME: 'x.example.net' } } }).returning();
     expect(fresh.id).toBe(maxId + 1);
@@ -69,11 +72,15 @@ describe('restore round trip', () => {
       const [m] = await target.execute(sql`select coalesce(max(id), 0)::int as m from ${def.table}`).then((x) => (x as unknown as { rows: { m: number }[] }).rows);
       expect(r.n).toBeGreaterThan(m.m);
     }
+    // The shared set is marked behind, so the sync cron rewrites it from the restored rows.
     expect(await target.select().from(sharedTxtSync)).toEqual([{ label: '_vercel', version: 1, appliedVersion: 0, leaseUntil: null, leaseOwner: null, alertedAt: null }]);
+    // Logs, rate limits and reports are not restored.
     expect(await target.select().from(auditLog)).toEqual([]);
   });
 
   it('a pod with custom TXT records (typed `_x` names, extra values on "@") round-trips unchanged', async () => {
+    // A custom record is stored like any other TXT record: a name and its values in the pod's records JSONB. There is
+    // no new column or table, so older backups restore unchanged (the version tests below cover that).
     await seedBackupSource(source);
     const [alice] = await source.select().from(users).where(sql`${users.login} = 'alice'`);
     const records = {
@@ -150,7 +157,7 @@ describe('restore refusals (nothing written)', () => {
     chunk.data = chunk.data.replace('suspended', 'active');
     expect((await refusal(loadSnapshot(store, DAY))).code).toBe('corrupt');
     Object.assign(chunk, saved);
-    await loadSnapshot(store, DAY);
+    await loadSnapshot(store, DAY); // intact again
 
     const snap = store.snapshots.get(DAY)!;
     const counts = snap.counts!;
@@ -179,6 +186,10 @@ describe('restore refusals (nothing written)', () => {
   });
 });
 
+/**
+ * Rewrites the stored day as older code wrote it: without the given tables' chunks and counts, without the fields newer
+ * than that version (users.emailVerified before 7), and that version.
+ */
 async function asOlder(s: FakeBackupStore, day: string, version: number, dropped: string[]) {
   const { sha256, snapshotDigest } = await import('@/lib/backup/tables');
   for (const [key, c] of [...s.chunks]) if (c.day === day && dropped.includes(c.tbl)) s.chunks.delete(key);
@@ -197,16 +208,21 @@ async function asOlder(s: FakeBackupStore, day: string, version: number, dropped
   snap.sha256 = snapshotDigest(s.dayChunks(day) as Parameters<typeof snapshotDigest>[0]);
   snap.schema_version = version;
 }
+/** As the version 6 code wrote it: no users.emailVerified. */
 const asVersion6 = (s: FakeBackupStore, day: string) => asOlder(s, day, 6, []);
+/** As the version 5 code wrote it: no provider_accounts. */
 const asVersion5 = (s: FakeBackupStore, day: string) => asOlder(s, day, 5, ['provider_accounts']);
+/** As the version 4 code wrote it: no provider_accounts, announcements or transparency_counts. */
 const asVersion4 = (s: FakeBackupStore, day: string) => asOlder(s, day, 4, ['provider_accounts', 'announcements', 'transparency_counts']);
 
+/** Adds a chunk for a table the backup never writes, as a tampered store could hold it. */
 async function plantChunk(s: FakeBackupStore, day: string, tbl: string, rows: unknown[], listInCounts: boolean) {
   const { BACKUP_TABLE_NAMES, sha256, snapshotDigest } = await import('@/lib/backup/tables');
   const data = JSON.stringify(rows);
   s.chunks.set(`${day}\u0000${tbl}\u00000`, { day, tbl, seq: 0, rows: rows.length, sha256: sha256(data), data });
   const snap = s.snapshots.get(day)!;
   if (listInCounts) snap.counts = JSON.stringify({ ...(JSON.parse(snap.counts!) as Record<string, number>), [tbl]: rows.length });
+  // The digest over the backed-up tables' chunks stays valid (an unknown table has no place in its order).
   const known: readonly string[] = BACKUP_TABLE_NAMES;
   snap.sha256 = snapshotDigest(s.dayChunks(day).filter((c) => known.includes(c.tbl)) as Parameters<typeof snapshotDigest>[0]);
 }
@@ -219,14 +235,16 @@ describe('announcements and transparency counts (data shape 5)', () => {
     expect(snap.schemaVersion).toBe(BACKUP_SHAPE_VERSION);
     expect(snap.counts).toMatchObject({ announcements: 3, transparency_counts: 2 });
 
-    const target = await createTestDb();
+    const target = await createTestDb(); // holds the migration's two seed announcements
     expect(await checkTarget(target)).toEqual({ missing: [], notEmpty: [] });
     expect(await restoreSnapshot(target, snap)).toMatchObject({ announcements: 3, transparency_counts: 2 });
     const restored = await dump(target);
     expect(restored).toEqual(await dump(source));
     expect(restored.announcements.map((a) => a.title)).toEqual(['Podu opens on 9 February 2027.', 'Podu opens on 9 February 2027', 'Maintenance on Sunday']);
+    // The admins' logins are not in the backup.
     const [extra] = await target.select().from(announcements).where(sql`${announcements.title} = 'Maintenance on Sunday'`);
     expect(extra).toMatchObject({ createdBy: null, updatedBy: null, enabled: false, linkUrl: 'https://www.podu.dev/status' });
+    // The id sequence continues after the restored ids.
     const [next] = await target.insert(announcements).values({ kind: 'bar', title: 'New', showOnce: false }).returning();
     expect(next.id).toBe(Math.max(...restored.announcements.map((a) => Number(a.id))) + 1);
   });
@@ -247,7 +265,7 @@ describe('announcements and transparency counts (data shape 5)', () => {
     expect(await checkTarget(target)).toEqual({ missing: [], notEmpty: [] });
     await target.insert(transparencyCounts).values({ month: '2027-01', action: 'release', reason: 'admin', count: 1 });
     expect(await refusal(restoreSnapshot(target, await loadSnapshot(store, DAY)))).toEqual({ code: 'not-empty', items: ['transparency_counts'] });
-    expect(await target.select().from(announcements)).toHaveLength(3);
+    expect(await target.select().from(announcements)).toHaveLength(3); // nothing written or removed
   });
 
   it('a version 4 day still restores: the counts table stays empty and the target keeps its seed announcements', async () => {
@@ -263,6 +281,7 @@ describe('announcements and transparency counts (data shape 5)', () => {
     await restoreSnapshot(target, snap);
     const restored = await dump(target);
     const expected = await dump(source);
+    // A day before data shape 7 has no email_verified: restored as false.
     expect(restored.users).toEqual(expected.users.map((u) => ({ ...u, emailVerified: false })));
     for (const name of ['reserved_names', 'pods', 'name_requests', 'ns_requests', 'mx_requests', 'shared_txt', 'dns_records']) expect(restored[name], name).toEqual(expected[name]);
     expect(restored.transparency_counts).toEqual([]);
@@ -335,6 +354,7 @@ describe('sign-in accounts (data shape 6)', () => {
     expect(accounts.map((a) => ({ userId: a.userId, provider: a.provider, providerAccountId: a.providerAccountId, login: a.login, at: a.accountCreatedAt, last: a.lastLoginAt }))).toEqual(
       restoredUsers.map((u) => ({ userId: u.id, provider: 'github', providerAccountId: String(u.id), login: u.login, at: u.ghCreatedAt, last: u.lastLoginAt })),
     );
+    // The id sequence is past the filled rows.
     const [next] = await target.insert(providerAccounts).values({ userId: restoredUsers[0].id, provider: 'gitlab', providerAccountId: '1', login: 'x', accountCreatedAt: NOW }).returning();
     expect(next.id).toBe(Math.max(...accounts.map((a) => a.id)) + 1);
   });
@@ -359,6 +379,7 @@ describe('sign-in accounts (data shape 6)', () => {
 });
 
 describe('users.email_verified (data shape 7)', () => {
+  /** What a restore of a day before version 7 gives: every email unverified (as migration 0014 left them). */
   const unverified = (rows: SnapshotRow[]) => rows.map((r) => ({ ...r, emailVerified: false }));
 
   it('a current day carries email_verified and restores it as it was', async () => {
@@ -443,10 +464,10 @@ describe('admins and admin sessions are never backed up or restored', () => {
     await seedBackupSource(source);
     await runBackup({ db: source, now: () => NOW }, store);
     const target = await createTestDb();
-    await target.insert(users).values({ id: 100000001, login: 'owner', ghCreatedAt: NOW });
-    await addAdminRow(target, 100000001);
+    await target.insert(users).values({ id: 108043975, login: 'owner', ghCreatedAt: NOW });
+    await addAdminRow(target, 108043975);
     expect(await refusal(restoreSnapshot(target, await loadSnapshot(store, DAY)))).toEqual({ code: 'not-empty', items: ['users'] });
-    expect(await target.select({ id: admins.providerAccountId }).from(admins)).toEqual([{ id: '100000001' }]);
-    expect(await target.select({ id: users.id }).from(users)).toEqual([{ id: 100000001 }]);
+    expect(await target.select({ id: admins.providerAccountId }).from(admins)).toEqual([{ id: '108043975' }]);
+    expect(await target.select({ id: users.id }).from(users)).toEqual([{ id: 108043975 }]);
   });
 });

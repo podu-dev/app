@@ -33,6 +33,7 @@ describe('security headers', () => {
   });
 
   it('Cross-Origin-Opener-Policy: same-origin (no window opened by another site keeps a handle on the dashboard)', async () => {
+    // GitHub sign-in, Connect Outlook and reCAPTCHA (v3 script, v2 iframe) are redirects and frames, never popups.
     expect((await headerMap())['Cross-Origin-Opener-Policy']).toBe('same-origin');
   });
 
@@ -59,6 +60,8 @@ describe('security headers', () => {
 });
 
 describe('CSP and Admin › Email › Connect Outlook', () => {
+  // The Connect Outlook form posts to /api/admin/mail/connect, which answers 303 to the Microsoft authorize URL.
+  // Browsers apply form-action to redirects after a form submission, so without that origin the sign-in is blocked.
   it('form-action allows the origin of the Microsoft authorize URL the connect route redirects to', async () => {
     const { authorizeUrl } = await import('../src/lib/mail/oauth');
     const url = authorizeUrl(
@@ -71,6 +74,8 @@ describe('CSP and Admin › Email › Connect Outlook', () => {
 });
 
 describe('CSP and GitLab sign-in', () => {
+  // The GitLab button on /signin posts a form that is redirected to the GitLab authorize URL. Browsers apply
+  // form-action to that redirect, so without its origin a sign-in posted before hydration (or without JS) is blocked.
   it('form-action allows the origin of the GitLab provider authorize URL', async () => {
     const { PROVIDERS } = await import('../src/lib/auth/providers');
     const provider = PROVIDERS.gitlab.authjs();
@@ -84,6 +89,8 @@ describe('CSP and GitLab sign-in', () => {
 });
 
 describe('metadata placement', () => {
+  // Next 15.5 streams metadata on dynamic routes (/claim, /lookup) after </head> unless the
+  // user agent matches htmlLimitedBots. Lighthouse and many crawlers need it in <head>.
   it('htmlLimitedBots matches every user agent, so metadata is resolved into <head>', () => {
     const bots = nextConfig.htmlLimitedBots;
     expect(bots).toBeInstanceOf(RegExp);

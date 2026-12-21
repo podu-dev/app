@@ -49,11 +49,15 @@ describe('the sign-in server action is rate-limited per address (same bucket as 
     h.notices = [];
     for (let i = 0; i < 20; i++) await signInWithGitHub(form('/claim?name=alice'));
     expect(h.signIn).toHaveBeenCalledTimes(20);
+    // Every start clears an earlier notice before going to the provider.
     expect(h.notices).toEqual(Array(20).fill('cleared'));
     await expect(signInWithGitHub(form('/claim?name=alice'))).rejects.toThrow(LIMITED);
+    // The reason goes in the notice cookie, not the URL.
     expect(h.notices.at(-1)).toBe('RateLimited');
+    // The callbackUrl is sanitised before it goes back into the URL.
     await expect(signInWithGitHub(form('//evil.example'))).rejects.toThrow('REDIRECT /signin?callbackUrl=%2Fpods');
     expect(h.signIn).toHaveBeenCalledTimes(20);
+    // Another address is unaffected; a minute later the first one may try again.
     h.ip = '203.0.113.81';
     await signInWithGitHub(form('/pods'));
     expect(h.signIn).toHaveBeenCalledTimes(21);

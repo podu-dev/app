@@ -16,7 +16,8 @@ export const acceptableUse: Policy = {
         {
           list: [
             'Phishing, and fake login or payment pages, even as a “demo” or for a “security test”.',
-            'Malware: serving, linking to or controlling harmful software, including command-and-control servers.',
+            'Malware: serving, linking to or controlling harmful software, including command-and-control servers. This includes telling visitors to turn off, ignore or click past antivirus or browser security warnings (such as “Run anyway”) to run a download.',
+            'Pirated or cracked software, games, films, music or books, or anything else you have no right to share, including hosting or linking to someone else’s paid game or app.',
             'Scams and fraud, including fake giveaways and crypto scams.',
             'Impersonating a brand, company or person.',
             'Spam, including email spam sent through a pod’s MX records.',

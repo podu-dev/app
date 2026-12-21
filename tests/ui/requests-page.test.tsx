@@ -55,8 +55,10 @@ describe('Requests page', () => {
     expect(within(rows[0]).getByRole('link', { name: 'Open pod alice.podu.dev' })).toHaveAttribute('href', '/pods/alice');
     expect(rows[1]).toHaveTextContent('Nameservers (NS)2 nameservers');
     expect(rows[1]).toHaveTextContent('Rejected');
+    // The reviewer's note has its own column.
     expect(within(rows[1]).getAllByRole('cell').at(-2)).toHaveTextContent(/^Use a CNAME for GitHub Pages instead\.$/);
     expect(rows[1]).toHaveTextContent('Decided 19 Nov 2026');
+    // Not the user's pod (any more): no link.
     expect(within(rows[1]).queryByRole('link')).toBeNull();
     expect(within(rows[2]).getByRole('link', { name: 'Point it ali.podu.dev' })).toHaveAttribute('href', '/pods/ali');
     expect(screen.getByRole('columnheader', { name: 'Sent' })).toHaveAttribute('aria-sort', 'descending');

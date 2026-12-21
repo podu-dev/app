@@ -7,8 +7,13 @@ import { isWithin } from './nav';
 import s from './dash.module.css';
 import { EARLY_ACCESS_BADGE } from '@/lib/launch';
 
+/** Admin-only facts shown in the bar on admin pages: "DNS dry-run on", "Early access on". */
 export type AdminFlags = { dnsDryRun: boolean; prelaunch: boolean };
 
+/**
+ * The sticky bar on top of every signed-in page: the breadcrumbs, and the admin flags on admin pages (admins only, wide
+ * screens).
+ */
 export function CrumbBar({ admin, flags }: { admin: boolean; flags: AdminFlags | null }) {
   const pathname = usePathname() ?? '';
   const showFlags = admin && flags && isWithin(pathname, '/admin') && (flags.dnsDryRun || flags.prelaunch);

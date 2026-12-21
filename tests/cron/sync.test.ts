@@ -34,11 +34,13 @@ const fakeDeps = (dns: DnsProvider = new FakeDnsProvider()) => {
   const mailer = new RecordingMailer();
   return { dns, mailer, deps: { db, dns, mailer, now: clock } as Deps };
 };
+/** A Spaceship provider over the in-memory API, on the test database's journal. */
 const spaceship = (zone: Item[] = []) => {
   const server = spaceshipServer(zone);
   const dns = new SpaceshipDnsProvider(cfg, new DbJournal(db, { clock }), server.impl, { clock });
   return { server, ...fakeDeps(dns), dns };
 };
+/** Journal rows written a day ago (outside the sync's re-assert grace). */
 const journalOld = (rows: JournalRow[]) => new DbJournal(db, { clock: () => daysAgo(1) }).record(rows);
 const journalRows = async () => (await db.select().from(dnsRecords)).map((r) => `${r.podId} ${r.type} ${r.name} ${r.value}`).sort();
 
@@ -79,6 +81,7 @@ describe('runSync: pending and deleting pods (fake provider)', () => {
     const ok = await mkPod(db, u.id, { status: 'pending', dnsError: 'DNS dry run: not applied', updatedAt: daysAgo(2) });
     const bad = await mkPod(db, u.id, { status: 'pending', updatedAt: daysAgo(1) });
     (dns as FakeDnsProvider).failNext(0);
+    // The second apply fails (oldest updated first: `ok` goes first).
     const orig = dns.applyPod.bind(dns);
     vi.spyOn(dns, 'applyPod').mockImplementation(async (id, name, sets) => {
       if (id === bad.id) throw new DnsError('Simulated DNS failure', true);
@@ -164,6 +167,7 @@ describe('runSync: pending and deleting pods (fake provider)', () => {
     const p = await mkPod(db, u.id, { status: 'pending' });
     const first = await runSync(deps, { drift: true });
     expect(first).toMatchObject({ ok: true, db: 'ok', drift: 'skipped' });
+    // The never-live pending pod went live: its owner gets "pod live" once; the second run sends nothing.
     expect(mailer.sent.map((m) => [m.to, m.subject])).toEqual([[u.email, `${p.name}.podu.dev is live`]]);
     mailer.sent = [];
     const before = JSON.stringify(await db.select().from(pods));
@@ -172,6 +176,7 @@ describe('runSync: pending and deleting pods (fake provider)', () => {
     expect(second.pending).toEqual({ tried: 0, active: 0, failed: 0, skipped: 0, permanent: 0 });
     expect(second.deleting).toEqual({ tried: 0, done: 0, failed: 0 });
     expect(JSON.stringify(await db.select().from(pods))).toBe(before);
+    // Only the hourly reconcile of the shared verification set (`_vercel`) calls DNS again, and it changes nothing.
     expect(dns.calls.slice(calls).every((c) => c.startsWith('applyShared:'))).toBe(true);
     expect(dns.sharedValues('_vercel')).toEqual([]);
     expect(mailer.sent).toEqual([]);
@@ -191,6 +196,7 @@ describe('runSync: request budget (Spaceship)', () => {
     const ps = [];
     for (let i = 0; i < 3; i++) ps.push(await mkPod(db, u.id, { status: 'pending', updatedAt: daysAgo(10 - i) }));
     await mkPod(db, u.id, { status: 'deleting' });
+    // Each apply costs one GET and one PUT: 0 < 3 starts pod 1, 2 < 3 starts pod 2, 4 >= 3 stops.
     const s = await runSync(deps, { budget: 3, drift: true });
     expect(s.pending.tried).toBe(2);
     expect(s).toMatchObject({ budget: 3, budgetReached: true, requests: 4, drift: 'budget' });
@@ -241,15 +247,15 @@ describe('runSync: journal drift (Spaceship)', () => {
       CNAME(ok.name, 'ok.vercel.app'),
       CNAME('gone-pod', 'old.vercel.app'),
       CNAME(sus.name, 'bad.example.net'),
-      A(`x.${ok.name}`, '203.0.113.7'),
-      CNAME('www', 'site.pages.dev'),
-      TXT('@', 'v=spf1 -all'),
+      A(`x.${ok.name}`, '203.0.113.7'), // foreign: in a pod's scope, unjournaled
+      CNAME('www', 'site.pages.dev'), // platform
+      TXT('@', 'v=spf1 -all'), // apex
     ]);
     await journalOld([
       { podId: ok.id, type: 'CNAME', name: ok.name, value: 'ok.vercel.app' },
-      { podId: ok.id, type: 'TXT', name: `_v.${ok.name}`, value: 'stale' },
-      { podId: 99999, type: 'CNAME', name: 'gone-pod', value: 'old.vercel.app' },
-      { podId: sus.id, type: 'CNAME', name: sus.name, value: 'bad.example.net' },
+      { podId: ok.id, type: 'TXT', name: `_v.${ok.name}`, value: 'stale' }, // record gone, not desired → dropped
+      { podId: 99999, type: 'CNAME', name: 'gone-pod', value: 'old.vercel.app' }, // pod gone → deleted
+      { podId: sus.id, type: 'CNAME', name: sus.name, value: 'bad.example.net' }, // suspended leftover → deleted
     ]);
     const s = await runSync(deps, { drift: true });
     expect(s.drift).toEqual({ capped: false, deleted: 2, dropped: 1, reapplied: 1, reapplyFailed: 0, foreign: 1 });
@@ -266,6 +272,7 @@ describe('runSync: journal drift (Spaceship)', () => {
     expect(mailer.sent).toEqual([]);
     expect(JSON.stringify(s)).not.toMatch(PERSONAL);
 
+    // Idempotent: a second run lists the zone and changes nothing.
     const writes = server.writes().length;
     const again = await runSync(deps, { drift: true });
     expect(again.drift).toEqual({ capped: false, deleted: 0, dropped: 0, reapplied: 0, reapplyFailed: 0, foreign: 1 });

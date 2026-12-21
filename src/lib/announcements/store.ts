@@ -5,9 +5,15 @@ import { adminAudit, clockOf, err, type AdminResult } from '@/lib/admin/common';
 import type { Deps, SessionUser } from '@/lib/pods/service';
 import { ANNOUNCEMENTS_TAG, announcementInput, type Announcement, type AnnouncementFields } from './rules';
 
+/**
+ * Admin › Announcements: list, read and change the messages. Every change runs in one transaction with its audit row
+ * (before and after hold only the message's own fields), and after the commit the pages' 60 s cache is refreshed.
+ */
+
 export type AnnouncementRow = Announcement & { createdBy: string | null; updatedBy: string | null };
 
 export type StoreDeps = Pick<Deps, 'db' | 'now'> & {
+  /** Drops the cached announcements; defaults to Next's revalidateTag. */
   revalidate?: (tag: string) => void;
 };
 
@@ -16,6 +22,7 @@ const NOT_FOUND = 'No such announcement.';
 type Row = typeof announcements.$inferSelect;
 const toRow = (r: Row): AnnouncementRow => ({ ...r });
 
+/** The audit snapshot: the message's fields, dates as ISO strings. */
 const snapshot = (r: AnnouncementRow) => ({
   id: r.id,
   kind: r.kind,
@@ -32,6 +39,10 @@ const snapshot = (r: AnnouncementRow) => ({
   showOnce: r.showOnce,
 });
 
+/**
+ * Refreshes the cache after a commit. A failure (no Next request around the call) is logged, never thrown: the write
+ * is already saved, and the cache expires by itself within 60 s.
+ */
 function refresh(deps: StoreDeps) {
   try {
     (deps.revalidate ?? revalidateTag)(ANNOUNCEMENTS_TAG);
@@ -45,6 +56,7 @@ function parse(raw: unknown): { fields: AnnouncementFields } | ReturnType<typeof
   return r.success ? { fields: r.data } : err(400, r.error.issues[0]?.message ?? 'Check the form.');
 }
 
+/** Every message, newest first (created time, then id). */
 export async function listAnnouncements(deps: Pick<Deps, 'db'>): Promise<AnnouncementRow[]> {
   const rows = await deps.db.select().from(announcements).orderBy(desc(announcements.createdAt), desc(announcements.id));
   return rows.map(toRow);
@@ -57,6 +69,7 @@ export async function getAnnouncement(deps: Pick<Deps, 'db'>, id: number): Promi
 
 type Saved = AdminResult<{ announcement: AnnouncementRow }>;
 
+/** A new message from the admin form. */
 export async function createAnnouncement(deps: StoreDeps, admin: SessionUser, raw: unknown): Promise<Saved> {
   const p = parse(raw);
   if ('ok' in p) return p;
@@ -76,6 +89,7 @@ export async function createAnnouncement(deps: StoreDeps, admin: SessionUser, ra
 
 const sameTime = (a: Date | null, b: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
 
+/** True when what a visitor sees changed (anything but on/off). */
 function contentChanged(a: AnnouncementRow, f: AnnouncementFields): boolean {
   return (
     a.kind !== f.kind ||
@@ -92,6 +106,10 @@ function contentChanged(a: AnnouncementRow, f: AnnouncementFields): boolean {
   );
 }
 
+/**
+ * A full edit from the admin form. When the message itself changes, updated time and editor move on (so a show-once
+ * popup shows once more); a change of on/off alone keeps them. Nothing changed: ok, no audit row.
+ */
 export async function updateAnnouncement(deps: StoreDeps, admin: SessionUser, id: number, raw: unknown): Promise<Saved> {
   const p = parse(raw);
   if ('ok' in p) return p;
@@ -117,6 +135,7 @@ export async function updateAnnouncement(deps: StoreDeps, admin: SessionUser, id
   return result;
 }
 
+/** The list's on/off switch. Keeps the updated time (switching is not an edit). Already so: ok, no audit row. */
 export async function setAnnouncementEnabled(deps: StoreDeps, admin: SessionUser, id: number, enabled: boolean): Promise<Saved> {
   const now = clockOf(deps);
   const out = await deps.db.transaction(async (tx): Promise<Saved & { wrote?: boolean }> => {
@@ -135,6 +154,7 @@ export async function setAnnouncementEnabled(deps: StoreDeps, admin: SessionUser
   return result;
 }
 
+/** Deletes a message; the audit row keeps what it said. */
 export async function deleteAnnouncement(deps: StoreDeps, admin: SessionUser, id: number): Promise<AdminResult> {
   const now = clockOf(deps);
   const out = await deps.db.transaction(async (tx): Promise<AdminResult> => {

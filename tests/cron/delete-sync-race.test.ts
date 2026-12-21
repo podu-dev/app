@@ -20,6 +20,8 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+// The owner's delete now marks the pod `deleting` before its DNS call, so a sync run in that window may finish the
+// delete first. The owner's delete still succeeded: it must not report 404 or audit a false 'delete_failed'.
 describe('owner delete racing the sync finishDeleting', () => {
   it('a sync that finishes the delete during the owner call still reports deleted, no delete_failed audit', async () => {
     const u = await mkUser(db);

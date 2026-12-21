@@ -5,9 +5,15 @@ export type ChallengeAction = 'claim' | 'name_request' | 'ddns_token';
 const TTL_MS = 5 * 60_000;
 const MAX_TOKEN_LENGTH = 512;
 
+// The purpose label keeps this HMAC apart from any other use of AUTH_SECRET (the rate-limit key may share it).
 const PURPOSE = 'podu:challenge:v1\n';
 const sign = (secret: string, payloadPart: string) => createHmac('sha256', secret).update(PURPOSE + payloadPart).digest('base64url');
 
+/**
+ * A short-lived, signed permission to answer the reCAPTCHA v2 checkbox: issued when v3 asks for the
+ * checkbox, bound to one user and one action, valid for 5 minutes. Format: base64url(JSON payload) + '.' + base64url(HMAC-SHA256(AUTH_SECRET, "podu:challenge:v1\n" + payloadPart)).
+ * Throws when AUTH_SECRET is unset (the route's guarded() turns that into a 500).
+ */
 export function issueChallenge(userId: number, action: ChallengeAction, now = Date.now()): string {
   const secret = process.env.AUTH_SECRET;
   if (!secret) throw new Error('Challenge tokens need AUTH_SECRET to be set.');
@@ -16,6 +22,7 @@ export function issueChallenge(userId: number, action: ChallengeAction, now = Da
   return `${part}.${sign(secret, part)}`;
 }
 
+/** True only for a well-formed token signed with AUTH_SECRET, unexpired, for this user and action. Never throws. */
 export function verifyChallenge(token: string, userId: number, action: ChallengeAction, now = Date.now()): boolean {
   const secret = process.env.AUTH_SECRET;
   if (!secret || typeof token !== 'string' || token.length > MAX_TOKEN_LENGTH) return false;

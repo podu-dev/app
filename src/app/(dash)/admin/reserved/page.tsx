@@ -19,6 +19,7 @@ export const generateMetadata = adminMetadata('Reserved names');
 
 const SHOWN = 12;
 
+/** Why the policy decided as it did, in plain words. */
 function why(c: NameCheck): string {
   if ((c.rule === 'listed' || c.rule === 'generic') && c.entry) {
     const where = c.entry.source === 'code' ? 'the built-in list' : 'your overrides';
@@ -69,6 +70,7 @@ function CheckResult({ c }: { c: NameCheck }) {
   );
 }
 
+/** Admin › Reserved names: the owner's overrides on top of the built-in list, a check, and the list itself. */
 export default async function AdminReservedPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   await requireAdminPage(pathWithQuery('/admin/reserved', sp));
@@ -122,6 +124,7 @@ export default async function AdminReservedPage({ searchParams }: { searchParams
                     </td>
                     <td>{o.action === 'allow' ? <Badge tone="ok">Allowed</Badge> : <Badge tone="bad">Reserved</Badge>}</td>
                     <td>
+                      {/* An 'add' row without a category blocks as platform (buildOverrides). */}
                       {o.action === 'add' ? CATEGORY_LABEL[o.category ?? 'platform'] : <span className={s.muted}>–</span>}
                       {o.action === 'add' && <span className={s.cellSub}>{MATCH_LABEL[o.match]}</span>}
                     </td>

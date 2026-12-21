@@ -1,3 +1,7 @@
+/**
+ * Automatic IP updates on the pod page (under Point it): shown for A-record pods, explained for two A records, absent
+ * for CNAME pods; Turn on asks reCAPTCHA and shows the token once with the router settings; Turn off deletes it.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 
@@ -95,6 +99,7 @@ describe('Automatic IP updates', () => {
     fireEvent.keyDown(within(ask).getByRole('button', { name: 'Cancel' }), { key: 'Escape' });
     expect(within(group()).queryByRole('alertdialog')).toBeNull();
     expect(within(group()).getByRole('button', { name: 'Turn off' })).toHaveFocus();
+    // The Point it panel around it stays as it was.
     expect(within(section('point')).getByRole('group', { name: 'Automatic IP updates' })).toBeInTheDocument();
     fireEvent.click(within(group()).getByRole('button', { name: 'Regenerate token' }));
     fireEvent.keyDown(within(group()).getByRole('alertdialog'), { key: 'Escape' });

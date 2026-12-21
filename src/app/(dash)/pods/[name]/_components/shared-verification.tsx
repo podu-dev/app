@@ -21,6 +21,12 @@ export const SHARED_REMOVED = 'Removed.';
 export const SHARED_REMOVE_PENDING = 'Removal is on its way. It leaves DNS shortly.';
 export const SHARED_FULL = `A pod can have ${SHARED_TXT_PER_POD} ${VERCEL.title} verification values at a time. Remove one first.`;
 
+/**
+ * Host verification for one pod (CNAME or A): Vercel checks a TXT value at `_vercel.podu.dev`, which no pod owns.
+ * The user ticks the box and pastes the value; Podu publishes it there only if the domain in it is this pod's. The
+ * user never types `_vercel`. Lists the pod's live values with when each is removed, each with a Remove button that asks
+ * first (the value is live in DNS).
+ */
 export function SharedVerification({ name, entries }: { name: string; entries: SharedTxtEntry[] }) {
   const id = useId();
   const router = useRouter();
@@ -35,6 +41,7 @@ export function SharedVerification({ name, entries }: { name: string; entries: S
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setNotice('');
+    // The same check the API makes, with its messages: the value's domain must be this pod or a name under it.
     const parsed = VERCEL.parse(value, name);
     if (!parsed.ok) return setError(parsed.error);
     setError('');

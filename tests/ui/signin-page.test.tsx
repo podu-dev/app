@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@/auth', () => ({ auth: async () => (await import('../helpers/session')).withSignIn(h.session), signIn: h.signIn }));
+// The action's per-address limit is tested with a real database in tests/auth/signin-action-limit.test.ts.
 vi.mock('@/lib/deps', () => ({ getDeps: () => ({}) }));
 vi.mock('@/lib/auth/signin-notice', () => ({ readSignInNotice: async () => h.notice, writeSignInNotice: async () => {}, clearSignInNotice: async () => {} }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
@@ -57,6 +58,7 @@ describe('/signin, signed out', () => {
     expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Sign in with GitHub']);
     expect(buttons[0].getAttribute('type')).toBe('submit');
     expect(buttons[0].querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    // GitLab is off: the copy names GitHub only.
     expect(d.querySelector('p[class*="intro"]')?.textContent).toBe(
       'Use your GitHub account.',
     );
@@ -77,6 +79,7 @@ describe('/signin, signed out', () => {
     expect(form.querySelector<HTMLInputElement>('input[name="callbackUrl"]')?.value).toBe('/claim?name=alice');
     expect(buttons[1].querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     expect(buttons[1].querySelector('svg')?.getAttribute('data-provider')).toBe('gitlab');
+    // Both providers on: the intro and the age rule name both, and say one account per person.
     expect(d.querySelector('p[class*="intro"]')?.textContent).toBe(
       'Use your GitHub or GitLab account. Same email, same Podu account.',
     );
@@ -137,6 +140,7 @@ describe('/signin, signed out', () => {
       'Podu needs a verified email address on the account you sign in with. Verify one at GitHub or GitLab, then try again.',
     );
     h.notice = null;
+    // ?error=RateLimited in the URL is no longer a code of ours.
     expect((await page({ error: 'RateLimited' })).querySelector('[role="alert"]')?.textContent).toBe("Sign-in didn't work this time. Please try again.");
   });
 });
@@ -218,6 +222,7 @@ describe('/signin layout', () => {
   it('touch targets: the button and every link at least 44px tall', () => {
     const css = readFileSync('src/app/(slim)/signin/signin.module.css', 'utf8');
     expect(css).toMatch(/\.github \{[^}]*min-height: 52px/);
+    // Exactly 44px at any line height: the padding is (44px - 1lh) / 2 above and below (the kit measured 43px with 11px).
     expect(css).toMatch(/\.links a \{[^}]*padding-block: calc\(\(44px - 1lh\) \/ 2\)/);
   });
 });

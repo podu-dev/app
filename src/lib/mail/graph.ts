@@ -7,6 +7,13 @@ import { cachedAccessToken, refreshRow } from './token';
 import { loadMailKey, type MailKey } from './token-crypto';
 import type { MailMessage, Mailer } from './types';
 
+/**
+ * Sends Podu's mail through Microsoft Graph as the one signed-in mailbox (delegated, Admin › Email): always
+ * `POST /me/sendMail`, From MAIL_FROM only. The tokens live sealed in mail_connection; a refresh within 5 minutes of
+ * expiry stores the rotated refresh token with a compare-and-swap on `version`, so a token is never lost when several
+ * instances refresh at once. Logs carry fixed text plus a status or code only: never addresses, subjects, bodies or tokens.
+ */
+
 const SEND_URL = 'https://graph.microsoft.com/v1.0/me/sendMail';
 const LOG = 'Mail not sent:';
 const MAX_POSTS = 3;
@@ -14,22 +21,26 @@ const MAX_REFRESHES = 2;
 
 export type SendOutcome = 'sent' | 'not_connected' | 'needs_reconnect' | 'key_invalid' | 'send_as_denied' | 'failed';
 
+/** One plain address: no whitespace or control characters (header injection), exactly one @, at most 254 chars. */
 export function isPlausibleAddress(a: string): boolean {
   return a.length <= 254 && /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(a) && !/[\u0000-\u001f\u007f]/.test(a);
 }
 
 const recipient = (address: string) => ({ emailAddress: { address } });
 
+/** `generation`: the connection's connected_at, which guards the send result writes. */
 type Token = { ok: true; token: string; fresh: boolean; version: number; generation: Date | null } | { ok: false; outcome: SendOutcome };
 
 export type DelegatedMailerOptions = {
   db: Db;
   config: MailConfig;
+  /** Null when MAIL_TOKEN_KEY is missing or invalid: nothing is sent. */
   key: MailKey | null;
   fetchImpl?: typeof fetch;
   now?: () => Date;
 };
 
+/** A fresh Message-ID on the From address's domain: <uuid@podu.dev>. Null when the From address has no domain. */
 function ownMessageId(from: string): string | null {
   const domain = from.split('@')[1];
   return domain && /^[a-z0-9.-]+$/i.test(domain) ? `<${randomUUID()}@${domain.toLowerCase()}>` : null;
@@ -52,10 +63,12 @@ export class DelegatedMailer implements Mailer {
     this.now = o.now ?? (() => new Date());
   }
 
+  /** Never throws: a failed send is logged and must not fail the user's request. */
   async send(m: MailMessage): Promise<void> {
     await this.sendChecked(m);
   }
 
+  /** Like send, but says what happened (Admin › Email › Send test mail). Never throws. */
   async sendChecked(m: MailMessage): Promise<SendOutcome> {
     if (!isPlausibleAddress(m.to) || (m.replyTo !== undefined && !isPlausibleAddress(m.replyTo))) {
       console.error(LOG, 'invalid recipient address');
@@ -68,6 +81,7 @@ export class DelegatedMailer implements Mailer {
     try {
       return await this.deliver(this.key, m);
     } catch (e) {
+      // Class name only: never the address, subject, body, token or secret.
       console.error(LOG, e instanceof Error ? e.name : 'unknown error');
       return 'failed';
     }
@@ -79,11 +93,17 @@ export class DelegatedMailer implements Mailer {
     console.error(text);
   }
 
+  /**
+   * At most MAX_POSTS sendMail calls and MAX_REFRESHES refreshes per send. A 401 on a cached token forces a refresh; a
+   * 401 on a freshly refreshed token forces one more; only a second 401 on a fresh token means the grant is gone.
+   */
   private async deliver(key: MailKey, m: MailMessage): Promise<SendOutcome> {
     const budget = { refreshes: 0 };
     let staleVersion: number | undefined;
     let fresh401 = 0;
     let generation: Date | null = null;
+    // Our own Message-ID (<random@podu.dev>). If Graph turns the request down (400), the same mail goes once more
+    // without it, so a Message-ID problem can never stop mail.
     let messageId: string | null = ownMessageId(this.config.from);
     for (let posts = 0; posts < MAX_POSTS; posts++) {
       const tok = await this.accessToken(key, budget, staleVersion);
@@ -93,6 +113,7 @@ export class DelegatedMailer implements Mailer {
       try {
         res = await this.post(tok.token, m, messageId);
       } catch (e) {
+        // Network error or timeout: recorded like any failed send, logged by class only.
         const code = networkCode(e);
         await this.record(tok.generation, (g) => recordError(this.db, code, this.now(), g));
         console.error(LOG, `sendMail did not answer (${code})`);
@@ -112,16 +133,19 @@ export class DelegatedMailer implements Mailer {
     return 'failed';
   }
 
+  /** A final sendMail answer (not 401): record it on the connection the send used. */
   private async settle(res: Response, generation: Date | null): Promise<SendOutcome> {
     const at = this.now();
     if (res.ok) {
       await this.record(generation, (g) => recordOk(this.db, at, g));
+      // Mail works again: a later outage logs its notice again.
       this.warned.clear();
       return 'sent';
     }
     const code = await errorCode(res);
     await this.record(generation, (g) => recordError(this.db, code, at, g));
     if (isSendAsCode(code)) {
+      // Never fall back to sending as the mailbox itself.
       console.error(LOG, `Exchange refused the From alias (status ${res.status}, ${code})`);
       return 'send_as_denied';
     }
@@ -129,6 +153,10 @@ export class DelegatedMailer implements Mailer {
     return 'failed';
   }
 
+  /**
+   * Writes a send result on the connection of `generation` (skipped without one); a database failure here never
+   * changes the outcome (logged by class only).
+   */
   private async record(generation: Date | null, write: (g: Date) => Promise<void>): Promise<void> {
     if (!generation) return;
     try {
@@ -138,6 +166,10 @@ export class DelegatedMailer implements Mailer {
     }
   }
 
+  /**
+   * sendMail refused two freshly refreshed tokens: needs_reconnect, if this call makes the transition. When the row
+   * moved on meanwhile and is still connected, this send failed: recorded, so Admin shows it as failing.
+   */
   private async grantGone(version: number, code: string, generation: Date | null): Promise<SendOutcome> {
     if (await markNeedsReconnect(this.db, version, code, this.now())) {
       console.error(LOG, 'sendMail refused the new token twice (status 401); mail needs a reconnect in Admin > Email');
@@ -167,6 +199,11 @@ export class DelegatedMailer implements Mailer {
     });
   }
 
+  /**
+   * A usable access token. `staleVersion`: the row version whose access token was just refused, so it is not reused.
+   * A refresher that loses a compare-and-swap (tokens or the needs-reconnect change) reads the row again and takes the
+   * winner's token; the refresh budget bounds the rounds.
+   */
   private async accessToken(key: MailKey, budget: { refreshes: number }, staleVersion?: number): Promise<Token> {
     for (;;) {
       const row = await readConnection(this.db);
@@ -195,6 +232,10 @@ export class DelegatedMailer implements Mailer {
     }
   }
 
+  /**
+   * Concurrent sends on this instance share one refresh from the same row version (one token call); the entry is
+   * dropped when it settles. Other instances are kept apart by the compare-and-swap.
+   */
   private sharedRefresh(key: MailKey, row: MailRow): Promise<Token | 'lost'> {
     let p = this.inflight.get(row.version);
     if (!p) {
@@ -204,6 +245,7 @@ export class DelegatedMailer implements Mailer {
     return p;
   }
 
+  /** One refresh. 'lost' = the row changed meanwhile (another instance refreshed or reconnected): read it again. */
   private async refresh(key: MailKey, row: MailRow): Promise<Token | 'lost'> {
     const at = this.now();
     const r = await refreshRow(this.db, this.config, key, row, this.fetchImpl, at);
@@ -215,6 +257,7 @@ export class DelegatedMailer implements Mailer {
       return { ok: false, outcome: 'needs_reconnect' };
     }
     if (r.reconnect) {
+      // A stale refresh token after another instance rotated it fails the same way: only the transition counts.
       if (!(await markNeedsReconnect(this.db, row.version, r.code, at))) return 'lost';
       console.error(LOG, `the token refresh was refused (${r.code}); mail needs a reconnect in Admin > Email`);
       return { ok: false, outcome: 'needs_reconnect' };
@@ -225,6 +268,7 @@ export class DelegatedMailer implements Mailer {
   }
 }
 
+/** A Graph error code from the reply body, sanitised (`http_<status>` when there is none). */
 async function errorCode(res: Response): Promise<string> {
   let data: { error?: { code?: unknown } } | null = null;
   try {
@@ -235,6 +279,7 @@ async function errorCode(res: Response): Promise<string> {
   return safeCode(data?.error?.code, res.status);
 }
 
+/** Logs once per instance that mail is off, and sends nothing. */
 class UnconfiguredMailer implements Mailer {
   private warned = false;
 
@@ -245,6 +290,7 @@ class UnconfiguredMailer implements Mailer {
   }
 }
 
+/** The delegated mailer from the environment, or null when a Graph variable is missing. A bad key gives a mailer that sends nothing. */
 export function delegatedMailerFromEnv(db: Db, o: { fetchImpl?: typeof fetch; now?: () => Date } = {}): DelegatedMailer | null {
   const config = mailConfigFromEnv();
   if (!config) return null;
@@ -252,6 +298,7 @@ export function delegatedMailerFromEnv(db: Db, o: { fetchImpl?: typeof fetch; no
   return new DelegatedMailer({ db, config, key: key.ok ? key.key : null, ...o });
 }
 
+/** Production mailer. Reads the environment only when called. */
 export function mailerFromEnv(db: Db): Mailer {
   return delegatedMailerFromEnv(db) ?? new UnconfiguredMailer();
 }

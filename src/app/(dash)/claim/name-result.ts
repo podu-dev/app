@@ -1,5 +1,10 @@
 import { CHECKER } from '@/content/site/home/checker-copy';
 
+/**
+ * The claim form's name check: what /api/claim/check answered, validated at the boundary. The same answer shapes and wording
+ * as the public site's checker (CHECKER, exported for www by `npm run site:content`).
+ */
+
 export const NETWORK_ERROR = CHECKER.networkError;
 
 export type Result =
@@ -8,10 +13,12 @@ export type Result =
   | { kind: 'request'; name: string; message: string }
   | { kind: 'reserved' | 'invalid' | 'error'; message: string };
 
+/** Lower-case and keep only what a pod name can hold. */
 export const normaliseName = (raw: string) => raw.toLowerCase().replace(/[^a-z0-9-]/g, '');
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
 
+/** Validates the name check response; anything unexpected reads as an error. */
 export function toResult(name: string, ok: boolean, body: unknown): Result {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   if (!ok) return { kind: 'error', message: str(b.error) ?? NETWORK_ERROR };

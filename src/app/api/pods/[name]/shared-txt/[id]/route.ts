@@ -3,12 +3,14 @@ import { removeSharedTxt } from '@/lib/pods/shared-txt';
 import { csrfBlock, fail, failWith, guarded, json, sessionUser } from '@/lib/api/http';
 import { limitByUser, USER_WRITES } from '@/lib/api/limit';
 
+// The whole shared set is listed and rewritten (8 s timeout per DNS call).
 export const maxDuration = 60;
 
 type Ctx = { params: Promise<{ name: string; id: string }> };
 
 const ID_RE = /^[1-9][0-9]{0,15}$/;
 
+/** Removes one of this pod's shared verification values. 200 when DNS is updated, 202 when the sync finishes it. */
 export function DELETE(req: Request, ctx: Ctx) {
   return guarded(async () => {
     const blocked = csrfBlock(req, { json: false });

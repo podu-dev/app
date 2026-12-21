@@ -1,3 +1,18 @@
+/**
+ * Builds a review gallery for rendered mail previews:
+ *   npm run email:gallery -- --dir <dir>
+ * Reads every `*.html` preview in <dir> (with its `.txt`, subject on the first line), takes full-page screenshots
+ * with Playwright's Chromium into `<dir>/shots/<name>-{600,375}-{light,dark}.png`, and writes `<dir>/index.html`
+ * listing each mail: name, subject, links to the HTML and text, and the four screenshots.
+ *
+ * Dark: the page is told `prefers-color-scheme: dark` and Chromium's automatic dark mode is switched on
+ * (`--blink-settings=forceDarkModeEnabled=true`), which recolours a light page the way Gmail and Apple Mail invert a
+ * mail that has no dark styles. (`--force-dark-mode` and `--enable-features=WebContentsForcedDarkMode` leave the render
+ * unchanged in headless Chromium.)
+ *
+ * Playwright is not a dependency of this app: the script imports `playwright` if it resolves, else the package at
+ * PLAYWRIGHT_MODULE (a path to an installed `playwright` package folder). The logo loads from the live site.
+ */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';

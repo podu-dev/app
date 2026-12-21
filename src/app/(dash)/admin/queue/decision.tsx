@@ -6,18 +6,29 @@ import btn from '@/components/button.module.css';
 import { call } from '@/app/(dash)/pods/[name]/_components/pod-api';
 import s from '../ops.module.css';
 
+/** The services' rule (requiredNote / optionalNote in src/lib/admin/common.ts). */
 const NOTE_MIN = 3;
 const NOTE_MAX = 500;
 
 type Props = {
+  /** The approve and reject API paths (src/lib/admin/queue.ts decisionUrl). */
   approveUrl: string;
   rejectUrl: string;
+  /** "Approve", or "Approve for this user" for a name. */
   approveLabel: string;
+  /** Names the request for the field and the buttons' group: "email (MX) request for alice.podu.dev". */
   subject: string;
+  /** Who reads the note: "owner" or "requester". */
   reader: 'owner' | 'requester';
+  /** Preset texts that fill the note (e.g. a brand or trademark refusal); still editable. */
   presets?: readonly { label: string; value: string }[];
 };
 
+/**
+ * The decision under a queued request: one note field, optional when approving and
+ * required when rejecting (3 to 500 characters, as the API checks), then Approve and Reject. The API re-checks,
+ * audits and mails; the page refreshes after.
+ */
 export function QueueDecision({ approveUrl, rejectUrl, approveLabel, subject, reader, presets = [] }: Props) {
   const id = useId();
   const router = useRouter();

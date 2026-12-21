@@ -34,6 +34,7 @@ export async function mkPod(db: Db, userId: number, over: Partial<typeof pods.$i
   return p;
 }
 
+/** A pod whose DNS is really in the fake provider. */
 export async function mkLivePod(deps: ReturnType<typeof makeDeps>, userId: number, over: Partial<typeof pods.$inferInsert> = {}) {
   const p = await mkPod(deps.db, userId, over);
   await deps.dns.applyPod(p.id, p.name, [{ relativeName: p.name, type: 'CNAME', values: ['cname.vercel-dns.com'] }]);
@@ -49,6 +50,7 @@ export const podByName = async (db: Db, name: string) => (await db.select().from
 export const auditOf = (db: Db, podName: string) => db.select().from(auditLog).where(eq(auditLog.podName, podName)).orderBy(auditLog.id);
 export const auditActions = async (db: Db, action: string) => db.select().from(auditLog).where(eq(auditLog.action, action)).orderBy(auditLog.id);
 
+/** Makes every UPDATE of `table` whose new row matches `when` fail, to prove a transaction rolls back. */
 export async function failOnUpdate(db: Db, table: string, when: string): Promise<() => Promise<void>> {
   const fn = `fail_${table}_${++seq}`;
   await db.execute(sql.raw(`create function ${fn}() returns trigger language plpgsql as $$ begin raise exception 'boom'; end $$`));

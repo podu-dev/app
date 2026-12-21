@@ -1,3 +1,10 @@
+/**
+ * Renders every app mail with sample data, for review in a browser:
+ *   npm run email:previews -- --out <dir>
+ * Writes `app-<template>[-variant].html` and `.txt` (subject on the first line) into <dir>. Links use the production
+ * origins (dash.podu.dev, www.podu.dev) for the render only. Nothing is sent. Runs on plain Node through ./ts-hooks.mts.
+ * The samples live in ./lib/email-previews.ts; `npm run email:gallery -- --dir <dir>` builds the index and screenshots.
+ */
 import './ts-hooks.mts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

@@ -29,6 +29,7 @@ async function login(over: Partial<typeof users.$inferInsert> = {}): Promise<{ i
   h.session = { user };
   return user;
 }
+// Each test gets its own client address, so the per-address limit only bites where a test means it to.
 const req = (o: { body?: unknown; raw?: string; origin?: string | null; ct?: string | null; ip?: string } = {}) => {
   const headers: Record<string, string> = { 'x-forwarded-for': o.ip ?? `203.0.113.${++ip % 250}` };
   if (o.origin !== null) headers.origin = o.origin ?? ORIGIN;
@@ -39,6 +40,7 @@ const userRow = async (id: number) => (await db.select().from(users).where(eq(us
 
 beforeAll(async () => {
   db = await createTestDb();
+  // A fixed clock keeps the rate-limit window from turning over mid-test.
   h.deps = { db, dns: new FakeDnsProvider(), now: () => new Date('2027-03-01T12:10:00Z') };
 });
 beforeEach(() => {
@@ -119,6 +121,7 @@ describe('POST /api/account/delete', () => {
     const u = await login();
     const statuses: number[] = [];
     for (let i = 0; i < 6; i++) statuses.push((await POST(req({ body: { confirm: 'wrong' }, ip: '203.0.113.251' }))).status);
+    // 5 a minute (the clock is fixed, so every attempt is in one minute).
     expect(statuses).toEqual([400, 400, 400, 400, 400, 429]);
     const r = await POST(req({ body: { confirm: u.login }, ip: '203.0.113.251' }));
     expect(r.status).toBe(429);

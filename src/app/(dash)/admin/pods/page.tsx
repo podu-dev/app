@@ -54,6 +54,7 @@ function sortProps(q: PodQuery, col: PodSort): { direction?: SortDirection; href
   return { direction: on ? (q.dir === 'asc' ? 'ascending' : 'descending') : undefined, href: href(q, { sort: col, dir: next, page: 1 }) };
 }
 
+/** Where it points, as a quiet line under the name; nothing when it points nowhere (the status says why). */
 function PointsTo({ p }: { p: AdminPodRow }) {
   if (p.status === 'suspended' || !p.pointsAt) return null;
   const prefix = p.pointsAt.type === 'NS' ? 'Nameservers: ' : '';
@@ -66,10 +67,12 @@ function PointsTo({ p }: { p: AdminPodRow }) {
   );
 }
 
+/** A long target cut in the middle: "e4cc…vercel-dns-017.com". The full value is in the title and on the pod's page. */
 function shortTarget(v: string): string {
   return v.length <= 26 ? v : `${v.slice(0, 4)}…${v.slice(-18)}`;
 }
 
+/** The state (short label), and for a reserved pod the days left (the release date in its title). */
 function StateCell({ p, now }: { p: AdminPodRow; now: Date }) {
   const left = p.state.daysLeft;
   return (
@@ -90,9 +93,11 @@ function StateCell({ p, now }: { p: AdminPodRow; now: Date }) {
   );
 }
 
+/** Admin › Pods: every pod, searchable, filtered by state, sorted and paged. Actions are on each pod's page. */
 export default async function AdminPodsPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   await requireAdminPage(pathWithQuery('/admin/pods', sp));
+  // The form's one "Sort" select sends order=<sort>-<dir>; the column headers send sort and dir.
   const order = /^([a-z]+)-(asc|desc)$/.exec(param(sp, 'order'));
   const q = podQuery({ q: param(sp, 'q'), state: param(sp, 'state'), sort: order?.[1] ?? param(sp, 'sort'), dir: order?.[2] ?? param(sp, 'dir'), page: param(sp, 'page') });
   const released = param(sp, 'released').toLowerCase();
@@ -159,6 +164,7 @@ export default async function AdminPodsPage({ searchParams }: { searchParams: Se
               {r.rows.map((p) => (
                 <tr key={p.id}>
                   <td className={s.podCell}>
+                    {/* The name opens the pod: one link per row, no separate View column. */}
                     <Link href={`/admin/pods/${p.name}`} className={s.rowLink}>
                       <Addr name={p.name} />
                     </Link>

@@ -33,6 +33,7 @@ describe('New request: the MX and NS boxes', () => {
 
 describe('Request availability (pre-launch gate)', () => {
   it('before launch only admins; a banned account never', () => {
+    // Early access: every request type opens on launch day (admins can test them).
     expect(requestAvailability({ type: 'mx', prelaunch: true, admin: false, banned: false })).toEqual({ kind: 'prelaunch', reason: 'Email (MX) requests open on 9 February 2027.' });
     expect(requestAvailability({ type: 'mx', prelaunch: true, admin: true, banned: false })).toEqual({ kind: 'open' });
     expect(requestAvailability({ type: 'mx', prelaunch: false, admin: false, banned: false })).toEqual({ kind: 'open' });

@@ -79,6 +79,7 @@ describe('admin decisions → desk status calls', () => {
       ['report', null],
       ['status', null],
     ]);
+    // Only the report row was tried; the status is held behind it.
     expect(desk.calls.map((c) => c.url)).toEqual([DESK_URL]);
     desk.reply({ status: 201 });
     deps.now = () => new Date(Date.parse('2027-03-01T12:00:00Z') + 2 * 60_000);

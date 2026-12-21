@@ -80,6 +80,7 @@ describe('auth start (signin / callback): 20 per minute and 100 per hour per IP'
     await expect429(await callback('203.0.113.60'), AUTH_429, '45');
     await expect429(await signin('203.0.113.60'), AUTH_429, '45');
     expect(h.oauth).toHaveBeenCalledTimes(20);
+    // Another address signs in as normal.
     expect((await callback('203.0.113.61')).status).toBe(302);
   });
 

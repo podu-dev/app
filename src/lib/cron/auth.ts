@@ -8,8 +8,13 @@ export const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
 export type CronAuth = { ok: true } | { ok: false; response: Response };
 
+// Hashing first gives two equal-length buffers, so the comparison is constant-time whatever the lengths.
 const digest = (s: string) => createHash('sha256').update(s, 'utf8').digest();
 
+/**
+ * `Authorization: Bearer $CRON_SECRET`, compared in constant time. 503 when CRON_SECRET is unset
+ * (a deploy without it must not run jobs), 401 for a missing or wrong token. Never echoes either value.
+ */
 export function cronAuthorized(req: Request): CronAuth {
   const secret = process.env.CRON_SECRET?.trim();
   if (!secret) return { ok: false, response: json({ error: 'Cron is not configured.' }, 503, NO_STORE) };
@@ -20,10 +25,16 @@ export function cronAuthorized(req: Request): CronAuth {
   return given && match ? { ok: true } : { ok: false, response: json({ error: 'Unauthorized.' }, 401, NO_STORE) };
 }
 
+/** A job's answer: a count summary (200), or an explicit status with a body. Never names, emails or addresses. */
 export type CronResult = Record<string, unknown>;
 export type WithStatus = { status: number; body: CronResult };
 export const hasStatus = (r: CronResult | WithStatus): r is WithStatus => typeof r.status === 'number' && typeof r.body === 'object' && r.body !== null;
 
+/**
+ * Shared cron route body: auth, the job, a no-store JSON answer; errors become a plain 500 (guarded). Each authorised
+ * run is recorded in cron_runs under the path's last segment (start, then ok with the summary, or the error class /
+ * `http_<status>`); bookkeeping is best effort and never fails the job. Nothing touches the database before auth.
+ */
 export function cronRoute(req: Request, job: (url: URL) => Promise<CronResult | WithStatus>, opts: { db?: () => Db } = {}): Promise<Response> {
   return guarded(async () => {
     const auth = cronAuthorized(req);

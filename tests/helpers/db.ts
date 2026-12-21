@@ -14,6 +14,10 @@ export async function createTestDb(): Promise<Db> {
   return db as unknown as Db;
 }
 
+/**
+ * A database migrated only up to migration `lastIdx` (from a temporary copy of the journal), plus the raw PGlite client.
+ * `migrateRest()` then applies the remaining migrations from `drizzle/`, as a deploy would.
+ */
 export async function createTestDbAt(lastIdx: number): Promise<{ client: PGlite; db: Db; migrateRest: () => Promise<void> }> {
   const dir = mkdtempSync(join(tmpdir(), 'podu-migrations-'));
   mkdirSync(join(dir, 'meta'));

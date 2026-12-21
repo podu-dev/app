@@ -14,12 +14,15 @@ import { auditFor, daysAgo, mkPod, mkUser, NOW, podById } from './helpers';
 
 const RR = { A: 1, NS: 2, SOA: 6, AAAA: 28 } as const;
 type Net = {
+  /** host → record types that answer. Missing host = NXDOMAIN. */
   dns?: Record<string, (keyof typeof RR)[]>;
+  /** host → HTTP status for HEAD, or 'fail' (network error / timeout). Missing = fail. */
   https?: Record<string, number | 'fail'>;
   http?: Record<string, number | 'fail'>;
 };
 type Seen = { url: string; init?: RequestInit };
 
+/** A fake network: DoH answers and HEAD responses. Never the real one. */
 function network(n: Net) {
   const seen: Seen[] = [];
   let inFlight = 0;
@@ -108,6 +111,7 @@ describe('runScan', () => {
     expect(row).toMatchObject({ status: 'broken' });
     expect(row.brokenSince).toEqual(NOW);
     expect(mailer.sent).toHaveLength(0);
+    // Turned back on later: the next first failure (after a recovery) mails again.
     await db.update(users).set({ notifyHealth: true }).where(eq(users.id, u.id));
     const ok = network({ dns: { [host(p.name)]: ['A'] }, https: { [host(p.name)]: 200 } });
     const t1 = new Date(NOW.getTime() + 7 * 86_400_000);
@@ -237,6 +241,7 @@ describe('runScan', () => {
     const s = await runScan(deps, { fetch: network({}).impl });
     expect(s.scanned).toBe(25);
     for (const p of never) expect((await podById(db, p.id)).lastScan!.at).toBe(NOW.toISOString());
+    // The oldest 23 of the 24 due pods were scanned; the most recently scanned one (7 days) waits.
     expect((await podById(db, due[0].id)).lastScan!.at).toBe(daysAgo(7).toISOString());
     expect((await podById(db, due[23].id)).lastScan!.at).toBe(NOW.toISOString());
     expect((await podById(db, fresh.id)).lastScan!.at).toBe(daysAgo(5).toISOString());
@@ -376,6 +381,7 @@ describe('runScan', () => {
       expect((await runScan(deps, { fetch: network({}).impl })).scanned).toBe(25);
       expect(await wasScanned(never.id)).toBe(true);
       expect(await wasScanned(retargeted.id)).toBe(true);
+      // Of the 24 old pods, the most recently scanned one (30 days ago) waits.
       expect(await wasScanned(old[0].id)).toBe(false);
       expect(await wasScanned(old[23].id)).toBe(true);
     });
@@ -385,6 +391,7 @@ describe('runScan', () => {
     const HOUR = 3_600_000;
     const USAGE = { input_tokens: 1000, output_tokens: 50 };
     type V = { verdict: 'phishing' | 'suspicious' | 'clean'; brand: string | null; reason: string };
+    /** A fake model client answering every call with `verdict` (or the next one of a list). Never the real API. */
     function fakeAi(...verdicts: V[]) {
       const pages: string[] = [];
       const signals: (AbortSignal | undefined)[] = [];
@@ -402,6 +409,7 @@ describe('runScan', () => {
     }
     const PHISH: V = { verdict: 'phishing', brand: 'Example Bank', reason: 'A bank sign-in form posting to another host.' };
     const CLEAN: V = { verdict: 'clean', brand: null, reason: 'A personal portfolio.' };
+    /** Healthy pod network plus a page body for GET. */
     function site(names: string[], page = '<title>Hi</title>') {
       const n: Net = { dns: {}, https: {} };
       for (const name of names) {
@@ -428,12 +436,14 @@ describe('runScan', () => {
       expect(row.status).toBe('active');
       expect(row.aiCheck).toEqual({ at: NOW.toISOString(), verdict: 'phishing', brand: 'Example Bank', reason: PHISH.reason, url: `https://${host(p.name)}/`, flaggedAt: NOW.toISOString() });
       expect(await auditFor(db, p.name)).toMatchObject([{ action: 'pod.ai_flagged', actor: 'system', after: { verdict: 'phishing', brand: 'Example Bank' } }]);
+      // The admin only: never the owner.
       expect(mailer.sent.map((m) => m.to)).toEqual(['owner-admin@example.org']);
       expect(mailer.sent[0].subject).toBe(`AI page check flagged ${host(p.name)}`);
       expect(mailer.sent[0].text).toContain('Nothing was changed. Review the pod and take it down if needed.');
       expect(mailer.sent[0].text).toContain(`/admin/pods/${p.name}`);
       expect(await db.select().from(aiUsage)).toMatchObject([{ calls: 1 }]);
 
+      // 21 hours later, the same verdict: checked again, flaggedAt carried, no new mail or audit row.
       const later = new Date(NOW.getTime() + 21 * HOUR);
       const s2 = await runScan({ ...deps, now: () => later }, { fetch: site([p.name]), ai: ai.client });
       expect(s2).toMatchObject({ scanned: 1, aiChecked: 1, aiFlagged: 1 });
@@ -501,6 +511,7 @@ describe('runScan', () => {
       const u = await mkUser(db);
       const p = await newPod(u.id);
       const ai = fakeAi(CLEAN);
+      // 15 s of a 30 s run already used: the scan itself still runs, the check waits.
       const s = await runScan(deps, { fetch: site([p.name]), ai: ai.client, budgetMs: 30_000, elapsedMs: () => 15_000 });
       expect(s).toMatchObject({ scanned: 1, aiChecked: 0, aiSkipped: 1 });
     });
@@ -511,6 +522,7 @@ describe('runScan', () => {
       const p = await newPod(u.id);
       const ai = fakeAi(CLEAN);
       const timeout = vi.spyOn(AbortSignal, 'timeout');
+      // 8 s of a 30 s run used: 22 s left, so the check must end within 17 s.
       const s = await runScan(deps, { fetch: site([p.name]), ai: ai.client, budgetMs: 30_000, elapsedMs: () => 8_000 });
       expect(s).toMatchObject({ aiChecked: 1 });
       expect(timeout).toHaveBeenCalledWith(17_000);

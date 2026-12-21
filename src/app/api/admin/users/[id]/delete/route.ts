@@ -1,11 +1,13 @@
 import { adminAction, adminOnlyMethod, requiredNoteBody, routeId } from '@/lib/admin/route';
 import { deleteUserData } from '@/lib/admin/users';
 
+/** Delete a user's data (reason required): only when they have no pods. */
 export const POST = adminAction(requiredNoteBody, async (deps, admin, body, { id }: { id: string }) => {
   const userId = routeId(id);
   return userId === null ? null : deleteUserData(deps, admin, userId, body.note);
 });
 
+// Every other method: 404 for non-admins (the route isn't advertised), 405 for an admin.
 export const GET = adminOnlyMethod;
 export const PUT = adminOnlyMethod;
 export const PATCH = adminOnlyMethod;

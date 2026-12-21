@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { SITE_DESCRIPTION, SITE_NAME } from '@/lib/seo';
 
+/** Colours are the light `paper` brand token; the viewport themeColor covers dark mode. */
 const PAPER_LIGHT = '#F6F8F4';
 
 export default function manifest(): MetadataRoute.Manifest {

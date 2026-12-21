@@ -9,6 +9,7 @@ import { SystemView } from './system-view';
 export const dynamic = 'force-dynamic';
 export const generateMetadata = adminMetadata('System');
 
+/** Admin › System: the technical side of Podu in one place. Overview still lists any problem under Needs you. */
 export default async function AdminSystemPage() {
   await requireAdminPage('/admin/system');
   const now = new Date();

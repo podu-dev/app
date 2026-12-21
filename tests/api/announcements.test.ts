@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   sessionReads: 0,
   load: null as null | (() => Promise<unknown>),
 }));
+// The endpoint must never read the session.
 vi.mock('@/auth', () => ({
   auth: async () => {
     h.sessionReads++;
@@ -17,6 +18,7 @@ vi.mock('@/auth', () => ({
   },
 }));
 vi.mock('@/lib/deps', () => ({ getDeps: () => h.deps }));
+// The real read (time limit, failure handling), loading from the test database instead of the Next cache.
 vi.mock('@/lib/announcements/read', async (orig) => {
   const m = await orig<typeof import('@/lib/announcements/read')>();
   return { ...m, readAnnouncements: (o: Parameters<typeof m.readAnnouncements>[0] = {}) => m.readAnnouncements({ load: () => h.load!(), ...o }) };

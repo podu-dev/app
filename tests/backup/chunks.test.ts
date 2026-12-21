@@ -20,6 +20,7 @@ describe('chunkRows', () => {
   it('byte bound: a chunk exactly at the limit stays whole; one byte more splits; an oversized row gets its own chunk', () => {
     const row = (len: number) => ({ v: 'x'.repeat(len) });
     const size = (r: object) => Buffer.byteLength(JSON.stringify(r));
+    // Two rows that fill a 100-byte chunk exactly: [a,b] = 2 + a + 1 + b.
     const a = row(30);
     const bLen = 100 - 3 - size(a) - size(row(0));
     const exact = chunkRows('pods', [a, row(bLen)], 500, 100);
@@ -54,6 +55,7 @@ describe('chunkRows', () => {
       'transparency_counts',
     ]);
     expect(BACKUP_TABLES.map((t) => t.name)).toEqual([...BACKUP_TABLE_NAMES]);
+    // Who may open Admin is never copied off-site, and so can never come back through a restore.
     expect(BACKUP_TABLE_NAMES).not.toContain('admins');
     expect(BACKUP_TABLE_NAMES).not.toContain('admin_sessions');
     const pods = BACKUP_TABLES.find((t) => t.name === 'pods')!;
@@ -61,6 +63,7 @@ describe('chunkRows', () => {
     expect(Object.keys(pods.columns)).not.toContain('aiCheck');
     expect(Object.keys(pods.columns)).not.toContain('retargetedAt');
     expect(BACKUP_TABLE_NAMES).not.toContain('ai_usage');
+    // Announcements go without the admins' logins; the counts table whole.
     const ann = BACKUP_TABLES.find((t) => t.name === 'announcements')!;
     expect(Object.keys(ann.columns)).not.toContain('createdBy');
     expect(Object.keys(ann.columns)).not.toContain('updatedBy');
@@ -80,6 +83,7 @@ describe('daysToRemove (retention)', () => {
   it('by count, never by age: after missed nights old copies stay until 14 newer complete ones exist', () => {
     const rows = [0, 1, 20, 30, 90].map((i) => ({ day: day(i), status: 'complete' }));
     expect(daysToRemove(today, rows)).toEqual([]);
+    // 16 complete days spread over 60 days: only the 2 oldest go.
     const spread = Array.from({ length: 16 }, (_, i) => ({ day: day(i * 4), status: 'complete' }));
     expect(daysToRemove(today, spread)).toEqual([day(60), day(56)]);
   });

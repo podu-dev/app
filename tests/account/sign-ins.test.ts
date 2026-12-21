@@ -56,6 +56,7 @@ describe('accountLogin and signInLogin', () => {
   it("signInLogin: the session's own account and its login there; another user's account is never shown", async () => {
     expect(await signInLogin(db, { id: 51, login: 'ann', provider: 'gitlab', providerAccountId: '7051' })).toEqual({ provider: 'gitlab', login: 'ann-gl' });
     expect(await signInLogin(db, { id: 51, login: 'ann', provider: 'github', providerAccountId: '51' })).toEqual({ provider: 'github', login: 'ann' });
+    // GitLab account 7052 belongs to user 52: a session of user 51 claiming it falls back to its own login.
     expect(await signInLogin(db, { id: 51, login: 'ann', provider: 'gitlab', providerAccountId: '7052' })).toEqual({ provider: 'gitlab', login: 'ann' });
     expect(await signInLogin(db, { id: 53, login: 'legacy', provider: 'github', providerAccountId: '53' })).toEqual({ provider: 'github', login: 'legacy' });
   });

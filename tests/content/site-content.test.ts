@@ -128,6 +128,7 @@ describe('npm run site:content', () => {
     const lookup = json<{ result: unknown; statusLabels: unknown }>('lookup.json');
     expect(lookup.result).toEqual(LOOKUP_RESULT);
     expect(lookup.statusLabels).toEqual(STATUS_LABELS);
+    // Every public status maps to a chip word.
     for (const chip of Object.values(LOOKUP_RESULT.chip)) expect(STATUS_LABELS[chip]).toBeTruthy();
   });
 
@@ -159,6 +160,7 @@ describe('npm run site:content', () => {
 
   it('names none of Podu’s own providers in any file', () => {
     for (const name of readdirSync(first)) {
+      // The brand examples in the request rule name brands, not providers Podu runs on.
       expect(withoutPickedHosts(read(name).replaceAll('(for example Microsoft, Google or GitHub)', '')), name).not.toMatch(OWN_PROVIDERS);
     }
   });

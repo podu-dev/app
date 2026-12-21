@@ -3,6 +3,8 @@ import * as t from '@/lib/mail/templates';
 import { escapeHtml } from '@/lib/mail/layout';
 import { renderAppPreviews } from '../../scripts/lib/email-previews';
 
+// Every app template and branch (the preview samples), checked against the approved mail design.
+
 const WHY = {
   pod: "You got this because it's about a pod in your Podu account.",
   account: "You got this because it's about your Podu account.",
@@ -101,6 +103,7 @@ describe('mail redesign: every template and branch', () => {
     expect(p.html).not.toMatch(/<style/i);
     expect(p.html).not.toContain('www.podu.dev"');
 
+    // Footer: exactly two lines in HTML (why; support, Privacy, Terms) and the "--" block at the end of the text.
     const foot = footerHtml(p.html);
     const lines = [...foot.matchAll(/<p [^>]*>(.*?)<\/p>/g)].map((m) => m[1]);
     expect(lines).toHaveLength(2);
@@ -114,15 +117,18 @@ describe('mail redesign: every template and branch', () => {
     expect(p.text.endsWith(textFooter(WHY[e.why]))).toBe(true);
     expect(count(p.text, '\n--\n')).toBe(1);
 
+    // Status line and head.
     expect(p.html).toContain(`<p style="margin:0 0 6px;color:${TONE[e.tone]};`);
     expect(p.html).toMatch(new RegExp(`<span style="display:inline-block;[^"]*"></span>${escapeHtml(e.status)}</p>`));
     if (e.head) expect(p.text.startsWith(`${e.status}: ${e.head}\n\n`)).toBe(true);
     else expect(p.text.startsWith(`${e.status}:`)).toBe(false);
 
+    // Facts.
     for (const f of e.facts ?? []) expect(p.text).toContain(f);
     if (e.facts) expect(p.html).toContain('border-collapse:collapse;margin:4px 0 18px;');
     else expect(p.html).not.toContain('border-collapse:collapse;margin:4px 0 18px;');
 
+    // Button: the URL appears once in the HTML (the href), never printed; the text has "Label: URL".
     const btn = /<td bgcolor="#34C46A"[^>]*><a href="([^"]*)"[^>]*>([^<]*)<\/a>/.exec(p.html);
     if (e.button) {
       expect(btn).not.toBeNull();
@@ -137,6 +143,7 @@ describe('mail redesign: every template and branch', () => {
   });
 });
 
+// Fact values set in the mono stack, as on the approved page: dates, numbers, hosts and addresses.
 const MONO_LABELS = ['Failing since', 'Release date', 'Unreachable for', 'Point by', 'Nameservers', 'Mail servers', 'Target', 'Records to delete', 'Pods taken down', 'Linked', 'Signed in', 'Page'];
 const PLAIN_LABELS = ['Counts', 'From', 'Provider', 'Account', 'Two-factor', 'Verdict', 'Brand', 'Reason'];
 
@@ -198,10 +205,12 @@ describe('mail redesign: hostile input is escaped in HTML and cleaned in subject
       expect(s).not.toContain('\u202E');
       expect(s).not.toContain('\r');
     }
+    // Subjects and headings are one line.
     expect(m.subject).not.toContain('\n');
     const h1 = /<h1[^>]*>([^<]*)<\/h1>/.exec(m.html)?.[1] ?? '';
     expect(h1).not.toContain('\n');
     expect(m.html.match(/<title>[^<]*<\/title>/)?.[0]).not.toContain('\n');
+    // Plain text keeps the readable characters.
     expect(m.text).toContain(`<script>x</script> "q" 'a' & b`);
   });
 

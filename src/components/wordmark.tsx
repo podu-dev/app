@@ -1,5 +1,6 @@
 type Props = { tone: 'ink' | 'paper'; width: number; className?: string };
 
+// The drawn Podu wordmark (the brand artwork). Never retype it in a font.
 export function Wordmark({ tone, width, className }: Props) {
   const stroke = tone === 'ink' ? 'var(--ink)' : '#F6F8F4';
   return (

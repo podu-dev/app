@@ -1,6 +1,10 @@
 import { loginText, PROVIDER_NAMES, type KnownProvider } from '@/lib/account/provider-login';
 import s from './provider-icon.module.css';
 
+/**
+ * Sign-in provider marks: inline line drawings in currentColor (no icon font, no request). Adding a provider is one
+ * entry here plus its name in src/lib/account/provider-login.ts.
+ */
 const MARKS: Record<KnownProvider, React.ReactNode> = {
   github: (
     <>
@@ -16,11 +20,14 @@ const MARKS: Record<KnownProvider, React.ReactNode> = {
 
 type IconProps = {
   provider: KnownProvider;
+  /** "none" (default): decorative, the text beside it names the provider. "visible": the name after the mark. "sr-only": the name for screen readers only. */
   label?: 'none' | 'visible' | 'sr-only';
+  /** Pixels; 16 by default. */
   size?: number;
   className?: string;
 };
 
+/** A provider's mark, hidden from screen readers unless asked to carry its name. */
 export function ProviderIcon({ provider, label = 'none', size = 16, className }: IconProps) {
   const svg = (
     <svg
@@ -52,10 +59,12 @@ export function ProviderIcon({ provider, label = 'none', size = 16, className }:
 type LoginProps = {
   provider: KnownProvider;
   login: string;
+  /** One line, cut with an ellipsis (the full "GitHub @alice" stays in the tooltip and for screen readers). Wraps otherwise. */
   truncate?: boolean;
   className?: string;
 };
 
+/** "@alice" with the provider's mark; screen readers hear "GitHub @alice", and the tooltip says the same. */
 export function ProviderLogin({ provider, login, truncate, className }: LoginProps) {
   const full = loginText({ provider, login });
   return (

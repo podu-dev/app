@@ -121,6 +121,7 @@ describe('Spaceship provider: adversarial scope and name checks', () => {
       const p = new SpaceshipDnsProvider(cfg, journal, s.impl);
       await p.applyPod(7, 'alice', want);
       expect(s.zone).toHaveLength(6);
+      // MX removed: the pod keeps only its A record. Its own SPF, DMARC and DKIM go; the hand-made key stays.
       await p.applyPod(7, 'alice', [want[0]]);
       expect(s.zone.map((z) => `${z.type} ${z.name}`).sort()).toEqual(['A alice', 'TXT s2._domainkey.alice']);
       await p.deletePod(7);

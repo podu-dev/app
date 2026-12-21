@@ -1,3 +1,7 @@
+/**
+ * The pod page: the request confirmation survives the refresh, the host picker cards, the jump
+ * list, the head line and the panels per lifecycle state.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import type { PodDetail } from '@/lib/pods/detail';
@@ -36,6 +40,7 @@ describe('a sent request stays confirmed after the refresh brings the open reque
     expect(note.closest('[role="status"]')).not.toBeNull();
     expect(note.closest('[tabindex="-1"]')).toHaveFocus();
     expect(refresh).toHaveBeenCalledTimes(1);
+    // What router.refresh() brings: the same page, now with the open request.
     rerenderWith(r, p, { mx: [{ podName: 'alice', mailServers: [{ priority: 10, host: 'mx.zoho.eu' }], provider: 'Zoho Mail', status: 'open', decisionNote: null, createdAt: NOW.toISOString(), decidedAt: null }] });
     expect(within(section('email')).getByText(REQUEST_SENT)).toBeInTheDocument();
     expect(section('email')).not.toHaveTextContent('Your email (MX) request is open.');

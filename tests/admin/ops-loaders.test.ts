@@ -174,6 +174,7 @@ describe('reports list and detail', () => {
     expect(before?.others).toEqual({ open: 0, total: 1 });
     expect(before?.desk).toEqual([]);
 
+    // Intake not configured: the rows stay queued.
     expect(await dismissReport(deps, ADMIN, r.id, 'Not abuse')).toEqual({ ok: true });
     const after = await getReportDetail({ db }, r.id, NOW);
     expect(after?.report.status).toBe('dismissed');

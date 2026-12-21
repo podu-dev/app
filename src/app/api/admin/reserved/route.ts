@@ -10,8 +10,10 @@ const body = z.object({
   category: z.enum(OVERRIDE_CATEGORIES).optional(),
 });
 
+/** Add an owner override (add or allow; an add may carry a category). */
 export const POST = adminAction<typeof body, Record<string, never>>(body, (deps, admin, b) => addOverride(deps, admin, b));
 
+// Every other method: 404 for non-admins (the route isn't advertised), 405 for an admin.
 export const GET = adminOnlyMethod;
 export const PUT = adminOnlyMethod;
 export const PATCH = adminOnlyMethod;

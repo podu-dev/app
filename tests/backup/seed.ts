@@ -3,11 +3,18 @@ import { abuseReports, adminSessions, announcements, auditLog, dnsRecords, mxReq
 import { addAdminRow } from '../helpers/admins';
 import { CNAME_RECORDS, daysAgo, mkPod, mkUser, NOW } from '../cron/helpers';
 
+/**
+ * A database with every kind of row the backup copies, plus rows it must leave out (rejected requests, audit log,
+ * rate limits, abuse reports, scan results, the admins' logins on announcements, the admins table and admin sessions).
+ * Returns the ids a test needs.
+ * The migration's two announcement seed rows are there already; one more is added here.
+ */
 export async function seedBackupSource(db: Db) {
   const alice = await mkUser(db, { login: 'alice', lastLoginAt: daysAgo(3), emailVerified: true });
   const bob = await mkUser(db, { login: 'bob', bannedAt: daysAgo(10), banReason: 'phishing' });
   const carol = await mkUser(db, { login: 'carol', podLimit: 10, podLimitReason: 'school club', isAdmin: true });
 
+  // Sign-in accounts: each user's GitHub account, and a GitLab account linked to alice.
   await db.insert(providerAccounts).values([
     ...[alice, bob, carol].map((u) => ({ userId: u.id, provider: 'github' as const, providerAccountId: String(u.id), login: u.login, accountCreatedAt: u.ghCreatedAt, lastLoginAt: u.lastLoginAt })),
     { userId: alice.id, provider: 'gitlab' as const, providerAccountId: '7654321', login: 'alice-gl', accountCreatedAt: daysAgo(400), lastLoginAt: daysAgo(1) },
@@ -22,6 +29,7 @@ export async function seedBackupSource(db: Db) {
   const taken = await mkPod(db, bob.id, { status: 'suspended', dnsError: 'gone' });
   const going = await mkPod(db, carol.id, { status: 'deleting', unresolvedSince: daysAgo(4), inactiveWarnedAt: daysAgo(1) });
   const delegated = await mkPod(db, carol.id, { host: 'ns', records: { '@': { NS: ['ns1.example.net', 'ns2.example.net'] } } });
+  // Reserved (claimed, not pointed): no host, no records, the pointing clock and a sent reminder.
   await mkPod(db, alice.id, { name: 'alice-res', status: 'reserved', host: null, records: {}, reservedUntil: daysAgo(-5), reminder7At: daysAgo(2) });
 
   await db.insert(nameRequests).values([
@@ -67,6 +75,7 @@ export async function seedBackupSource(db: Db) {
     { month: '2026-12', action: 'release', reason: 'unpointed', count: 5 },
   ]);
 
+  // Never backed up.
   await addAdminRow(db, carol.id);
   await db.insert(adminSessions).values({ tokenHash: 'e'.repeat(64), provider: 'github', providerAccountId: String(carol.id), expiresAt: daysAgo(-1) });
   await db.insert(auditLog).values({ actor: '@alice', action: 'claim', podName: web.name, after: { ip: '203.0.113.99' } });

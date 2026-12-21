@@ -5,6 +5,8 @@ import { mailConnection } from '@/db/schema';
 import type { MailConfig } from '@/lib/mail/config';
 import { loadMailKey, seal, type MailKey } from '@/lib/mail/token-crypto';
 
+/** A fake Microsoft identity platform + Graph for the mail tests. Never talks to the network. */
+
 export const CONFIG: MailConfig = { tenantId: 'tenant-1', clientId: 'client-1', clientSecret: 'SUPER-SECRET', mailbox: 'hello@podu.dev', from: 'noreply@podu.dev' };
 export const TOKEN_URL = 'https://login.microsoftonline.com/tenant-1/oauth2/v2.0/token';
 export const SEND_URL = 'https://graph.microsoft.com/v1.0/me/sendMail';
@@ -22,8 +24,11 @@ export const json = (body: unknown, status = 200) => new Response(JSON.stringify
 export type Call = { method: string; url: string; body?: string; headers: Record<string, string>; signal?: AbortSignal | null };
 
 type Opts = {
+  /** Return a Response to override the default for a call. */
   respond?: (c: Call) => Response | undefined | Promise<Response | undefined>;
+  /** Who /me says signed in. */
   me?: { userPrincipalName?: string | null; mail?: string | null };
+  /** Token requests wait until this many have arrived (a concurrent refresh race). */
   tokenBarrier?: number;
   expiresIn?: number;
 };
@@ -62,6 +67,7 @@ export function fakeMicrosoft(opts: Opts = {}) {
   };
 }
 
+/** A connected row with sealed tokens. */
 export async function seedConnected(
   db: Db,
   key: MailKey,
@@ -82,6 +88,8 @@ export async function seedConnected(
   });
 }
 
+/** Strings that must never reach a log line. */
 export const SECRETS = ['SUPER-SECRET', 'at-0', 'at-1', 'at-2', 'rt-0', 'rt-1', 'rt-2', 'alice@example.com', 'alice', 'Your pod is live', 'Hello Alice', 'the-code', 'hello@podu.dev', 'noreply@podu.dev'];
 
+/** Everything a console spy saw, one string per call. */
 export const logged = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.map((args) => args.map(String).join(' '));

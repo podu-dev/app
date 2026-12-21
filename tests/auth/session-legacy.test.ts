@@ -5,6 +5,10 @@ import { createTestDb } from '../helpers/db';
 import type { Db } from '@/db/client';
 import { providerAccounts, users } from '@/db/schema';
 
+/**
+ * Whole Auth.js session reads (GET /api/auth/session) with the real config: sessions made before they carried the
+ * sign-in account are upgraded to the GitHub account with the same id, or ended.
+ */
 const h = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('@/db/client', () => ({ getDb: () => h.db }));
 

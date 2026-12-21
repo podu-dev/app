@@ -24,11 +24,20 @@ import { OFFICIAL_NAMES, OFFICIAL_NAMES_TEXT } from './policies/official-names';
 import { ABUSE_REPORT, POLICY_PAGES } from './policies/pages';
 import { SECURITY_TXT, SECURITY_TXT_EXPIRES } from './policies/security-txt';
 
+/**
+ * Builds the files `npm run site:content` writes for the static website: the same public texts the app's pages
+ * render, as data. The file shapes are documented in scripts/site-content.mts. Pure and deterministic: no clock, no
+ * environment, keys sorted, so the same code always gives byte-identical files.
+ */
+
+/** Bump when a file's shape changes in a way a reader of the old shape would misread. */
 export const SITE_CONTENT_SCHEMA_VERSION = 1;
 
 export const MANIFEST_FILE = 'manifest.json';
 
+/** Policy markup ([text](url) only) as parts. */
 const policyParts = (source: string): RichPart[] => parseInline(source);
+/** Guide markup (`code`, alice.podu.dev, [text](/path)) as parts. */
 const guideParts = (source: string): RichPart[] => parseGuideText(source);
 
 function policyBlock(block: PolicyBlock) {
@@ -134,6 +143,7 @@ function rulesFile() {
       after: policyParts(c.after),
     })),
     officialNames: { names: OFFICIAL_NAMES, text: policyParts(OFFICIAL_NAMES_TEXT) },
+    // A summary may link (the abuse one links the report form).
     policySummaries: rest.policySummaries.map((p) => ({ ...p, text: policyParts(p.text) })),
   };
 }
@@ -190,6 +200,7 @@ function siteFile() {
   };
 }
 
+/** Recursively sorts object keys (arrays keep their order), so the JSON text never depends on insertion order. */
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeys);
   if (value && typeof value === 'object') {
@@ -202,8 +213,10 @@ function sortKeys(value: unknown): unknown {
   return value;
 }
 
+/** Pretty JSON with sorted keys and a trailing newline. */
 export const stableJson = (value: unknown): string => `${JSON.stringify(sortKeys(value), null, 2)}\n`;
 
+/** Every file `npm run site:content` writes (name → content), the manifest last. */
 export function buildSiteContent(): Map<string, string> {
   const files = new Map<string, string>([
     ['checker.json', stableJson(CHECKER)],

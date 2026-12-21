@@ -5,6 +5,10 @@ import { useRouter } from 'next/navigation';
 import { ErrorState } from '@/components/ui/states';
 import { Page } from '@/components/ui/page';
 
+/**
+ * My Pods failed to render (a database hiccup, say). The error itself is never shown: it may hold internal detail.
+ * Try again refetches the server data and re-renders the segment.
+ */
 export default function PodsError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const router = useRouter();
   const retry = () =>

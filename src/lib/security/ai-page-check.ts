@@ -6,7 +6,15 @@ import type { Db } from '@/db/client';
 import { capReached, recordUsage, type TokenUsage } from './ai-usage';
 import { pageDigest } from './page-digest';
 
+/**
+ * The AI page check: reads the public page of a pod in its first week and asks a model whether it looks like credential
+ * phishing, brand impersonation or a malware download lure. It only flags for admin review: it never suspends, never
+ * changes DNS and never mails the owner (the scan decides what to do with a flag). Page text and the key are never
+ * logged; failures log the error class only.
+ */
+
 export const AI_MODEL = 'claude-haiku-5-5';
+/** Room for low-effort thinking (on by default for this model) plus the short JSON answer. */
 const MAX_TOKENS = 2048;
 const CLIENT_TIMEOUT_MS = 15_000;
 const PAGE_TIMEOUT_MS = 8_000;
@@ -21,6 +29,7 @@ export const VerdictSchema = z.object({
 });
 export type Verdict = z.infer<typeof VerdictSchema>;
 
+/** Byte-stable (no dates, names or ids), so it can be cached between calls. */
 export const SYSTEM_PROMPT = [
   'You review web pages hosted on free developer subdomains (name.podu.dev). Each request gives you a digest of one page:',
   'its URL, any redirect, title, description, forms (where they send and which fields they ask for), external link hosts',
@@ -45,6 +54,7 @@ export const SYSTEM_PROMPT = [
   'sentence of at most 200 characters saying what you saw.',
 ].join('\n');
 
+/** The JSON schema format sent with every call: the schema only, the answer is parsed here (see answerOf). */
 const OUTPUT_FORMAT = { type: 'json_schema' as const, schema: zodOutputFormat(VerdictSchema).schema };
 
 export type AiRequest = {
@@ -56,16 +66,19 @@ export type AiRequest = {
 };
 export type AiResponse = { stop_reason: string | null; content: { type: string; text?: string }[]; usage: TokenUsage };
 
+/** The subset of the SDK client the check uses (tests inject a fake). `signal` ends the call at the run's deadline. */
 export type AiClient = {
   messages: {
     create(params: AiRequest, options?: { signal?: AbortSignal }): Promise<AiResponse>;
   };
 };
 
+/** Wraps an SDK client. A plain create (not parse), so a cut-off or refused answer still comes back with its usage. */
 export function aiClientFrom(client: Anthropic): AiClient {
   return { messages: { create: (params, options) => client.messages.create(params, options) } };
 }
 
+/** A client from ANTHROPIC_API_KEY, or null when it is not set. No retries (the scan runs again soon), 15 s per request. */
 export function aiClientFromEnv(env: Record<string, string | undefined> = process.env): AiClient | null {
   const apiKey = env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) return null;
@@ -75,9 +88,12 @@ export function aiClientFromEnv(env: Record<string, string | undefined> = proces
 export type AiCheckDeps = {
   db: Db;
   now?: () => Date;
+  /** Page requests (tests inject a fake network). */
   fetch?: typeof fetch;
+  /** The model client; undefined builds one from the environment, null means no key. */
   ai?: AiClient | null;
   env?: Record<string, string | undefined>;
+  /** Ends the page reads and the model call when the run must stop (an aborted check is skipped, not stored). */
   deadline?: AbortSignal;
 };
 
@@ -113,6 +129,11 @@ const READABLE = /^(text\/html|text\/plain)\b/i;
 
 const timedOut = (e: unknown) => e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
 
+/**
+ * GET https://<host>/, redirects not followed, 8 s, at most 200 KB of an HTML or text body. http:// is tried only when
+ * https fails at once (connection or TLS error), never after a timeout, so one check never spends two page timeouts.
+ * 'aborted' when the run's deadline ended it; null when the page did not answer.
+ */
 async function readPage(host: string, f: typeof fetch, deadline?: AbortSignal): Promise<Page | null | 'aborted'> {
   for (const scheme of ['https', 'http'] as const) {
     const url = `${scheme}://${host}/`;
@@ -127,6 +148,7 @@ async function readPage(host: string, f: typeof fetch, deadline?: AbortSignal): 
       return { url, body, location, contentType };
     } catch (e) {
       if (deadline?.aborted) return 'aborted';
+      // A timeout means the host is slow: give up. Any other failure (refused, TLS) moves on to http://.
       if (timedOut(e) || timeout.aborted) return null;
     }
   }
@@ -140,6 +162,7 @@ const tidy = (s: string, max: number) => {
   return one.length > max ? `${one.slice(0, max - 1)}…` : one;
 };
 
+/** A short code for a failed call, from the SDK's error classes (never its message, which can echo the request). */
 function errorCode(e: InstanceType<typeof Anthropic.AnthropicError>): string {
   if (e instanceof Anthropic.APIUserAbortError) return 'aborted';
   if (e instanceof Anthropic.AuthenticationError) return 'auth';
@@ -150,8 +173,13 @@ function errorCode(e: InstanceType<typeof Anthropic.AnthropicError>): string {
   return 'bad_answer';
 }
 
+/** Keeps the digest from closing the <page> tag it is wrapped in. */
 const wrap = (digest: string) => `<page>\n${digest.replace(/<\/?page\b/gi, (m) => m.replace('<', '&lt;'))}\n</page>`;
 
+/**
+ * The verdict in a finished answer, or null: refused or cut off (max_tokens), no text block, or text that is not JSON
+ * matching the schema. Thinking blocks are skipped; the first text block is the answer.
+ */
 function answerOf(res: AiResponse): Verdict | null {
   if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') return null;
   const text = res.content.find((b) => b.type === 'text')?.text;
@@ -160,10 +188,18 @@ function answerOf(res: AiResponse): Verdict | null {
     const out = VerdictSchema.safeParse(JSON.parse(text));
     return out.success ? out.data : null;
   } catch {
+    // Not JSON: no usable answer, stored as unreadable by the caller.
     return null;
   }
 }
 
+/**
+ * Checks one pod's public page. Returns the result to store, or null when the check was skipped: no key, this month's
+ * cap reached, the deadline ended it, or the model call failed. A page that can't be read, isn't HTML or text, or gets
+ * no usable answer (refusal, cut off, not the schema) is `unreadable`: never a flag. Every model answer is added to the
+ * month's spend before it is read. The cap is checked before each call, so parallel checks in one scan run can pass it
+ * by at most AI_CHECKS_PER_RUN calls (a few cents): negligible.
+ */
 export async function checkPodPage(deps: AiCheckDeps, podName: string): Promise<AiCheck | null> {
   const env = deps.env ?? process.env;
   const client = deps.ai === undefined ? aiClientFromEnv(env) : deps.ai;

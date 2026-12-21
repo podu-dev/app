@@ -1,3 +1,12 @@
+/**
+ * Checks or restores one backup file downloaded from OneDrive (`Podu backups/podu-db-YYYY-MM-DD.json.gz`).
+ *   node scripts/restore-from-file.mts <file.json.gz>
+ *   node scripts/restore-from-file.mts <file.json.gz> --restore
+ * Without --restore it only checks the file (format, data shape version, checksum, counts) and prints its counts; it
+ * reads no environment and touches no database. With --restore it writes the day into DATABASE_URL, which must be an
+ * EMPTY database that already has the schema (apply the migrations first), in one transaction. Never prints the URL or
+ * any row. Runs on plain Node; ./ts-hooks.mts lets it load the app's TypeScript.
+ */
 import './ts-hooks.mts';
 import { readFileSync, statSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -10,6 +19,7 @@ const USAGE = `Usage:
       restored table is empty (announcements aside: the file's messages replace the migration's seed rows).
 Environment: DATABASE_URL (the target, --restore only).`;
 
+/** Far above any real backup file. */
 const MAX_FILE_BYTES = 256 * 1024 * 1024;
 
 let values: Record<string, string | boolean | undefined>;
@@ -76,6 +86,7 @@ try {
     console.error(`Refused (${e.code}): ${e.message}${e.items.length ? `: ${e.items.join(', ')}` : ''}`);
     code = 2;
   } else {
+    // By class only unless asked: a database message can quote a value.
     console.error(`Failed: ${e instanceof Error ? e.name : 'unknown error'}${values.verbose && e instanceof Error ? `: ${e.message}` : ''}`);
     code = 1;
   }

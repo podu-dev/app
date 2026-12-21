@@ -16,6 +16,7 @@ const reply = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
 
 const MX = [{ priority: 10, host: 'mx.example.com' }];
+// Validation needs public addresses, so the A record is a public resolver's (documentation addresses are refused).
 const FULL: PodRecords = {
   '@': { A: ['8.8.8.8'], MX, TXT: ['google-site-verification=abc', 'v=spf1 include:example.com ~all'] },
   _atproto: { TXT: ['did=did:plc:abc'] },
@@ -160,6 +161,7 @@ describe('Add TXT record: Custom TXT record', () => {
     expect(input).toHaveAttribute('autocapitalize', 'off');
     expect(input).toHaveAttribute('spellcheck', 'false');
     expect(input).not.toHaveAttribute('aria-invalid');
+    // A CNAME pod: the help offers only underscore names (no @), then says why.
     expect(input).toHaveAccessibleDescription(expect.stringContaining(CUSTOM_UNDERSCORE_HELP));
     expect(screen.queryByText('TXT name, set by what it is for:')).toBeNull();
     fireEvent.change(input, { target: { value: ' _MyService ' } });
@@ -358,7 +360,7 @@ describe('TXT on the pod name (the picker and the rows)', () => {
       ],
     });
     click('Remove TXT alice: a=1');
-    click('Remove record');
+    click('Remove record'); // a live record: confirm first
     await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
     expect(sent(1)).toEqual({ host: 'server', target: '8.8.8.8', txt: [{ preset: 'at-other', value: 'b=2' }] });
   });
@@ -669,7 +671,7 @@ describe('Vercel verification on _vercel.podu.dev', () => {
     expect(list).toHaveTextContent('vc-domain-verify=www.alice.podu.dev,9f9f');
     expect(list).toHaveTextContent('Removed on 3 Dec 2026');
     click(`Remove ${entry.value}`);
-    click('Remove value');
+    click('Remove value'); // a live record: confirm first
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('/api/pods/alice/shared-txt/7');

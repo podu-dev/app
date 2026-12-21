@@ -1,3 +1,7 @@
+/**
+ * Automatic IP updates: the token (format, hash only, constant-time compare), who may make and remove it, and the update
+ * itself through the owner's edit path (fake DNS, audit, retargeted_at, the hourly limit shared with manual edits).
+ */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { timingSafeEqual } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
@@ -43,6 +47,7 @@ function mkDeps(over: Partial<Deps> = {}) {
 const row = async (name: string) => (await db.select().from(pods).where(eq(pods.name, name)))[0];
 const tokenRow = async (podId: number) => (await db.select().from(podDdnsTokens).where(eq(podDdnsTokens.podId, podId)))[0];
 
+/** A user with a pod pointed at one address and automatic updates on. */
 async function homePod(deps: Deps, ip = '8.8.4.10', u?: SessionUser) {
   const user = u ?? (await mkUser());
   const name = nm();
@@ -74,7 +79,9 @@ describe('the token', () => {
     expect(sameHash('ab', 'ab')).toBe(true);
     expect(sameHash('ab', 'ac')).toBe(false);
     expect(sameHash('ab', 'abc')).toBe(false);
+    // Called for the two equal-length pairs only (a different length never reaches it, so it can't throw).
     expect(spy).toHaveBeenCalledTimes(2);
+    // and the update path uses it on every token it finds.
     const { deps } = mkDeps();
     const { token } = await homePod(deps);
     spy.mockClear();
@@ -312,10 +319,12 @@ describe('ddnsUpdate', () => {
     const { deps } = mkDeps();
     now = new Date(START.getTime() + 4 * DAY);
     const { user, name, token } = await homePod(deps);
+    // claim + point = 2 changes; fill the rest of the hour with manual edits.
     for (let i = 0; i < LIMITS.changesPerHour - 2; i++) {
       expect(await updatePod(deps, user, name, { host: 'server', target: `8.8.4.${100 + i}` })).toMatchObject({ ok: true });
     }
     expect(await ddnsUpdate(deps, { token, sent: '8.8.4.200', caller: null })).toMatchObject({ code: 'abuse', detail: 'Too many changes in the last hour.' });
+    // and a DDNS change counts toward the owner's own limit.
     now = new Date(now.getTime() + 61 * MIN);
     expect((await ddnsUpdate(deps, { token, sent: '8.8.4.200', caller: null })).code).toBe('good');
     const rows = await db.select().from(auditLog).where(and(eq(auditLog.podName, name), eq(auditLog.action, 'update'), eq(auditLog.actor, 'ddns')));

@@ -7,6 +7,12 @@ import { aiFlagged } from '@/lib/security/ai-flag';
 import { cleanSearch } from '@/lib/text';
 import { containsPattern, prefixPattern } from './common';
 
+/**
+ * Admin › Pods: every pod with a search (pod name or owner), a filter on the lifecycle state
+ * (src/lib/pods/lifecycle.ts, the one status model), a whitelisted sort and bounded pages. The state filter is the
+ * SQL form of podState; tests/admin/pod-list.test.ts checks the two agree for every combination.
+ */
+
 export const POD_FILTERS = ['all', 'reserved', 'setting-up', 'live', 'not-reaching', 'needs-attention', 'suspended', 'deleting'] as const;
 export type PodFilter = (typeof POD_FILTERS)[number];
 export const POD_SORTS = ['claimed', 'name', 'release'] as const;
@@ -16,9 +22,11 @@ export type PodQuery = { q: string; state: PodFilter; sort: PodSort; dir: 'asc' 
 
 const pick = <T extends string>(v: string | undefined, all: readonly T[], fallback: T): T => (all.includes(v as T) ? (v as T) : fallback);
 
+/** The list's query from the URL; anything unknown falls back to every pod, newest first, page 1. */
 export function podQuery(raw: { q?: string; state?: string; sort?: string; dir?: string; page?: string }): PodQuery {
   const page = /^[1-9][0-9]{0,5}$/.test(raw.page ?? '') ? Number(raw.page) : 1;
   const sort = pick(raw.sort, POD_SORTS, 'claimed');
+  // Release date reads soonest first unless asked otherwise; the others newest / A first.
   const fallbackDir = sort === 'claimed' ? 'desc' : 'asc';
   return { q: cleanSearch(raw.q).toLowerCase(), state: pick(raw.state, POD_FILTERS, 'all'), sort, dir: pick(raw.dir, ['asc', 'desc'] as const, fallbackDir), page };
 }
@@ -27,6 +35,7 @@ const permanent = sql`coalesce(${pods.dnsError}, '') like ${prefixPattern(PERMAN
 const notPermanent = sql`not (${permanent})`;
 const scanFails = sql`coalesce(${pods.lastScan}->>'reaches', '') = 'false'`;
 
+/** podState as SQL: the pods in one lifecycle state. */
 export function stateWhere(key: PodStateKey): SQL {
   switch (key) {
     case 'suspended':
@@ -49,6 +58,7 @@ export function stateWhere(key: PodStateKey): SQL {
 function whereOf(q: PodQuery): SQL | undefined {
   const parts: SQL[] = [];
   if (q.q) {
+    // "@octo" searches owners only; anything else matches the pod name or the owner's login.
     const owner = q.q.startsWith('@');
     const text = owner ? q.q.slice(1) : q.q;
     if (text) parts.push(owner ? ilike(users.login, containsPattern(text)) : or(ilike(pods.name, containsPattern(text)), ilike(users.login, containsPattern(text)))!);
@@ -61,6 +71,7 @@ function orderOf(q: PodQuery): SQL[] {
   const dir = q.dir === 'asc' ? asc : desc;
   if (q.sort === 'name') return [dir(pods.name)];
   if (q.sort === 'release') {
+    // Only reserved pods have a clock; the rest follow, newest claim first.
     return [sql`case when ${pods.status} = 'reserved' then 0 else 1 end`, q.dir === 'asc' ? sql`${pods.reservedUntil} asc nulls last` : sql`${pods.reservedUntil} desc nulls last`, desc(pods.createdAt), desc(pods.id)];
   }
   return [dir(pods.createdAt), dir(pods.id)];
@@ -72,12 +83,14 @@ export type AdminPodRow = {
   owner: string;
   ownerBanned: boolean;
   host: string | null;
+  /** Where the pod points: its CNAME, A addresses or nameservers; null while it isn't pointed. */
   pointsAt: { type: 'CNAME' | 'A' | 'NS'; value: string } | null;
   status: string;
   state: PodState;
   reservedUntil: string | null;
   createdAt: string;
   hasDnsError: boolean;
+  /** The latest AI page check said phishing or suspicious. */
   aiFlagged: boolean;
 };
 
@@ -92,6 +105,7 @@ function pointsAt(records: (typeof pods.$inferSelect)['records'], host: string |
   return null;
 }
 
+/** How many pods are in each state, from the database status, the error kind and the last scan (podState decides). */
 async function stateCounts(deps: Pick<Deps, 'db'>, now: Date): Promise<Record<PodFilter, number>> {
   const rows = await deps.db
     .select({ status: pods.status, perm: sql<boolean>`${permanent}`, fails: sql<boolean>`${scanFails}`, n: count() })
@@ -106,6 +120,7 @@ async function stateCounts(deps: Pick<Deps, 'db'>, now: Date): Promise<Record<Po
   return counts;
 }
 
+/** One page of pods for the query, with the total that matches and the count per state (for the filter). */
 export async function listPodsPage(deps: Pick<Deps, 'db'>, q: PodQuery, now: Date, pageSize = PODS_PAGE): Promise<PodPage> {
   const where = whereOf(q);
   const [rows, [{ n }], counts] = await Promise.all([

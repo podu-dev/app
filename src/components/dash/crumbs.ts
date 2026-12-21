@@ -1,3 +1,4 @@
+/** One breadcrumb: a link, except the last (the current page). */
 export type Crumb = { label: string; href?: string };
 
 const ADMIN_SECTIONS: Record<string, string> = {
@@ -11,6 +12,7 @@ const ADMIN_SECTIONS: Record<string, string> = {
   system: 'System',
   audit: 'Audit log',
 };
+/** Pages that sit under another section: the old request pages under Requests, DNS and journal under System. */
 const ADMIN_NESTED: Record<string, { label: string; parent: Crumb }> = {
   ns: { label: 'Nameserver requests', parent: { label: 'Requests', href: '/admin/queue' } },
   mx: { label: 'Email requests', parent: { label: 'Requests', href: '/admin/queue' } },
@@ -28,6 +30,10 @@ const decode = (seg: string): string => {
   }
 };
 
+/**
+ * The breadcrumb trail for a dashboard path ("My Pods / alice-blog", "Admin / Users"). The last crumb is
+ * the current page and has no link. Pages can rename the last crumb with <PageCrumb>.
+ */
 export function crumbsFor(pathname: string): Crumb[] {
   const segs = pathname.split('/').filter(Boolean).map(decode);
   const [top, sub, rest] = segs;

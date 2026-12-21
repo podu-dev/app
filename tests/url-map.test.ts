@@ -1,3 +1,8 @@
+/**
+ * The dashboard URL map, row by row.
+ * Middleware rows run the real middleware on NextRequests; page rows render the server components with a mocked
+ * session (the server-side gate, which holds even when the middleware's cookie check is bypassed).
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
@@ -20,6 +25,7 @@ class NotFound extends Error {}
 vi.mock('@/auth', () => ({ auth: async () => (await import('./helpers/session')).withSignIn(h.session), signIn: vi.fn() }));
 vi.mock('@/lib/deps', () => ({ getDeps: h.getDeps }));
 vi.mock('@/lib/auth/signin-notice', () => ({ readSignInNotice: async () => null }));
+// The admins table, as a fake: the one admin is the GitHub account 358122440 of user 358122440.
 vi.mock('@/lib/admin/guard', async (orig) => ({
   ...(await orig<typeof import('@/lib/admin/guard')>()),
   isAdminUser: async (_db: unknown, u: { id: number; provider: string; providerAccountId: string } | null) =>
@@ -42,6 +48,7 @@ vi.mock('@/lib/pods/queries', async (orig) => ({
   ...(await orig<typeof import('@/lib/pods/queries')>()),
   listMyPods: vi.fn(async () => h.pods),
 }));
+// The pod page's loader: the owner's pod by name from h.pods (null for anyone else's, like the real one).
 vi.mock('@/lib/pods/detail', () => ({
   getMyPodDetail: vi.fn(async (_d: unknown, _u: unknown, name: string) => {
     const pod = h.pods.find((p) => p.name === name);
@@ -90,6 +97,7 @@ const req = (path: string, cookie?: string) => new NextRequest(`${DASH}${path}`,
 const COOKIE = '__Secure-authjs.session-token=x';
 const passesThrough = (r: Response) => r.headers.get('x-middleware-next') === '1' && !r.headers.get('location');
 
+/** What the server component does: 200 (renders), a redirect, or a 404. */
 async function outcome(run: () => Promise<unknown>): Promise<{ status: number; location?: string }> {
   try {
     await run();
@@ -101,6 +109,7 @@ async function outcome(run: () => Promise<unknown>): Promise<{ status: number; l
   }
 }
 
+/** Whether Next's matcher list would run the middleware for `path` (the patterns used here: exact or `/x/:path*`). */
 const matched = (path: string) =>
   config.matcher.some((m) => m === path || (m.endsWith('/:path*') && (path === m.slice(0, -7) || path.startsWith(m.slice(0, -6)))));
 
@@ -118,6 +127,7 @@ describe('URL map: / ', () => {
     expect(r.status).toBe(307);
     expect(r.headers.get('location')).toBe(`${DASH}/signin`);
     expect(r.headers.get('cache-control')).toBe('no-store');
+    // Other cookies don't count as a session.
     expect(middleware(req('/', 'authjs.csrf-token=a; authjs.session-tokenx=b')).headers.get('location')).toBe(`${DASH}/signin`);
   });
 
@@ -296,6 +306,7 @@ describe('URL map: server-side gate (requireUser / requireAdminPage)', () => {
   });
 });
 
+/** A pod as listMyPods returns it (only what the pages read). */
 const ALICE_POD = {
   name: 'alice',
   host: 'vercel',
@@ -313,6 +324,7 @@ const ALICE_POD = {
 const sp = (v: Record<string, string | string[]> = {}) => ({ searchParams: Promise.resolve(v) });
 const pod = (name: string) => ({ params: Promise.resolve({ name }) });
 
+/** Each dashboard page, called the way Next.js calls it, with the path + query it was asked for. */
 const DASH_PAGES: [string, () => Promise<unknown>][] = [
   ['/pods', () => PodsPage(sp())],
   ['/pods?status=live&sort=name', () => PodsPage(sp({ status: 'live', sort: 'name' }))],
@@ -414,12 +426,16 @@ describe('URL map: *.vercel.app → 308 dash (host lock, production builds)', ()
 });
 
 describe('URL map: /pods/<name> answers real 404 and 308 statuses', () => {
+  // A loading.tsx above a page wraps it in a streaming Suspense boundary: the 200 header is sent with the skeleton, so a
+  // later notFound() or permanentRedirect() can no longer change the status. No loading boundary may sit above the pod
+  // page (the My Pods skeleton lives in the (list) route group, which covers /pods only).
   it('has no loading.tsx between the app root and /pods/[name]', async () => {
     const { existsSync } = await import('node:fs');
     const path = await import('node:path');
     const app = path.resolve(__dirname, '../src/app');
     const levels = ['', '(dash)', '(dash)/pods', '(dash)/pods/[name]'];
     for (const dir of levels) expect(existsSync(path.join(app, dir, 'loading.tsx')), `${dir || 'app'}/loading.tsx`).toBe(false);
+    // My Pods keeps its skeleton.
     expect(existsSync(path.join(app, '(dash)/pods/(list)/loading.tsx'))).toBe(true);
   });
 });

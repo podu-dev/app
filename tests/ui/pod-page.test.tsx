@@ -103,6 +103,7 @@ describe('Pod page (/pods/<name>): server checks', () => {
       </CrumbProvider>,
     );
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('alice.podu.dev');
+    // The page draws no breadcrumb of its own: the chrome's is the only one, ending in the full address.
     const crumbs = screen.getAllByRole('navigation', { name: 'Breadcrumb' });
     expect(crumbs).toHaveLength(1);
     expect(within(crumbs[0]).getByRole('link', { name: 'My Pods' })).toHaveAttribute('href', '/pods');
@@ -112,6 +113,7 @@ describe('Pod page (/pods/<name>): server checks', () => {
 });
 
 describe('Pod page: email (MX) and NS requests during early access', () => {
+  // A pod on A records, so the email section would offer a request.
   const server = () => pod({ host: 'server', records: { '@': { A: ['203.0.113.10'] } } });
   const showPage = async () => {
     sessionUser.mockResolvedValue({ id: 1, login: 'alice', provider: 'github', providerAccountId: '1' });
@@ -123,6 +125,8 @@ describe('Pod page: email (MX) and NS requests during early access', () => {
   it('PRELAUNCH=1, not an admin: each section says in one line when its requests open, the rest under Read more, with no request button', async () => {
     process.env.PRELAUNCH = '1';
     await showPage();
+    // The first line (the section's intro) is outside the closed Read more.
+    // Both closed and nothing asked: one panel for both, its one line outside the closed Read more.
     const line = within(section('email')).getByText('Email (MX) and nameserver (NS) requests open on 9 February 2027.');
     expect(line.closest('details')).toBeNull();
     expect(within(section('email')).getByRole('heading', { level: 2 })).toHaveTextContent('Email and nameservers');
@@ -168,6 +172,7 @@ describe('Sections per lifecycle state', () => {
     renderPod(p);
     expect(sectionIds()).toEqual(ALL.filter((id) => id !== (key === 'reserved' ? 'overview' : 'point')));
     expect(document.getElementById('point')).not.toBeNull();
+    // No jump list: the page is short enough without one.
     expect(screen.queryByRole('navigation', { name: 'Sections of this page' })).toBeNull();
     expect(screen.getAllByText(chip, { exact: true }).length).toBeGreaterThan(0);
   });
@@ -206,7 +211,9 @@ describe('Sections per lifecycle state', () => {
     expect(screen.getByRole('button', { name: 'Change where it points' })).toHaveAttribute('aria-expanded', 'false');
     expect(within(section('overview')).getByText('cname.vercel-dns.com')).toBeInTheDocument();
     expect(section('overview')).toHaveTextContent('cname.vercel-dns.comCNAME · Vercel');
+    // Point it lives inside Overview once the pod points somewhere.
     expect(section('overview')).toContainElement(screen.getByRole('button', { name: 'Change where it points' }));
+    // HTTPS shows only for your own server, where the owner has to act.
     expect(section('overview')).not.toHaveTextContent('provides the certificate');
   });
 
@@ -391,7 +398,7 @@ describe('DNS records', () => {
     await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(sent(0)).toEqual({ host: 'vercel', target: 'cname.vercel-dns.com', txt: [{ preset: 'discord', value: 'dh=1234' }, { preset: 'atproto', value: 'did=did:plc:a' }] });
     click('Remove TXT _atproto.alice: did=did:plc:a');
-    click('Remove record');
+    click('Remove record'); // a live record: confirm first
     await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
     expect(sent(1)).toEqual({ host: 'vercel', target: 'cname.vercel-dns.com', txt: [{ preset: 'discord', value: 'dh=0abc' }] });
     expect(await within(section('records')).findByText('Removed.')).toBeInTheDocument();

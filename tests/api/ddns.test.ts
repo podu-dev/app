@@ -1,3 +1,8 @@
+/**
+ * The automatic IP update routes: /api/ddns (token in the query), /nic/update (DynDNS2 with Basic auth) and the owner's
+ * POST/DELETE /api/pods/<name>/ddns. Plain text 200 answers for routers, 401 with a Basic challenge only when no
+ * credentials were sent, nothing secret in any log line.
+ */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createTestDb } from '../helpers/db';
@@ -58,6 +63,7 @@ async function home(ip = '8.8.4.10') {
   if (!t.ok) throw new Error(t.error);
   return { user, name, token: t.token };
 }
+// Each call from its own address, so the per-address limit doesn't mix tests.
 const caller = () => `9.9.${Math.floor(++ipSeq / 250)}.${(ipSeq % 250) + 1}`;
 const basic = (user: string, pass: string) => `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`;
 const nic = (query: string, headers: Record<string, string> = {}) =>
@@ -111,9 +117,11 @@ describe('GET/POST /api/ddns', () => {
   it('header and query both given: the header wins', async () => {
     const a = await home('8.8.4.36');
     const b = await home('8.8.4.37');
+    // Right header, wrong query: good, on the header's pod.
     expect((await text(await simple(`token=${b.token}&ip=8.8.4.38`, caller(), 'GET', bearer(a.token)))).body).toBe('good 8.8.4.38');
     expect(dns.sets.find((x) => x.relativeName === a.name && x.type === 'A')?.values).toEqual(['8.8.4.38']);
     expect(dns.sets.find((x) => x.relativeName === b.name && x.type === 'A')?.values).toEqual(['8.8.4.37']);
+    // Wrong header, right query: badauth.
     expect((await text(await simple(`token=${b.token}&ip=8.8.4.39`, caller(), 'GET', bearer('nope')))).body).toBe('badauth');
   });
 

@@ -22,6 +22,7 @@ const check = (ip: string | null, name = 'freename') =>
       body: JSON.stringify({ name }),
     }),
   );
+/** `n` checks spread over the 10-second windows from `start` (10 per window), so the burst limit never trips. */
 async function spread(ip: string, start: number, n: number) {
   for (let i = 0; i < n; i++) {
     h.now = new Date(start + Math.floor(i / 10) * 10_000);
@@ -33,6 +34,7 @@ beforeAll(async () => {
   db = await createTestDb();
   h.deps = { db, dns: new FakeDnsProvider(), now: () => h.now };
 });
+// Turnstile off: these tests are about the per-IP limits alone (tests/api/www-apis.test.ts covers Turnstile).
 beforeEach(() => {
   vi.stubEnv('TURNSTILE_SECRET', '');
   vi.spyOn(console, 'warn').mockImplementation(() => {});

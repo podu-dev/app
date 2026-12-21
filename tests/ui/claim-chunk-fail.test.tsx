@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+// The result panels load on send (next/dynamic). When their chunk fails to load after a successful POST (a network
+// drop, a new deploy), the user must still learn the outcome, never see Next's "Application error".
+
 const rc = vi.hoisted(() => ({
   preloadRecaptcha: vi.fn(),
   getV3Token: vi.fn(async () => 'v3tok'),
@@ -9,6 +12,7 @@ const rc = vi.hoisted(() => ({
 vi.mock('@/lib/recaptcha-client', () => rc);
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
+// The import of each panel's chunk rejects, as a ChunkLoadError would.
 vi.mock('@/app/(dash)/claim/done-panel', () => {
   throw new Error('ChunkLoadError: Loading chunk done-panel failed.');
 });

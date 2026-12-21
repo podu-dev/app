@@ -38,6 +38,7 @@ async function owner() {
   return { u, p, user: as(u) };
 }
 
+/** Fills the shared set with live values of other pods (rows only, as earlier adds would have left them). */
 async function fill(n: number, valueOf: (name: string, i: number) => string = (name) => val(`${name}.podu.dev`)) {
   for (let i = 0; i < n; i++) {
     const { p } = await owner();
@@ -112,6 +113,7 @@ describe('addSharedTxt', () => {
   it('refuses when the values would pass the character cap', async () => {
     await db.delete(sharedTxt);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // 17 long values of about 220 characters each: under 20 values, near the 4,000-character cap.
     const long = (name: string, i: number) => val(`${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(40)}${i % 10}.${name}.podu.dev`);
     await fill(17, long);
     const total = (await db.select().from(sharedTxt)).reduce((n, r) => n + r.value.length, 0);
@@ -151,12 +153,14 @@ describe('addSharedTxt', () => {
     const value = val(`${p.name}.podu.dev`);
     expect(await addSharedTxt(deps, as(u), p.name, 'vercel', value)).toMatchObject({ ok: true, status: 'active', value: { value } });
     expect(deps.dns.sharedValues('_vercel')).toEqual([value]);
+    // The hourly reconcile and the expiry pass keep it: a reserved pod still publishes.
     await runSync(deps, {});
     expect(await syncSharedTxt(deps, '_vercel')).toBe('ok');
     expect(deps.dns.sharedValues('_vercel')).toEqual([value]);
     expect(await rowsOf(p.id)).toHaveLength(1);
     const [mine] = await listMyPods(deps, as(u));
     expect(mine.sharedTxt).toMatchObject([{ preset: 'vercel', value }]);
+    // Pointed later: the value stays.
     await db.update(pods).set({ status: 'active', host: 'vercel', records: { '@': { CNAME: 'cname.vercel-dns.com' } }, reservedUntil: null }).where(eq(pods.id, p.id));
     await runSync(deps, {});
     expect(deps.dns.sharedValues('_vercel')).toEqual([value]);
@@ -174,6 +178,7 @@ describe('addSharedTxt', () => {
     expect(deps.dns.sharedValues('_vercel')).not.toContain(value);
     await runSync(deps, {});
     expect(await rowsOf(p.id)).toEqual([]);
+    // A deleting reserved pod: no add.
     const q = await mkPod(db, (await mkUser(db)).id, { host: null, status: 'deleting', records: {} });
     const [qu] = await db.select().from(users).where(eq(users.id, q.userId));
     expect(await addSharedTxt(deps, as(qu), q.name, 'vercel', val(`${q.name}.podu.dev`))).toMatchObject({ ok: false, status: 409 });
@@ -355,6 +360,7 @@ describe('on Spaceship with the database journal', () => {
       addSharedTxt(sd, a.user, a.p.name, 'vercel', val(`${a.p.name}.podu.dev`)),
       addSharedTxt(sd, b.user, b.p.name, 'vercel', val(`${b.p.name}.podu.dev`)),
     ]);
+    // One writer holds the set; the other add is either written by it (its next round) or answered as pending.
     expect([ra.ok, rb.ok]).toEqual([true, true]);
     const zoneValues = () => server.zone.filter((z) => z.name === '_vercel').map((z) => z.value).sort();
     expect(zoneValues()).toEqual([HAND, val(`${a.p.name}.podu.dev`), val(`${b.p.name}.podu.dev`)].sort());

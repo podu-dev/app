@@ -3,6 +3,7 @@ import { DASH_ORIGIN, REPORT_URL } from '@/content/policies/contacts';
 import { RESERVE_DAYS } from '@/lib/pods/constants';
 import type { PublicPod } from '@/lib/pods/queries';
 
+/** The text of /lookup above the result (the static site renders the result). Plain strings, exported by `npm run site:content`. */
 export const LOOKUP_PAGE = {
   title: 'Look up a pod',
   description: 'Every pod is a public record. See who owns a podu.dev name, where it points and what has changed.',
@@ -13,7 +14,9 @@ export const LOOKUP_PAGE = {
   placeholder: 'name',
   suffix: '.podu.dev',
   submit: 'Look up',
+  /** Shown on the static site when JavaScript is off: the lookup runs in the browser. */
   noScript: 'Looking up a pod needs JavaScript. Turn it on and load this page again.',
+  /** The line under the field before anything is searched (the static site). */
   help: {
     before: 'Type a name like',
     example: 'alice',
@@ -21,9 +24,15 @@ export const LOOKUP_PAGE = {
   },
 } as const;
 
+/**
+ * The words of a lookup result. `href` values take the URL-encoded pod name appended. `chip` maps a pod's public status to the StatusChip status whose word
+ * (STATUS_LABELS in src/components/status-labels.ts) is shown. Dates read like `15 Nov 2026` (en-GB, UTC).
+ */
 export const LOOKUP_RESULT = {
   regionLabel: 'Pod record',
+  /** The redesign's words when the lookup gets no usable answer (network failure, a 5xx, or an answer it can't read). */
   unreachable: { title: "The lookup didn't answer.", text: 'Nothing is wrong with the name. Try again in a moment.', retry: 'Try again' },
+  /** `empty` and `claim` are the redesign's words; `{name}.podu.dev` in them is the pod address. */
   free: {
     text: 'Nobody has this pod yet.',
     action: 'Claim it',
@@ -47,6 +56,7 @@ export const LOOKUP_RESULT = {
   flagged: 'Flagged',
   records: 'Records',
   history: 'History',
+  /** The label of a record's copy button, and what it reads just after copying. */
   copy: { idle: 'Copy', done: 'Copied', failed: "Couldn't copy. The value is selected, so you can copy it yourself." },
   historyColumns: { change: 'Change', by: 'By', when: 'When' },
   actions: { claimed: 'Pod claimed', changed: 'Target changed', 'taken-down': 'Taken down' },

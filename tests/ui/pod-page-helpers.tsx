@@ -1,3 +1,7 @@
+/**
+ * Fixtures for the pod page tests: a MyPod, the PodDetail the page loads for it, and a render of the whole page view.
+ * Each test file mocks next/navigation itself (vi.mock is per file).
+ */
 import { render, screen, within } from '@testing-library/react';
 import { podState } from '@/lib/pods/lifecycle';
 import type { PodDetail } from '@/lib/pods/detail';
@@ -13,6 +17,7 @@ const DAY = 86_400_000;
 export const reply = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
 
+/** A pod as its owner sees it; `state` follows status, dns error and reservedUntil unless given. */
 export function pod(over: Partial<MyPod> & { rawDnsError?: string | null } = {}): MyPod {
   const { rawDnsError = null, ...rest } = over;
   const status = rest.status ?? 'active';
@@ -40,6 +45,7 @@ export function pod(over: Partial<MyPod> & { rawDnsError?: string | null } = {})
   } as MyPod;
 }
 
+/** The page's data for `p`; every record live in DNS unless `records` says otherwise. */
 export function detailOf(p: MyPod, over: Partial<PodDetail> = {}): PodDetail {
   return {
     pod: p,
@@ -57,11 +63,14 @@ export function detailOf(p: MyPod, over: Partial<PodDetail> = {}): PodDetail {
   };
 }
 
+/** Email (MX) and NS requests open (launched, not banned): what most pod page tests need. */
 export const OPEN_REQUESTS: { mx: RequestAvailability; ns: RequestAvailability } = { mx: { kind: 'open' }, ns: { kind: 'open' } };
 
 export function renderPod(p: MyPod, over: Partial<PodDetail> = {}, login = 'alice') {
   return render(<PodDetailView detail={detailOf(p, over)} login={login} now={NOW} siteUrl="https://www.podu.dev" availability={OPEN_REQUESTS} />);
 }
 
+/** A section card by its id (overview, point, records, email, nameservers, verification, activity, public, danger). */
 export const section = (id: string) => document.getElementById(id)!;
+/** The Point it form's target input. */
 export const targetInput = () => within(screen.getByRole('form', { name: /^Point / })).getByRole('textbox') as HTMLInputElement;

@@ -6,6 +6,8 @@ import { getDeps } from '@/lib/deps';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+// Called every 5 minutes; runs whichever of sync, backup, inactive, release and scan are due (src/lib/cron/tick.ts).
+// Each job records its own run; the call itself is not recorded. Nothing touches the database before auth.
 function handler(req: Request) {
   return guarded(async () => {
     const auth = cronAuthorized(req);

@@ -2,6 +2,16 @@ import { CONTACTS } from '@/content/policies/contacts';
 import { SHARED_TXT_TTL_DAYS } from '@/lib/pods/shared-presets';
 import { RESERVE_DAYS } from '@/lib/pods/constants';
 
+/**
+ * Every public guide: one static page each at `/guides/<slug>`, listed as cards on `/guides`.
+ *
+ * Text conventions (parsed by ./rich-text.ts, rendered by the static site): `backticks` render as code, `alice.podu.dev` renders as a pod address,
+ * and `[text](/path)` links to another Podu page (never in a summary: a card is already one link). Example values are documentation-safe: IPv4 only from 203.0.113.0/24 (RFC 5737), never a real server.
+ *
+ * Every host instruction was checked against the host's own documentation on 2026-11-19 (later guides give their own
+ * date). The source URLs sit in a comment above each guide and are never rendered.
+ */
+
 export type GuideGroup = 'hosting' | 'verification' | 'email' | 'advanced';
 
 export const GUIDE_GROUPS: readonly { id: GuideGroup; title: string; intro: string }[] = [
@@ -38,6 +48,11 @@ export type GuideSlug =
   | 'zoho-mail'
   | 'nameservers';
 
+/**
+ * One record line in a guide's code block. `name` is `@` for the pod name itself, a single `_label` for a TXT record
+ * under it (`_dmarc` included), or `<selector>._domainkey` for a DKIM key. `optional` records are shown after a
+ * comment line.
+ */
 export type GuideRecord = {
   name: '@' | `_${string}` | `${string}._domainkey`;
   type: 'CNAME' | 'A' | 'TXT' | 'MX' | 'NS';
@@ -47,33 +62,53 @@ export type GuideRecord = {
 
 export type Guide = {
   slug: GuideSlug;
+  /** Short name on cards, e.g. `Vercel`. */
   label: string;
   group: GuideGroup;
+  /** The page's h1 and title. */
   title: string;
+  /** One or two sentences on the card and in the page description. */
   summary: string;
+  /** The lead paragraph on the page. */
   intro: string;
+  /** What to do at the host or service before (or while) the pod is set up. */
   setup: readonly string[];
+  /** What to do in Podu. The record block follows these steps. */
   podu: readonly string[];
   records: readonly GuideRecord[];
+  /** True when the guide adds no record of its own: `records` only shows an example of what the pod already has. */
   exampleRecordsOnly?: boolean;
   https: string;
+  /** The "it doesn't work" checklist: 2 to 4 items. */
   troubleshooting: readonly string[];
 };
 
 const SUPPORT = CONTACTS.support;
 
+/**
+ * A claim takes only the name; the pod is pointed afterwards in the Point it section of its page, which asks for the
+ * record type (CNAME or A) and one value. Podu tells the host from a CNAME value.
+ */
 const point = (type: 'CNAME' | 'A', what: string) => `Claim the pod, then open it in My Pods. Under Point it, choose ${type} and ${what}.`;
 
+/**
+ * How to add a TXT record: pick what it is for, and Podu sets the name. `preset` is the title in the
+ * "What is it for?" picker (TXT_PRESETS in src/lib/pods/txt-presets.ts; tests/content/guides.test.ts checks it).
+ */
 export const addTxt = (preset: string) =>
   `Open the pod in My Pods. Under Verification, choose Add a verification record, pick ${preset} and paste the value. Podu sets the name for you.`;
 
+/** The note every request carries: it helps the person who checks it, it is not a test. */
 const REQUEST_NOTE = 'add a short note for the person who checks it, like what you will use it for';
 
+/** Email authentication records are added in the pod page's Email section once MX is approved. */
 const EMAIL_AUTH_PANEL = 'Once email is approved, open the pod in My Pods and, under Email, choose Add SPF, DMARC and DKIM.';
 
+/** How to ask for email (MX) records: the pod page's Email section. */
 const REQUEST_MX = 'Open the pod in My Pods and, under Email, choose Request email (MX).';
 
 export const GUIDES: readonly Guide[] = [
+  // Source: https://vercel.com/docs/domains/working-with-domains/add-a-domain
   {
     slug: 'vercel',
     label: 'Vercel',
@@ -95,6 +130,8 @@ export const GUIDES: readonly Guide[] = [
       'Your plan limits how many domains a project can have.',
     ],
   },
+  // Sources: https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/
+  //          https://docs.netlify.com/manage/domains/secure-domains-with-https/https-ssl/
   {
     slug: 'netlify',
     label: 'Netlify',
@@ -116,6 +153,8 @@ export const GUIDES: readonly Guide[] = [
       `Netlify asks for a verification record we can’t create: write to ${SUPPORT} with your pod name and what Netlify shows.`,
     ],
   },
+  // Sources: https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site
+  //          https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages
   {
     slug: 'github-pages',
     label: 'GitHub Pages',
@@ -142,6 +181,7 @@ export const GUIDES: readonly Guide[] = [
       'The custom domain field is empty after a deploy from a workflow: set it again in Settings › Pages.',
     ],
   },
+  // Sources: https://render.com/docs/custom-domains ; https://render.com/docs/free
   {
     slug: 'render',
     label: 'Render',
@@ -162,6 +202,7 @@ export const GUIDES: readonly Guide[] = [
       'Your workspace plan limits how many custom domains you can add.',
     ],
   },
+  // Source: https://developers.cloudflare.com/pages/configuration/custom-domains/
   {
     slug: 'cloudflare-pages',
     label: 'Cloudflare Pages',
@@ -178,6 +219,8 @@ export const GUIDES: readonly Guide[] = [
       'You pointed the pod elsewhere and back: the domain goes inactive. Activate it again in Pages.',
     ],
   },
+  // Sources: https://docs.railway.com/networking/domains/working-with-domains
+  //          https://station.railway.com/questions/the-txt-verification-is-stuck-with-a-yel-070fabda (TXT name)
   {
     slug: 'railway',
     label: 'Railway',
@@ -202,6 +245,7 @@ export const GUIDES: readonly Guide[] = [
       'The Trial plan allows one custom domain.',
     ],
   },
+  // Source: https://docs.fly.io/networking/custom-domain
   {
     slug: 'fly-io',
     label: 'Fly.io',
@@ -222,6 +266,7 @@ export const GUIDES: readonly Guide[] = [
       'Fly can’t use an `_acme-challenge` CNAME on a pod. Use the CNAME or the `_fly-ownership` TXT record instead.',
     ],
   },
+  // Source: https://docs.codeberg.org/codeberg-pages/using-custom-domain/
   {
     slug: 'codeberg-pages',
     label: 'Codeberg Pages',
@@ -245,6 +290,8 @@ export const GUIDES: readonly Guide[] = [
       'Podu names the TXT record `_git-pages-repository`, the name this way of publishing uses.',
     ],
   },
+  // Sources: https://docs.hashnode.com/help-center/blog-domain (unreachable on 2026-11-19; read from search snippets)
+  //          https://docs.is-a.dev/guides/hashnode.md
   {
     slug: 'hashnode',
     label: 'Hashnode',
@@ -264,6 +311,7 @@ export const GUIDES: readonly Guide[] = [
       'It can take up to 48 hours to show at Hashnode.',
     ],
   },
+  // Source: https://surge.sh/docs/platform/custom-domains
   {
     slug: 'surge',
     label: 'Surge',
@@ -280,6 +328,10 @@ export const GUIDES: readonly Guide[] = [
       'The pod still points somewhere else: the name must point only at Surge.',
     ],
   },
+  // Source: https://learn.microsoft.com/en-us/azure/static-web-apps/custom-domain-external (checked 2026-12-11)
+  //   CNAME to the generated *.azurestaticapps.net host from the Overview page; Settings › Custom domains › + Add › Custom
+  //   domain on other DNS, then Hostname record type CNAME on Validate + add. A subdomain validates by its CNAME, no TXT.
+  //   Free certificates are created automatically; DNS changes may take several days.
   {
     slug: 'azure-static-web-apps',
     label: 'Azure Static Web Apps',
@@ -302,6 +354,11 @@ export const GUIDES: readonly Guide[] = [
       'DNS changes can take a while to reach the portal, sometimes several days. Check that `dig CNAME alice.podu.dev` shows your app.',
     ],
   },
+  // Sources: https://devcenter.heroku.com/articles/custom-domains
+  //          https://devcenter.heroku.com/articles/automated-certificate-management (checked 2026-12-11)
+  //   Only verified accounts can add domains. `heroku domains` shows the DNS target `<words>.herokudns.com` (not
+  //   herokuapp.com); no TXT. ACM: `heroku certs:auto:enable`, `heroku certs:auto` to check, 45 to 60 minutes until
+  //   "Cert Issued", once DNS points at the target.
   {
     slug: 'heroku',
     label: 'Heroku',
@@ -324,6 +381,10 @@ export const GUIDES: readonly Guide[] = [
       'No certificate yet: run `heroku certs:auto` to see the status. Heroku only issues it after the pod points at the target.',
     ],
   },
+  // Source: https://docs.digitalocean.com/products/app-platform/how-to/manage-domains/ (checked 2026-12-11)
+  //   Networking tab › Domains › Add domain, "You manage your domain", copy the CNAME alias ending in ondigitalocean.app.
+  //   A TXT record is only for names with a `*`, which pods never have. Up to 72 hours. The page says nothing specific
+  //   about certificates, so the guide only says HTTPS follows once the domain is active.
   {
     slug: 'digitalocean',
     label: 'DigitalOcean App Platform',
@@ -343,6 +404,13 @@ export const GUIDES: readonly Guide[] = [
       'Use the alias App Platform shows for this app, not another app’s address.',
     ],
   },
+  // Sources: https://docs.gitlab.com/user/project/pages/custom_domains_ssl_tls_certification/
+  //          https://docs.gitlab.com/user/project/pages/custom_domains_ssl_tls_certification/lets_encrypt_integration/
+  //          (checked 2026-12-11)
+  //   Deploy › Pages › Add domain › Create new domain. CNAME to `<namespace>.gitlab.io` (no path). TXT on
+  //   `_gitlab-pages-verification-code.<domain>` = `gitlab-pages-verification-code=<code>`, kept (checked again from time
+  //   to time); Retry verification under Verification status. Let's Encrypt: edit the domain, turn on "Automatic
+  //   certificate management using Let's Encrypt", Save changes; up to an hour; renewed automatically.
   {
     slug: 'gitlab-pages',
     label: 'GitLab Pages',
@@ -371,6 +439,9 @@ export const GUIDES: readonly Guide[] = [
       'The CNAME points at `namespace.gitlab.io/project`: drop the path.',
     ],
   },
+  // Source: https://docs.replit.com/cloud-services/deployments/custom-domains
+  //   A + `replit-verify=` TXT on the same hostname; the TXT must stay for the domain's lifetime (renewals fail
+  //   without it); keep only one A record. Replit issues Let's Encrypt certificates.
   {
     slug: 'replit',
     label: 'Replit',
@@ -399,6 +470,7 @@ export const GUIDES: readonly Guide[] = [
       'A certificate error about too many certificates: see [the HTTPS guide](/guides/https).',
     ],
   },
+  // No host docs: a generic A record. HTTPS by Let's Encrypt (Certbot).
   {
     slug: 'own-server',
     label: 'Your own server',
@@ -420,6 +492,8 @@ export const GUIDES: readonly Guide[] = [
       'Port 80 closed? Get the certificate through DNS instead: see [the HTTPS guide](/guides/https).',
     ],
   },
+  // No host docs: a server at home behind a router. HTTPS sources: https://caddyserver.com/docs/automatic-https
+  //          https://letsencrypt.org/docs/challenge-types/ (HTTP-01 needs port 80)
   {
     slug: 'homelab',
     label: 'Homelab',
@@ -445,6 +519,7 @@ export const GUIDES: readonly Guide[] = [
       'It works from outside but not from home? Some routers can’t reach their own public address from inside. Test from a phone on mobile data.',
     ],
   },
+  // Source: https://support.google.com/webmasters/answer/9008080
   {
     slug: 'google-search-console',
     label: 'Google Search Console',
@@ -471,6 +546,11 @@ export const GUIDES: readonly Guide[] = [
       'Keep the file or tag in place, or you lose verification.',
     ],
   },
+  // Sources: https://support.google.com/webmasters/answer/9008080?hl=en (DNS record verification: TXT with Host "@"
+  //            or blank; "the only way to verify a Domain property"; a subdomain property covers names under it)
+  //          https://support.google.com/webmasters/answer/34592?hl=en ("A Domain property requires you to verify
+  //            ownership using DNS record verification")
+  //   The CNAME method uses a sub-name CNAME, which Podu refuses, so this guide uses the TXT method only.
   {
     slug: 'search-console-domain',
     label: 'Search Console Domain property',
@@ -499,6 +579,7 @@ export const GUIDES: readonly Guide[] = [
       'Keep the TXT record in place, or you lose verification.',
     ],
   },
+  // Sources: https://atproto.com/specs/handle ; https://bsky.social/about/blog/4-28-2023-domain-handle-tutorial
   {
     slug: 'bluesky',
     label: 'Bluesky',
@@ -519,6 +600,7 @@ export const GUIDES: readonly Guide[] = [
       'Removing the record later turns your handle back to the old one.',
     ],
   },
+  // Sources: https://docs.is-a.dev/guides/discord-verification.md (no Discord help page found for domain connections)
   {
     slug: 'discord',
     label: 'Discord',
@@ -538,6 +620,12 @@ export const GUIDES: readonly Guide[] = [
       'Copy the whole value, including `dh=`.',
     ],
   },
+  // Sources: https://docs.github.com/en/organizations/managing-organization-settings/verifying-or-approving-a-domain-for-your-organization
+  //            (Settings › Verified and approved domains, Add a domain, Continue verifying › Verify; GitHub shows the
+  //            TXT name and value; DNS changes can take a while. The page doesn't give the name's format, so the guide
+  //            only shows an example.)
+  //          https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages
+  //            (a Pages site on a personal account is verified in the profile: the github-pages guide)
   {
     slug: 'github-org-domain',
     label: 'GitHub organisation',
@@ -564,6 +652,9 @@ export const GUIDES: readonly Guide[] = [
       'For a GitHub Pages site on your own account, verify the pod in your profile instead. See the [GitHub Pages guide](/guides/github-pages).',
     ],
   },
+  // Sources: https://improvmx.com/guides/generic-dns-configuration/ ; https://improvmx.com/guides/why-does-improvmx-need-spf/
+  //          https://improvmx.com/pricing/
+  //   SPF `v=spf1 include:spf.improvmx.com ~all` on the domain itself; ImprovMX uses it mainly to handle bounces.
   {
     slug: 'improvmx',
     label: 'ImprovMX',
@@ -594,6 +685,14 @@ export const GUIDES: readonly Guide[] = [
       'Your pod uses a CNAME: point it at A records first, then send the request.',
     ],
   },
+  // Sources (pages were served in Dutch on 2026-11-19; English URLs):
+  //   https://www.zoho.com/mail/help/adminconsole/domain-verification.html (TXT on @ or blank, zoho-verification=…;
+  //     the CNAME method uses a sub-name CNAME, which Podu refuses)
+  //   https://www.zoho.com/mail/help/adminconsole/configure-email-delivery.html (mx.zoho.com 10, mx2.zoho.com 20,
+  //     mx3.zoho.com 50; values differ per data centre)
+  //   https://www.zoho.com/mail/help/adminconsole/spf-configuration.html (Host @, v=spf1 include:zoho.com ~all)
+  //   https://www.zoho.com/mail/help/adminconsole/dkim-configuration.html (public key as TXT on
+  //     <selector>._domainkey; example selector "zoho")
   {
     slug: 'zoho-mail',
     label: 'Zoho Mail',
@@ -630,6 +729,7 @@ export const GUIDES: readonly Guide[] = [
       'DKIM keys are long. Paste the whole key as one value, without quotes or line breaks.',
     ],
   },
+  // No host docs: Podu's own delegation rules (NS only on request; NS replaces all other records).
   {
     slug: 'nameservers',
     label: 'Own nameservers',
@@ -659,16 +759,21 @@ export const GUIDES: readonly Guide[] = [
   },
 ];
 
+/** Looks a guide up by its URL slug. */
 export const guideBySlug = (slug: string): Guide | undefined => GUIDES.find((g) => g.slug === slug);
 
+/** The record types a guide shows, in order, without repeats (for cards). */
 const TYPE_ORDER = ['A', 'CNAME', 'MX', 'TXT', 'NS'];
+/** The record types a guide adds, in one fixed order (none when its records are only an example). */
 export const recordTypes = (g: Guide): string[] =>
   g.exampleRecordsOnly
     ? []
     : [...new Set(g.records.map((r) => r.type))].sort((a, b) => TYPE_ORDER.indexOf(a) - TYPE_ORDER.indexOf(b));
 
+/** The pod-relative name of a record as a full name: `@` → `alice.podu.dev`, `_x` → `_x.alice.podu.dev`. */
 const fullName = (name: GuideRecord['name']) => (name === '@' ? 'alice.podu.dev' : `${name}.alice.podu.dev`);
 
+/** The code block for a guide's records: one zone-file-like line each, optional ones after a comment line. */
 export function recordBlock(records: readonly GuideRecord[]): string {
   const line = (r: GuideRecord) => {
     const value = r.type === 'TXT' ? `"${r.value}"` : r.value;

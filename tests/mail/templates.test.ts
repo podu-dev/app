@@ -98,6 +98,7 @@ describe('mail templates', () => {
     expect(t.reserveReminder('alice', 7, d).subject).toBe('7 days left to point alice.podu.dev');
     expect(t.reserveReminder('alice', 1, d).subject).toBe('1 day left to point alice.podu.dev');
     expect(t.reserveReminder('alice', 1, d).text).not.toContain('1 days');
+    // A TXT record alone does not stop the clock.
     expect(t.reserveReminder('alice', 7, d).text).toContain(
       "Add a CNAME or A record by 18 November 2026, or the name is released. A TXT record on its own doesn't count.",
     );
@@ -106,6 +107,7 @@ describe('mail templates', () => {
     expect(rel.text).toContain("It wasn't pointed within 14 days. Anyone can claim the name now, you included.");
   });
 
+  // With the DNS removal still pending the name is not free yet, so the mail never says it can be claimed now.
   it('a released reserved pod with DNS removal pending says it will be free once the records are removed', () => {
     const pending = t.reserveReleased('alice', { pending: true }).text;
     expect(pending).not.toMatch(/claim the name now/i);

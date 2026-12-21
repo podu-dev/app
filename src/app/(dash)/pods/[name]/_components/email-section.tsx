@@ -18,6 +18,13 @@ import s from './pod.module.css';
 
 type Panel = 'none' | 'auth' | 'request';
 
+/**
+ * Email on this pod: MX records only after a person approves a request, and only next to A records.
+ * With approved MX records: the mail servers, SPF/DMARC/DKIM (email-auth-form) and Remove. Otherwise the request form,
+ * or why there is none. Once a request is sent the confirmation stays, also after the refresh brings the open request
+ * in. When this user can't send requests now (early access, banned), the reason shows instead of the request button.
+ * The pod's email requests and their decisions follow.
+ */
 export function EmailSection({ pod, login, requests, availability }: { pod: PatchPod; login: string; requests: RequestEntry[]; availability: RequestAvailability }) {
   const router = useRouter();
   const [panel, setPanel] = useState<Panel>('none');
@@ -35,6 +42,7 @@ export function EmailSection({ pod, login, requests, availability }: { pod: Patc
   const target = currentTarget(pod.records);
   const open = requests.some((r) => r.status === 'open');
   const mailable = onARecords(pod);
+  // The SPF, DMARC and DKIM form's own records; a custom mail-policy record (like _mta-sts) is not one of them.
   const authSet = keep.txt.some(isEmailAuthTxt) || !!keep.dkimCname?.length;
   const close = () => {
     refocus.current = panel;

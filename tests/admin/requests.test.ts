@@ -33,6 +33,7 @@ async function mkNameReq(userId: number, over: Partial<typeof nameRequests.$infe
 describe('NS requests', () => {
   it('approve: normalised NS records, host ns, applied through the provider, active, request approved, audit, mail', async () => {
     const u = await mkUser(db);
+    // Live before (dns_synced_at set): only the decision is mailed, no "pod live".
     const p = await mkLivePod(deps, u.id, { records: { '@': { CNAME: 'cname.vercel-dns.com' }, _vercel: { TXT: ['vc=1'] } }, dnsSyncedAt: daysAgo(5) });
     const req = await mkNs(p.id);
     expect(await approveNsRequest(deps, ADMIN, req.id, '')).toEqual({ ok: true, status: 'active' });
@@ -137,6 +138,7 @@ describe('name requests', () => {
     expect(pub?.history).toEqual([{ action: 'claimed', at: '2027-03-01T12:00:00.000Z', by: '@' + maskLogin(u.login) }]);
     const [r] = await db.select().from(nameRequests).where(eq(nameRequests.id, req.id));
     expect(r).toMatchObject({ status: 'approved', decidedBy: '@boss', decisionNote: 'Enjoy' });
+    // The decision only: "pod live" comes when the requester points it.
     expect(deps.mailer.sent).toHaveLength(1);
     expect(deps.mailer.sent[0]).toMatchObject({ to: u.email });
     expect(deps.mailer.sent[0].subject).toBe(`${req.name}.podu.dev is yours`);

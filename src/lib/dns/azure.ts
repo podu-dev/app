@@ -16,6 +16,7 @@ export type AzureConfig = {
 
 const ENV_VARS = ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_SUBSCRIPTION_ID', 'AZURE_DNS_RESOURCE_GROUP', 'AZURE_DNS_ZONE'] as const;
 
+/** Reads the environment only when called. Error lists names of missing vars, never values. */
 export function azureConfigFromEnv(): AzureConfig {
   const missing = ENV_VARS.filter((k) => !process.env[k]);
   if (missing.length) throw new Error(`Missing environment variables: ${missing.join(', ')}`);
@@ -38,15 +39,20 @@ const TIMEOUT_MS = 8000;
 const REFRESH_MARGIN_MS = 5 * 60 * 1000;
 const MAX_PAGES = 100;
 const TYPES = ['CNAME', 'A', 'MX', 'TXT', 'NS'] as const;
+// An MX value as Podu stores it in a RecordSet: "<priority 0-65535> <host>".
 const MX_VALUE_RE = /^(0|[1-9][0-9]{0,4}) ([^\s]+)$/;
 
 type AzureSet = { name?: unknown; type?: unknown; etag?: unknown; properties?: Record<string, unknown> };
 
 const isOurType = (t: string): t is RecordSet['type'] => (TYPES as readonly string[]).includes(t);
 const retryableStatus = (s: number) => s === 429 || s >= 500;
+// Logged (never with the secret or response body) when Azure refuses our credentials. Retryable on purpose: an
+// expired client secret is an outage to fix, not a reason to refuse the user's name.
 const CREDENTIALS_REJECTED = 'Azure DNS credentials rejected — renew the client secret';
 const DRY_RUN = 'DNS dry run: not applied';
+/** Metadata tag of a shared verification set (`_vercel`). Never a pod id: the set holds values of many pods. */
 export const SHARED_TAG = 'podu-shared';
+/** Extra attempts after a 412 (the set changed between our GET and our conditional write). */
 export const SHARED_RETRIES = 3;
 
 function valuesOf(type: RecordSet['type'], p: Record<string, unknown>): string[] {
@@ -70,6 +76,11 @@ function mxRecord(v: string) {
   return { preference, exchange: m[2] };
 }
 
+/**
+ * One TXT value as Azure REST wants it: consecutive strings of at most 255 characters ("When calling the Azure DNS
+ * REST API, you need to specify each TXT string separately", https://learn.microsoft.com/en-us/azure/dns/dns-zones-records;
+ * RFC 1035 §3.3 character-strings). Resolvers join them again (RFC 7208 §3.3), as valuesOf does on read.
+ */
 export const TXT_STRING_MAX = 255;
 function txtStrings(v: string): string[] {
   const out: string[] = [];
@@ -103,6 +114,7 @@ function parse(raw: AzureSet): Parsed | null {
   return { relativeName: raw.name.toLowerCase(), type, managed, podId, etag: typeof raw.etag === 'string' ? raw.etag : undefined, values: isOurType(type) ? valuesOf(type, props) : [] };
 }
 
+/** Refuse up front if any set we would overwrite or delete has no etag to condition on. */
 function requireEtags(etags: Map<string, string | undefined>, targets: SetKey[]) {
   for (const t of targets) {
     const k = `${t.type}/${t.relativeName.toLowerCase()}`;
@@ -205,6 +217,7 @@ export class AzureDnsProvider implements DnsProvider {
       }
       const next: unknown = data.nextLink;
       if (typeof next === 'string' && next) {
+        // The bearer token must never be sent anywhere but ARM.
         if (!next.startsWith(`${ARM}/`)) throw new DnsError(`${label} returned an unexpected nextLink`, false);
         url = next;
       } else url = undefined;
@@ -225,6 +238,7 @@ export class AzureDnsProvider implements DnsProvider {
     }
     const listed = etags.has(`${k.type}/${k.relativeName.toLowerCase()}`);
     const etag = etags.get(`${k.type}/${k.relativeName.toLowerCase()}`);
+    // Optimistic concurrency: create only if absent, overwrite or delete only the version we listed.
     const cond: Record<string, string> = listed ? (etag ? { 'If-Match': etag } : {}) : { 'If-None-Match': '*' };
     const url = `${this.base}/${k.type}/${encodeURIComponent(k.relativeName)}?${API}`;
     await this.arm(method, `Azure DNS ${method} ${path}`, url, body, method === 'DELETE' ? [404] : [], cond);
@@ -235,6 +249,7 @@ export class AzureDnsProvider implements DnsProvider {
     for (const s of sets) assertNotProtected(s.relativeName, this.config.zone);
     assertInScope(podName, sets);
     const existing = await this.list();
+    // All checks happen here, before the first write.
     const plan = planApply(podId, podName, sets, existing, this.config.zone);
     const bodies = plan.puts.map((s) => bodyOf(podId, s));
     const etags = etagMap(existing);
@@ -244,6 +259,7 @@ export class AzureDnsProvider implements DnsProvider {
     this.dryRunNotApplied(plan.deletes.length + plan.puts.length);
   }
 
+  // A dry run only logs. It must not report success, or the pod would turn active with no DNS behind it.
   private dryRunNotApplied(writes: number) {
     if (this.config.dryRun && writes > 0) throw new DnsError(DRY_RUN, true);
   }
@@ -263,6 +279,7 @@ export class AzureDnsProvider implements DnsProvider {
       .flatMap((s) => (s.managed && s.podId !== null && isOurType(s.type) ? [{ relativeName: s.relativeName, type: s.type, values: s.values, podId: s.podId }] : []));
   }
 
+  /** One TXT set by name with its etag and tag, or null when it does not exist. */
   private async getTxtSet(label: string): Promise<{ etag?: string; tag: unknown; values: string[] } | null> {
     const name = `Azure DNS GET TXT/${label}`;
     const res = await this.arm('GET', name, `${this.base}/TXT/${encodeURIComponent(label)}?${API}`, undefined, [404]);
@@ -278,6 +295,12 @@ export class AzureDnsProvider implements DnsProvider {
     return { etag: typeof raw?.etag === 'string' ? raw.etag : undefined, tag: md['managed-by'], values: valuesOf('TXT', props) };
   }
 
+  /**
+   * The whole shared set is Podu's (tag `managed-by=podu-shared`): it is rewritten to exactly the wanted values with
+   * If-Match on the listed etag (If-None-Match * when absent) and re-read on a 412, at most SHARED_RETRIES more times.
+   * A set at that name without the tag is hand-made: refused for good, never overwritten or deleted. An empty wanted
+   * list deletes the tagged set.
+   */
   async applyShared(label: string, values: SharedValue[], stillMine: SharedFence): Promise<void> {
     assertSharedLabel(label);
     if (values.some((v) => typeof v.value !== 'string' || v.value.trim() === '')) throw new DnsError('Invalid record set', false);
@@ -302,6 +325,7 @@ export class AzureDnsProvider implements DnsProvider {
       const body = wanted.length
         ? { properties: { TTL, metadata: { 'managed-by': SHARED_TAG }, TXTRecords: wanted.map((v) => ({ value: txtStrings(v) })) } }
         : undefined;
+      // Fenced right before each write, retries included: a writer whose lease ran out writes nothing.
       assertFence(stillMine);
       const res = await this.arm(method, `Azure DNS ${method} ${path}`, url, body, method === 'DELETE' ? [404, 412] : [412], cond);
       if (res.status !== 412) return;

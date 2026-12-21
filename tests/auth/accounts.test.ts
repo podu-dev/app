@@ -17,7 +17,7 @@ vi.mock('@/auth', () => ({ auth: async () => null }));
 
 const NOW = new Date('2027-03-01T12:34:00Z');
 const DAY = 86_400_000;
-const OWNER_ID = 100000001;
+const OWNER_ID = 108043975;
 let db: Db;
 let mailer: RecordingMailer;
 let seq = 0;
@@ -37,6 +37,10 @@ const accountsOf = async (id: number) => db.select().from(providerAccounts).wher
 const userCount = async () => (await db.select({ id: users.id }).from(users)).length;
 const asSession = (r: ResolvedAccount): SignedInUser => ({ id: r.userId, login: r.login, provider: r.provider, providerAccountId: r.providerAccountId });
 
+/**
+ * A user made by a GitHub sign-in, as every existing user is after the backfill. Its email was written from a verified
+ * address (email_verified), unless `over` says otherwise (tests/security/linking-legacy.test.ts covers unverified rows).
+ */
 async function githubUser(id: number, email: string | null, over: Partial<typeof users.$inferInsert> = {}) {
   await db.insert(users).values({ id, login: `gh${id}`, email, emailVerified: email !== null, ghCreatedAt: new Date('2019-01-01T00:00:00Z'), ...over });
   await db.insert(providerAccounts).values({ userId: id, provider: 'github', providerAccountId: String(id), login: `gh${id}`, accountCreatedAt: new Date('2019-01-01T00:00:00Z') });
@@ -45,6 +49,7 @@ async function githubUser(id: number, email: string | null, over: Partial<typeof
 beforeAll(async () => {
   db = await createTestDb();
   mailer = new RecordingMailer();
+  // The owner: GitHub 108043975, in admins for that GitHub account only.
   await githubUser(OWNER_ID, 'owner@example.com', { podLimit: 50, podLimitReason: 'owner' });
   await addAdminRow(db, OWNER_ID, 'github', String(OWNER_ID));
 });
@@ -75,6 +80,7 @@ describe('resolveSignIn: new users', () => {
     expect(r!.userId).not.toBe(OWNER_ID);
     expect(r!.userId).toBeGreaterThanOrEqual(USER_LOCAL_ID_START);
     expect(await isAdminUser(deps(), asSession(r!))).toBe(false);
+    // Even a session claiming the owner's user id through that GitLab account is no admin.
     expect(await isAdminUser(deps(), { ...asSession(r!), id: OWNER_ID })).toBe(false);
     expect(await userRow(OWNER_ID)).toEqual(before);
     expect(await accountsOf(OWNER_ID)).toHaveLength(1);
@@ -151,6 +157,7 @@ describe('resolveSignIn: linking by verified email', () => {
       ['gitlab', '9401', 'alice-gl'],
     ]);
     expect((await listMyPods(deps(), asSession(r!))).map((p) => p.name)).toEqual(['alice-pod']);
+    // The user's own login and email stay; the link is mailed to the account's address.
     expect(await userRow(7401)).toMatchObject({ login: 'gh7401', email: 'Alice@Example.com', lastLoginAt: NOW });
     expect(mailer.sent).toHaveLength(1);
     const m = mailer.sent[0];
@@ -170,6 +177,7 @@ describe('resolveSignIn: linking by verified email', () => {
     const rows = await accountsOf(7401);
     expect(rows).toHaveLength(2);
     expect(rows[1].login).toBe('alice-gl2');
+    // A linked account never renames the user.
     expect((await userRow(7401)).login).toBe('gh7401');
   });
 
@@ -187,6 +195,9 @@ describe('resolveSignIn: linking by verified email', () => {
     expect(await accountsOf(7601)).toHaveLength(1);
   });
 
+  // Two users with the same verified email can no longer be stored (users_verified_email_uniq, tested below), so the
+  // resolver's "two matches: refuse" branch is a defence only.
+
   it('linking leaves admins, the pod limit, the ban and the id alone', async () => {
     await githubUser(7801, 'eve@example.com', { podLimit: 9, podLimitReason: 'school', bannedAt: new Date('2027-01-01'), banReason: 'spam' });
     const before = await userRow(7801);
@@ -202,8 +213,9 @@ describe('resolveSignIn: linking by verified email', () => {
     const gl = await resolveSignIn(deps(), 'gitlab', acct({ providerAccountId: '9901', login: 'owner-gl', verifiedEmail: 'OWNER@example.com' }));
     expect(gl!.userId).toBe(OWNER_ID);
     expect(await isAdminUser(deps(), asSession(gl!))).toBe(false);
-    const gh = await resolveSignIn(deps(), 'github', acct({ providerAccountId: String(OWNER_ID), login: 'gh100000001', verifiedEmail: 'owner@example.com' }));
+    const gh = await resolveSignIn(deps(), 'github', acct({ providerAccountId: String(OWNER_ID), login: 'gh108043975', verifiedEmail: 'owner@example.com' }));
     expect(gh).toMatchObject({ userId: OWNER_ID, provider: 'github', providerAccountId: String(OWNER_ID) });
+    // The admins row alone is not enough: Admin also needs a live admin session for that account.
     expect(await isAdminUser(deps(), asSession(gh!))).toBe(false);
     await ensureAdminSession(db, OWNER_ID);
     expect(await isAdminUser(deps(), asSession(gh!))).toBe(true);
@@ -279,6 +291,7 @@ describe('one account per verified email, whatever the sign-in order', () => {
     await expect(
       db.insert(users).values({ id: 9312, login: 'dup2', email: 'DUP@example.com', emailVerified: true, ghCreatedAt: NOW }),
     ).rejects.toThrow();
+    // An unverified copy is still allowed (legacy rows), and so is the same email on a non-ASCII address pair.
     await db.insert(users).values({ id: 9313, login: 'dup3', email: 'dup@example.com', emailVerified: false, ghCreatedAt: NOW });
   });
 
@@ -308,6 +321,7 @@ describe('the account date is the oldest linked account', () => {
     expect((await userRow(id)).ghCreatedAt).toEqual(young);
     await resolveSignIn(deps(), 'gitlab', acct({ accountCreatedAt: old, verifiedEmail: 'age@example.com' }));
     expect((await userRow(id)).ghCreatedAt).toEqual(old);
+    // The GitHub account signs in again: the date stays the oldest.
     await resolveSignIn(deps(), 'github', acct({ providerAccountId: '9401', accountCreatedAt: young, verifiedEmail: 'age@example.com' }));
     expect((await userRow(id)).ghCreatedAt).toEqual(old);
     expect(await claimPod(deps(), asSession(gh!), { name: 'age-ok' })).toMatchObject({ ok: true });
@@ -324,7 +338,7 @@ describe('is_admin is never written', () => {
 describe('legacyGithubAccount', () => {
   it('true only for a user whose GitHub account has the same id', async () => {
     expect(await legacyGithubAccount(db, 8001)).toBe(true);
-    expect(await legacyGithubAccount(db, 7301)).toBe(false);
+    expect(await legacyGithubAccount(db, 7301)).toBe(false); // the row with no GitHub account
     const gl = (await db.select().from(providerAccounts).where(eq(providerAccounts.provider, 'gitlab')))[0];
     expect(await legacyGithubAccount(db, gl.userId)).toBe(false);
     expect(await legacyGithubAccount(db, 0)).toBe(false);

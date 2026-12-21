@@ -5,6 +5,7 @@ import { FakeDnsProvider } from '@/lib/dns/fake';
 import { createTestDb } from '../helpers/db';
 
 const h = vi.hoisted(() => ({ deps: null as unknown, now: new Date('2027-03-01T12:00:00.000Z'), sessionReads: 0 }));
+// The endpoint must never read the session.
 vi.mock('@/auth', () => ({
   auth: async () => {
     h.sessionReads++;
@@ -76,6 +77,7 @@ describe('GET /api/transparency', () => {
   });
 
   it('in production every GET answer allows www, whatever the Origin, so a cached copy always works for www', async () => {
+    // A CDN may not key its cache on Origin: a copy cached from a request without Origin must still carry the header.
     vi.stubEnv('NODE_ENV', 'production');
     for (const origin of [WWW, null, 'https://evil.example', 'http://localhost:3000', 'https://dash.podu.dev']) {
       const r = await ROUTE.GET(get(origin));

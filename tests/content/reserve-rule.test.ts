@@ -1,3 +1,7 @@
+/**
+ * Public texts: the 14-day pointing rule, TXT records by preset, abuse reports through the form or
+ * abuse@ (never a public issue), Turnstile and the support desk in Privacy, and absolute links to dashboard pages.
+ */
 import { describe, expect, it } from 'vitest';
 import { POLICIES, privacy, terms } from '@/content/policies';
 import { DASH_ORIGIN, REPORT_URL } from '@/content/policies/contacts';
@@ -68,6 +72,7 @@ describe('the 14-day pointing rule', () => {
     expect(exported).not.toMatch(/on the claim page and (paste|use|enter)|Pick [A-Z][\w. ]+ on the claim page/);
     expect(exported).not.toContain('Tell us where it should point');
     expect(exported).not.toContain('pick your host, and it');
+    // Guide intros: the host's value is used when pointing, not when claiming.
     expect(exported).not.toMatch(/claim your pod with it|before claiming/);
   });
 });
@@ -153,6 +158,7 @@ describe('privacy: Turnstile, the support desk and reserved pods', () => {
     expect(privacy.sections.find((s) => s.id === 'cookies')!.blocks.flatMap((b) => (typeof b === 'string' ? [b] : b.list)).join('\n')).toContain(
       '(https://www.cloudflare.com/turnstile-privacy-policy/)',
     );
+    // No claim the policy can't back: nothing says Turnstile sets no cookies.
     expect(cookies).not.toMatch(/Turnstile (does not|doesn’t) set/);
   });
 

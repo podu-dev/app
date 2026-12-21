@@ -22,6 +22,10 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 
 type Props = { searchParams: Promise<SearchParams> };
 
+/**
+ * Claim a pod. `?name=` prefills the name (www "Claim it" → /claim?name= → sign-in → back here with it filled in);
+ * the form normalises it and never echoes anything else from the URL.
+ */
 export default async function ClaimPage({ searchParams }: Props) {
   const params = await searchParams;
   const user = await requireUser(pathWithQuery('/claim', params));
@@ -29,6 +33,7 @@ export default async function ClaimPage({ searchParams }: Props) {
   const [pods, { limit, personal }] = await Promise.all([listMyPods(deps, user), podLimitInfo(deps, user.id)]);
   const prelaunch = isPrelaunch();
   const admin = await isAdminUser(deps, user);
+  // A banned account is refused by the request API itself; here only the early-access gate matters.
   const nameRequest = requestAvailability({ type: 'name', prelaunch, admin, banned: false });
   const siteUrl = publicOrigin();
   return (

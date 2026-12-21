@@ -62,6 +62,7 @@ describe('ErrorState', () => {
 
 type Over = Partial<React.ComponentProps<typeof ConfirmDialog>>;
 
+/** A page with an opener button, a later button, and the dialog. */
 function Harness({ over = {}, onConfirm = vi.fn() }: { over?: Over; onConfirm?: () => void }) {
   const [open, setOpen] = useState(false);
   return (

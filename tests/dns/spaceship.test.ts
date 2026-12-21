@@ -30,6 +30,7 @@ const jsonRes = (body: unknown, status = 200) => new Response(JSON.stringify(bod
 const problem = (status: number, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify({ detail: DETAIL, data: [{ field: 'name', details: DETAIL }] }), { status, headers: { 'content-type': 'application/problem+json', ...headers } });
 
+/** In-memory Spaceship DNS API behind an injected fetch. */
 function server(opts: { zone?: Item[]; pageSize?: number; total?: number; respond?: (c: Call) => Response | undefined; before?: (c: Call) => Promise<void> | void } = {}) {
   const zone: Item[] = [...(opts.zone ?? [])];
   const calls: Call[] = [];
@@ -69,11 +70,14 @@ function server(opts: { zone?: Item[]; pageSize?: number; total?: number; respon
 }
 
 const j = (podId: number, type: JournalRow['type'], name: string, value: string): JournalRow => ({ podId, type, name, value });
+/** Rows without `writtenAt`, for comparing contents. */
 const bare = (rows: JournalRow[]): JournalRow[] => rows.map(({ podId, type, name, value }) => ({ podId, type, name, value }));
 const cname = (name: string, v = 'a.vercel.app'): RecordSet => ({ relativeName: name, type: 'CNAME', values: [v] });
 const aSet = (name: string, ...v: string[]): RecordSet => ({ relativeName: name, type: 'A', values: v });
 const sortRows = (rows: JournalRow[]) => [...rows].sort((x, y) => `${x.type}${x.name}${x.value}`.localeCompare(`${y.type}${y.name}${y.value}`));
 
+// One fake clock for the journals and providers built here. Rows set up by journalWith are a minute old when the
+// test acts, so the sync's re-assert grace (REASSERT_GRACE_MS) does not apply to them.
 let now = Date.parse('2027-01-01T00:00:00Z');
 const clock = () => new Date(now);
 async function journalWith(rows: JournalRow[], journal: DnsJournal = new MemoryJournal({ clock })) {
@@ -244,6 +248,7 @@ describe('SpaceshipDnsProvider', () => {
     it('treats zone values with a trailing dot or upper case as the journaled record', async () => {
       const s = server({ zone: [{ ...CNAME('Alice', 'A.Vercel.App.') }, { ...MX('alice', 10, 'Mail.Example.com.') }] });
       const journal = await journalWith([j(7, 'CNAME', 'alice', 'a.vercel.app'), j(7, 'MX', 'alice', '10 mail.example.com')]);
+      // The pod drops MX and swaps to A: both old records are ours and are deleted.
       await mk(s, journal).applyPod(7, 'alice', [aSet('alice', '203.0.113.10')]);
       const del = s.calls.find((c) => c.method === 'DELETE');
       expect(del?.body).toEqual([
@@ -298,6 +303,7 @@ describe('SpaceshipDnsProvider', () => {
     });
 
     it('sends a 1000-character TXT value as one string, reads it back unchanged, and re-applies it without a DELETE', async () => {
+      // Spaceship takes one string of up to 65535 characters (https://docs.spaceship.dev/, TxtResourceRecordCreateOrUpdateItem.value).
       const long = 'v=DKIM1; k=rsa; p=' + Array.from({ length: 982 }, (_, i) => 'AbCdEfGh+/'[i % 10]).join('');
       expect(long).toHaveLength(1000);
       const journal = new MemoryJournal({ clock });
@@ -495,6 +501,7 @@ describe('SpaceshipDnsProvider', () => {
       const zone = [...many(229), A('alice', '203.0.113.5')];
       const s = server({ zone, pageSize: 100 });
       const e = await caught(mk(s, new MemoryJournal()).applyPod(7, 'alice', [cname('alice')]));
+      // The foreign A is on the last page, so it was read.
       expect(e.message).toBe('Name is held by a record Podu does not manage');
       const skips = s.calls.filter((c) => c.method === 'GET').map((c) => new URL(c.url).searchParams.get('skip'));
       expect(skips).toEqual(['0', '100', '200']);
@@ -522,6 +529,7 @@ describe('SpaceshipDnsProvider', () => {
       expect(s.calls).toHaveLength(2);
     });
 
+    // a concurrent delete between pages shifts the offsets, so a live record is never listed.
     const shiftedZone = () => {
       const zone = [
         ...Array.from({ length: 100 }, (_, i) => A(`a${String(i).padStart(3, '0')}`, '203.0.113.1')),

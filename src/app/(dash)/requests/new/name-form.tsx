@@ -18,6 +18,7 @@ type Human = { recaptchaToken: string } | { recaptchaV2Token: string; challengeT
 const RECAPTCHA_ERROR = "We couldn't load the human check. Reload the page and try again.";
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
 
+/** What the live check says under the name. A free name is claimed, not asked for. */
 function CheckLine({ name, check }: { name: string; check: ReturnType<typeof useNameCheck> }) {
   switch (check.kind) {
     case 'request':
@@ -42,6 +43,12 @@ function CheckLine({ name, check }: { name: string; check: ReturnType<typeof use
   }
 }
 
+/**
+ * New request › Reserved name: a request-only name (two letters, some common words) and a reason.
+ * The name is checked live like on Claim; only a name the check says is "on request" can be sent. POST
+ * /api/name-requests with the invisible reCAPTCHA v3 token, or the v2 checkbox when the API asks for it. Approval
+ * reserves the pod for the requester.
+ */
 export function NameRequestForm({ initialName, availability, adminTest, siteUrl }: { initialName: string; availability: RequestAvailability; adminTest: boolean; siteUrl: string }) {
   const router = useRouter();
   const [name, setName] = useState(() => normaliseName(initialName).slice(0, 63));
@@ -49,6 +56,7 @@ export function NameRequestForm({ initialName, availability, adminTest, siteUrl 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<FormError>(null);
   const [sent, setSent] = useState<string | null>(null);
+  // The API asked for the v2 checkbox: its signed challenge goes back with the v2 token. `round` re-renders the box.
   const [challenge, setChallenge] = useState<{ token: string | null; round: number } | null>(null);
   const v2Box = useRef<HTMLDivElement>(null);
   const check = useNameCheck(name);
@@ -69,6 +77,7 @@ export function NameRequestForm({ initialName, availability, adminTest, siteUrl 
     setError({ field: null, message: r.error ?? '' });
   };
 
+  // Render the v2 checkbox when asked; solving it sends the request again with its token.
   useEffect(() => {
     const box = v2Box.current;
     if (!challenge || !box) return;

@@ -46,17 +46,26 @@ function sortProps(q: UserQuery, col: UserSort): { direction?: SortDirection; hr
   return { direction: on ? (q.dir === 'asc' ? 'ascending' : 'descending') : undefined, href: href(q, { sort: col, dir: next, page: 1 }) };
 }
 
+/**
+ * "GitHub · 2 years": the age of the oldest linked account and its provider (the 30-day account-age rule reads the
+ * same date). Without a linked account row: "Account · 2 years".
+ */
 function accountAge(iso: string, now: Date, provider: KnownProvider | null): string {
   const days = Math.floor((now.getTime() - new Date(iso).getTime()) / 86_400_000);
   const age = days < 60 ? `${Math.max(0, days)} days` : days < 730 ? `${Math.floor(days / 30)} months` : `${Math.floor(days / 365)} years`;
   return `${provider ? PROVIDER_NAMES[provider] : 'Account'} · ${age}`;
 }
 
+/** "Personal limit: <reason>" for a user with their own pod limit, else nothing. */
 function limitTitle(u: { podLimit: number | null; podLimitReason: string | null }): string | undefined {
   if (u.podLimit === null) return undefined;
   return u.podLimitReason ? `Personal limit: ${u.podLimitReason}` : 'Personal limit';
 }
 
+/**
+ * The sign-ins linked to the user, only when they add something: more than one provider, or a login at the provider
+ * that differs from the Podu username. One GitHub sign-in with the same name would only repeat the line above it.
+ */
 function SignIns({ user }: { user: AdminUser }) {
   if (user.providers.length === 0) return null;
   if (user.providers.length === 1 && user.providers[0].login === user.login) return null;
@@ -72,6 +81,7 @@ function SignIns({ user }: { user: AdminUser }) {
 }
 
 function Status({ u, admin }: { u: AdminUser; admin: boolean }) {
+  // The ban reason is long: one muted line in the row, the rest behind Show more.
   if (u.banned)
     return (
       <>
@@ -79,6 +89,7 @@ function Status({ u, admin }: { u: AdminUser; admin: boolean }) {
         {u.banReason && <Clamp lines={1} className={`${s.cellSub} ${uc.reason}`}>{u.banReason}</Clamp>}
       </>
     );
+  // Admin opens only through that one sign-in account (a linked one never gives admin): name its provider.
   if (admin) return <Badge tone="outline">{u.adminVia ? `Admin · ${PROVIDER_NAMES[u.adminVia]}` : 'Admin'}</Badge>;
   return (
     <Badge tone="ok" dot>
@@ -87,6 +98,7 @@ function Status({ u, admin }: { u: AdminUser; admin: boolean }) {
   );
 }
 
+/** Admin › Users: search, filters, pods against the limit, sign-in dates, limits and bans with a reason. */
 export default async function AdminUsersPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   await requireAdminPage(pathWithQuery('/admin/users', sp));
@@ -151,8 +163,10 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: S
                       <span className={s.cellSub}>{accountAge(u.accountCreated, now, u.ageProvider)}</span>
                     </td>
                     <td className={uc.podsCell}>
+                      {/* Just "2 of 15": the link to their pods when there are any; a personal limit in the title. */}
                       {u.pods > 0 ? (
                         <Link href={`/admin/pods?q=${encodeURIComponent('@' + u.login)}`} className={s.tapLink} title={limitTitle(u)}>
+                          {/* Label in name (WCAG 2.5.3): the accessible name starts with the visible text. */}
                           {`${u.pods} of ${u.effectiveLimit}`}
                           <span className="sr-only"> pods: see the pods of @{u.login}</span>
                         </Link>

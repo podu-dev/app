@@ -16,6 +16,7 @@ const monthsAgo = (m: number, extraDays = 0) => {
   d.setUTCMonth(d.getUTCMonth() - m);
   return new Date(d.getTime() - extraDays * DAY);
 };
+/** Just past the retention cutoff, and just inside it. */
 const expired = new Date(NOW.getTime() - KEEP_DAYS * DAY - MS);
 const kept = new Date(NOW.getTime() - KEEP_DAYS * DAY + MS);
 let db: Db;
@@ -78,6 +79,7 @@ describe('prune: the agreed retention table', () => {
     expect((await db.select().from(nsRequests)).map((r) => r.reason).sort()).toEqual(['recent decided', 'still open one']);
     expect((await db.select().from(mxRequests)).map((r) => r.reason).sort()).toEqual(['recent decided', 'still open one']);
     expect((await db.select().from(nameRequests)).map((r) => r.name).sort()).toEqual(['newreq', 'openreq']);
+    // Idempotent.
     expect(await prune(deps)).toEqual(ZERO);
   });
 
@@ -90,6 +92,7 @@ describe('prune: the agreed retention table', () => {
     const scanned = await mkPod(db, owner.id, { lastScan: { at: daysAgo(400).toISOString(), safe_browsing: false, resolves: true } });
     expect((await prune(deps)).auditLog).toBe(1);
     expect((await db.select().from(auditLog)).map((a) => a.action)).toEqual(['release']);
+    // pods.last_scan is overwritten by each scan, never a history: prune leaves the pod alone.
     expect((await db.select().from(pods).where(eq(pods.id, scanned.id)))[0].lastScan).not.toBeNull();
   });
 
@@ -107,6 +110,7 @@ describe('prune: the agreed retention table', () => {
     expect((await prune(deps)).abuseReports).toBe(3);
     expect((await db.select().from(abuseReports)).map((r) => r.details).sort()).toEqual(['in force', 'recent']);
 
+    // The takedown ends (the pod is released): the report goes at the next run.
     await db.delete(pods).where(eq(pods.name, 'stilldown'));
     expect((await prune(deps)).abuseReports).toBe(1);
     expect((await db.select().from(abuseReports)).map((r) => r.details)).toEqual(['recent']);
@@ -134,8 +138,10 @@ describe('prune: the agreed retention table', () => {
     const banned = await mkUser(db, { lastLoginAt: monthsAgo(24), bannedAt: monthsAgo(20), banReason: 'spam' });
     const admin = await mkUser(db, { lastLoginAt: monthsAgo(24) });
     await addAdminRow(db, admin.id);
+    // An admin through another provider account is kept the same way.
     const gitlabAdmin = await mkUser(db, { lastLoginAt: monthsAgo(24) });
     await addAdminRow(db, gitlabAdmin.id, 'gitlab', '555');
+    // The old env list means nothing any more.
     process.env.ADMIN_GITHUB_IDS = String(gone.id);
 
     expect((await prune(deps)).users).toBe(3);
@@ -144,6 +150,7 @@ describe('prune: the agreed retention table', () => {
     expect(await db.select({ userId: admins.userId }).from(admins).orderBy(admins.userId)).toEqual([{ userId: admin.id }, { userId: gitlabAdmin.id }].sort((a, b) => a.userId - b.userId));
     expect(left).not.toContain(gone.id);
     expect(left).not.toContain(neverLoggedIn.id);
+    // The decided request went with its user (cascade).
     expect(await db.select().from(nameRequests).where(eq(nameRequests.userId, withDecided.id))).toEqual([]);
   });
 
@@ -163,6 +170,7 @@ describe('prune: the agreed retention table', () => {
   });
 
   it('ai_usage: a month is kept 13 months, then pruned', async () => {
+    // NOW is 1 March 2027: 13 months back is February 2026.
     await db.insert(aiUsage).values([{ month: '2026-01' }, { month: '2026-02' }, { month: '2027-03', calls: 2, costMicroUsd: 120 }]);
     expect((await prune(deps)).aiUsage).toBe(1);
     expect((await db.select().from(aiUsage)).map((r) => r.month).sort()).toEqual(['2026-02', '2027-03']);

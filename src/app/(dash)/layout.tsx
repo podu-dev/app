@@ -10,6 +10,14 @@ import { getDeps } from '@/lib/deps';
 import { isPrelaunch } from '@/lib/launch';
 import { publicOrigin } from '@/lib/origins';
 
+/**
+ * Chrome for the signed-in pages (My Pods, Claim, Requests, Account, Admin): the sidebar for everyone, with the Admin
+ * group, its counts and the admin flags for admins only. Never the gate: every page still calls requireUser /
+ * requireAdminPage itself. Signed out, the page redirects to sign-in; until then only the slim chrome. Admin is
+ * decided by the admins table for the account signed in with (isAdminUser), never by users.is_admin. Above the chrome, the one bar and popup for this
+ * viewer (signed out: those for everyone), read alongside the counts. The account menu shows the account signed in
+ * with, as its provider's mark and its login there.
+ */
 export default async function DashLayout({ children }: { children: React.ReactNode }) {
   const user = await sessionUser();
   if (!user) {
@@ -25,6 +33,7 @@ export default async function DashLayout({ children }: { children: React.ReactNo
   const [counts, picks, signIn] = await Promise.all([
     countsOrNull('Dashboard', () => dashCounts(getDeps().db, user.id, admin)),
     pageAnnouncements(admin ? 'admin' : 'user'),
+    // The account menu's "GitLab @alice": display only, so a failed read keeps the menu with the account login.
     countsOrNull('Sign-in login', () => signInLogin(getDeps().db, user)),
   ]);
   const flags = admin ? { dnsDryRun: process.env.DNS_DRY_RUN === '1', prelaunch: isPrelaunch() } : null;

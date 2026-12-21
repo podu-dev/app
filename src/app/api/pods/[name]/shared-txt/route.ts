@@ -3,10 +3,15 @@ import { addSharedTxt } from '@/lib/pods/shared-txt';
 import { csrfBlock, fail, failWith, guarded, json, parseBody, sessionUser, sharedTxtSchema } from '@/lib/api/http';
 import { limitByUser, USER_WRITES } from '@/lib/api/limit';
 
+// The whole shared set is listed and rewritten (8 s timeout per DNS call).
 export const maxDuration = 60;
 
 type Ctx = { params: Promise<{ name: string }> };
 
+/**
+ * Adds a host's verification value for this pod to the shared set (`_vercel.podu.dev`). Body: { preset: 'vercel',
+ * value }. 201 when it is in DNS, 202 when the database has it and DNS follows from the sync.
+ */
 export function POST(req: Request, ctx: Ctx) {
   return guarded(async () => {
     const blocked = csrfBlock(req, { json: true });

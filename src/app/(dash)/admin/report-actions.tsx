@@ -8,6 +8,7 @@ import { RowActions } from '@/components/ui/row-actions';
 import { call } from '@/app/(dash)/pods/[name]/_components/pod-api';
 import s from './ops.module.css';
 
+/** The services' rule (requiredNote in src/lib/admin/common.ts): 3–500 characters. */
 const NOTE = { min: 3, max: 500 } as const;
 const TAKEDOWN_REASON: ReasonField = { label: 'Reason (sent to the owner)', hint: 'Required, 3 to 500 characters. The owner gets it by email.', required: true, ...NOTE };
 const DISMISS_REASON: ReasonField = { label: 'Note (kept with the report)', hint: 'Required, 3 to 500 characters. Podu Desk gets it too.', required: true, ...NOTE };
@@ -16,8 +17,11 @@ type Kind = 'takedown' | 'ban' | 'dismiss';
 type Props = {
   reportId: number;
   podName: string;
+  /** A pod with this name exists and can still be taken down. */
   canTakeDown: boolean;
+  /** The owner's login, for "Take down and ban" (detail page only). */
   banOwner?: string;
+  /** row: grouped at the end of a table row (no wrapping). panel: a wrapping row of buttons in a panel foot. */
   layout?: 'row' | 'panel';
 };
 
@@ -27,6 +31,10 @@ const DONE: Record<Kind, string> = {
   dismiss: 'Dismissed. Podu Desk gets the note.',
 };
 
+/**
+ * Take down / Dismiss for one open report. Each opens a confirm dialog that
+ * needs a reason; the existing admin APIs audit the decision and queue the desk status call. The page refreshes after.
+ */
 export function ReportActions({ reportId, podName, canTakeDown, banOwner, layout = 'row' }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState<Kind | null>(null);

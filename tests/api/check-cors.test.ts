@@ -22,6 +22,7 @@ const check = (origin: string) =>
 beforeAll(async () => {
   h.deps = { db: await createTestDb(), dns: new FakeDnsProvider() };
 });
+// Turnstile off: these tests are about the Origin rule alone (tests/api/www-apis.test.ts covers the rest).
 beforeEach(() => {
   vi.stubEnv('TURNSTILE_SECRET', '');
   vi.spyOn(console, 'warn').mockImplementation(() => {});

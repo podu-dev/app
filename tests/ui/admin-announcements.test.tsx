@@ -1,3 +1,8 @@
+/**
+ * Admin › Announcements: the list (status chips, the on/off switch, delete with a confirm, the empty state) and the
+ * form (counters, one-line text, field errors from the server and the same rules in the browser, show once for popups
+ * only, the live preview), plus access for the three pages.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setFakeAdmins } from '../helpers/session';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -100,6 +105,7 @@ describe('access', () => {
     await expect(load()).rejects.toThrow(`NEXT_REDIRECT /signin?callbackUrl=${encodeURIComponent(path)}`);
     h.session = { user: { id: 2, login: 'someone' } };
     await expect(load()).rejects.toThrow('NEXT_NOT_FOUND');
+    // Only the admins lookup for the signed-in account; nothing the page shows is read.
     expect(h.getDeps).toHaveBeenCalledTimes(1);
   });
 

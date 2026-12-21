@@ -1,3 +1,4 @@
+/** Line icons: 1.5 px strokes with round caps and joins, like the wordmark. */
 const PATHS = {
   pods: (
     <>
@@ -213,6 +214,7 @@ const PATHS = {
       <path d="M18 6 6 18" />
     </>
   ),
+  /** The sidebar toggle: a panel with its left column, and an arrow that says which way it goes. */
   panelClose: (
     <>
       <rect width="18" height="18" x="3" y="3" rx="2" />
@@ -227,6 +229,7 @@ const PATHS = {
       <path d="m14 10 2 2-2 2" />
     </>
   ),
+  /** My Pods in the sidebar: a box. */
   box: (
     <>
       <path d="M21 8 12 3 3 8v8l9 5 9-5V8z" />
@@ -240,6 +243,7 @@ const PATHS = {
       <path d="m13 6 6 6-6 6" />
     </>
   ),
+  /** Open a site in a new tab. */
   openSite: (
     <>
       <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
@@ -251,6 +255,7 @@ const PATHS = {
 
 export type AnyIcon = keyof typeof PATHS;
 
+/** A decorative icon (aria-hidden): the text next to it carries the meaning. 18 px, or 16 px with `small`. */
 export function Icon({ name, small, className }: { name: AnyIcon; small?: boolean; className?: string }) {
   const size = small ? 16 : 18;
   return (

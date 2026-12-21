@@ -1,3 +1,7 @@
+/**
+ * Admin loaders: Admin › Pods (state filter = podState, search, sort whitelist, LIKE escaping, pager bounds), one pod's
+ * detail, Users (filters, sort), Audit (filters, dates, plain-words text), Reserved names (category, explainName).
+ */
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createTestDb } from '../helpers/db';
@@ -304,6 +308,7 @@ describe('Reserved names', () => {
     expect(o.adds.get('cat-generic')).toEqual({ reason: 'generic', match: 'exact' });
     for (const n of ['old-prefix', 'old-word', 'free-text', 'odd-cat']) expect(o.adds.get(n), n).toEqual({ reason: 'platform', match: 'exact' });
     expect(classifyName('cat-generic', o).kind).toBe('request');
+    // A reason that starts with "generic:" is free text now: the name stays blocked.
     expect(classifyName('old-prefix', o).kind).toBe('blocked');
     expect(explainName('old-prefix', o)).toMatchObject({ rule: 'listed', entry: { reason: 'platform', source: 'override' } });
   });

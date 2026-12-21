@@ -5,8 +5,11 @@ import { ipKey } from '@/lib/security/rate-limit';
 import { appHost, clientIp, csrfBlock, fail, failWith, guarded, json, parseBody, reportSchema } from '@/lib/api/http';
 import { LIMIT_WAIT_MESSAGE, limitByIp, type Limit } from '@/lib/api/limit';
 
+// Room for one Podu Desk delivery try after the commit (5 s timeout, capped; never fails the request).
 export const maxDuration = 30;
 
+// Every attempt, counted before the body is read and reCAPTCHA is asked. The service's own limits (5 accepted reports
+// per pod and per address per hour, 200 in total) still apply to the reports that pass.
 const ATTEMPT_LIMIT: Limit = {
   bucket: 'report-req',
   windows: [

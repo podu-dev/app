@@ -3,8 +3,16 @@
 import { useEffect, useRef } from 'react';
 import s from './table-box.module.css';
 
+/** Column headers whose cell is the row's state: on phones it sits at the right of the row's first line. */
 const STATUS_HEAD = /^(status|state)$/i;
 
+/**
+ * Marks up the table next to it for the phone layout (table-box.module.css), where each row is two lines:
+ * the first cell and the status on line one, the other cells after it on line two, each with its column name
+ * in small text, and the row's actions at the end. Every body cell gets data-label (its column header's text) and
+ * data-cell: "title", "status", "action" (a right-aligned cell) or "meta"; the first meta cell also gets data-first.
+ * Rendering never depends on it: before it runs, the rows still wrap, only without names.
+ */
 export function CardLabels() {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -34,6 +42,7 @@ export function CardLabels() {
       }
     };
     label();
+    // Client tables re-render their rows (sorting, filtering): mark new rows too.
     const mo = new MutationObserver(label);
     mo.observe(box, { childList: true, subtree: true });
     return () => mo.disconnect();

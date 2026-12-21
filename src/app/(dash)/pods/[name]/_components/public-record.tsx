@@ -21,6 +21,10 @@ function target(pod: PublicPod): string {
   return 'Nothing';
 }
 
+/**
+ * Public record: what Look up on www shows for this pod (getPublicPod), and the same record as data (publicRecord),
+ * so the owner sees exactly what is public.
+ */
 export function PublicRecord({ pod, record, owner }: { pod: PublicPod | null; record: Record<string, unknown> | null; owner: LinkedLogin }) {
   const items: KvItem[] = pod
     ? [

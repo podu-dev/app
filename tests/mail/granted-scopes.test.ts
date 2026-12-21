@@ -20,6 +20,7 @@ const row = async () => (await readConnection(db))!;
 const setScopes = (grantedScopes: string | null) => db.update(mailConnection).set({ grantedScopes }).where(eq(mailConnection.id, 1));
 const mailer = (fm: ReturnType<typeof fakeMicrosoft>) => new DelegatedMailer({ db, config: CONFIG, key, fetchImpl: fm.impl, now: () => NOW });
 const refreshScope = (fm: ReturnType<typeof fakeMicrosoft>) => new URLSearchParams(fm.tokenCalls()[0].body).get('scope');
+/** A token answer that names its scopes the way Microsoft does (short names). */
 const tokenWith = (scope?: string) => (c: { url: string }) =>
   c.url === TOKEN_URL ? json({ token_type: 'Bearer', access_token: 'at-new', refresh_token: 'rt-new', expires_in: 3599, ...(scope === undefined ? {} : { scope }) }) : undefined;
 

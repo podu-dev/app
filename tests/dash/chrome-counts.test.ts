@@ -3,6 +3,7 @@ import { createTestDb } from '../helpers/db';
 import { abuseReports, mxRequests, nameRequests, nsRequests, pods, users } from '@/db/schema';
 import type { Db } from '@/db/client';
 
+// counts.ts logs through errorFacts (src/lib/api/http.ts), which imports the Auth.js instance.
 vi.mock('@/auth', () => ({ auth: async () => null }));
 import { effectivePodLimit } from '@/lib/pods/service';
 import { countsOrNull, dashCounts, userChromeCounts } from '@/lib/dash/counts';
@@ -11,6 +12,7 @@ let db: Db;
 const t = new Date(Date.UTC(2026, 10, 1));
 const recs = { '@': { A: ['203.0.113.7'] } };
 
+// The default limit (no personal one), however the environment sets it.
 const DEFAULT = effectivePodLimit({ podLimit: null });
 
 beforeAll(async () => {
@@ -54,7 +56,7 @@ describe('userChromeCounts', () => {
   it('counts every pod of the user and only their open NS, MX and name requests', async () => {
     expect(await userChromeCounts(db, 1)).toEqual({ pods: 3, openRequests: 3, limit: DEFAULT });
     expect(await userChromeCounts(db, 2)).toEqual({ pods: 1, openRequests: 1, limit: DEFAULT });
-    expect(await userChromeCounts(db, 3)).toEqual({ pods: 0, openRequests: 1, limit: 8 });
+    expect(await userChromeCounts(db, 3)).toEqual({ pods: 0, openRequests: 1, limit: 8 }); // a personal limit
   });
 
   it('zero for a user with nothing (or no row)', async () => {

@@ -1,3 +1,6 @@
+/**
+ * Admin loaders and the name policy: edge cases beyond the main loader tests.
+ */
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDb } from '../helpers/db';
 import type { Db } from '@/db/client';
@@ -20,6 +23,7 @@ beforeEach(() => {
 describe('Audit log: actor filter and GitHub login case', () => {
   it('finds rows of a mixed-case login (actors are stored as "@" + the GitHub login, case kept)', async () => {
     const pod = nm('case');
+    // As src/lib/pods/service.ts writes them: '@' + u.login, and GitHub logins keep their case.
     await db.insert(auditLog).values({ actor: '@OctoCat', userId: 77, action: 'claim', podName: pod, after: {}, createdAt: NOW });
     for (const actor of ['OctoCat', '@OctoCat', 'octocat', '@octocat']) {
       const r = await listAuditPage(deps, auditQuery({ actor, pod }));

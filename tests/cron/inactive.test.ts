@@ -40,6 +40,7 @@ describe('runInactive', () => {
     expect(mailer.sent[0].subject).toBe(`${due.name}.podu.dev will be released on 15 March 2027`);
     expect(JSON.stringify(s)).not.toMatch(PERSONAL);
 
+    // A second run warns nobody again.
     expect(await runInactive(deps)).toMatchObject({ warned: 0, released: 0 });
     expect(mailer.sent).toHaveLength(1);
   });

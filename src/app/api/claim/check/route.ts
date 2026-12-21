@@ -6,6 +6,11 @@ import { limitByUser, type Limit } from '@/lib/api/limit';
 
 export const dynamic = 'force-dynamic';
 
+/**
+ * The Claim form's live name check (signed in, same origin). The public POST /api/check is for www only (Origin +
+ * Turnstile); the dashboard uses this one, counted per user. It lives under /api/claim, not /api/pods, because
+ * /api/pods/<name> is a pod's own route and "check" is a valid pod name. POST only, so names never sit in URLs or logs.
+ */
 const CLAIM_CHECK_LIMIT: Limit = {
   bucket: 'claim-check',
   windows: [

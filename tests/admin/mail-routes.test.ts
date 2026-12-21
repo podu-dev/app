@@ -39,6 +39,7 @@ const useMicrosoft = (o: Parameters<typeof fakeMicrosoft>[0] = {}) => {
 };
 const asAdmin = (u: { id: number; login: string } = ADMIN) => {
   h.session = { user: u };
+  // That admin's browser, with its own admin session cookie.
   setAdminCookie(testAdminToken(u.id));
 };
 
@@ -51,6 +52,7 @@ const post = (handler: AnyHandler, o: { origin?: string | null; json?: boolean; 
 const get = (handler: AnyHandler, query: string, o: { cookie?: string; url?: string; headers?: Record<string, string> } = {}) =>
   handler(new Request(`${o.url ?? `${DASH}/api/admin/mail/callback`}?${query}`, { headers: { ...(o.cookie ? { cookie: o.cookie } : {}), ...o.headers } }), { params: Promise.resolve({}) });
 
+/** Starts a sign-in as the current admin: the flow cookie (name=value) and the authorize URL. */
 async function start() {
   const r = await post(connect.POST as AnyHandler);
   expect(r.status).toBe(303);
@@ -59,6 +61,7 @@ async function start() {
 }
 const finishWith = (s: { cookie: string; authorize: URL }, extra: Record<string, string> = {}) =>
   get(callback.GET as AnyHandler, new URLSearchParams({ code: 'the-code', state: s.authorize.searchParams.get('state')!, session_state: 'x', ...extra }).toString(), { cookie: s.cookie });
+/** The callback's result; by default it must clear the flow cookie, `kept` = it must leave the cookie alone. */
 const resultOf = (r: Response, o: { kept?: boolean } = {}) => {
   expect(r.status).toBe(303);
   const loc = r.headers.get('location')!;
@@ -67,6 +70,7 @@ const resultOf = (r: Response, o: { kept?: boolean } = {}) => {
   else expect(r.headers.get('set-cookie')).toMatch(/^__Host-podu_mail_oauth=; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=0$/);
   return new URL(loc).searchParams.get('result');
 };
+/** The admin routes' plain 404: no redirect, no cookie. */
 const expectNotFound = async (r: Response) => {
   expect(r.status).toBe(404);
   expect(await r.json()).toEqual({ error: 'Not found.' });
@@ -106,6 +110,7 @@ beforeEach(async () => {
   for (const m of ['error', 'log', 'warn', 'info'] as const) spies.push(vi.spyOn(console, m).mockImplementation(() => {}));
 });
 afterEach(() => {
+  // Nothing printed anywhere carries a token, the secret, the code, an address or the cookie.
   for (const s of spies) for (const l of logged(s)) for (const x of [...SECRETS, KEY_RAW, 'admin@podu.dev']) expect(l).not.toContain(x);
   for (const c of fm.calls) expect(c.url).not.toContain('/users/');
   spies.length = 0;
@@ -235,6 +240,7 @@ describe('POST /api/admin/mail/connect', () => {
       expect(r.headers.get('location')).toBe('/admin/mail?result=config');
       expect(r.headers.get('set-cookie')).toBeNull();
     }
+    // A non-http AUTH_URL has no usable origin, so the same-origin check already refuses the post.
     vi.stubEnv('AUTH_URL', 'ftp://dash.podu.dev');
     const r = await post(connect.POST as AnyHandler, { origin: DASH, url: `${DASH}/api/admin/mail/connect` });
     expect(r.status).toBe(303);
@@ -276,6 +282,7 @@ describe('GET /api/admin/mail/callback', () => {
     expect(a[0]).toMatchObject({ userId: ADMIN.id, actor: '@boss', after: { mailbox: 'hello@podu.dev' } });
     expect(JSON.stringify(a)).not.toMatch(/rt-|at-|the-code/);
     expect((await getMailStatus(db)).state).toBe('connected');
+    // The fake answers without a scope list: nothing is assumed granted.
     expect(row.grantedScopes).toBeNull();
   });
 
@@ -302,7 +309,9 @@ describe('GET /api/admin/mail/callback', () => {
     const s = await start();
     clock = new Date(T0.getTime() + MIN);
     expect(resultOf(await finishWith(s))).toBe('connected');
+    // The old connection's send facts are cleared with the new connect.
     expect(await readConnection(db)).toMatchObject({ status: 'connected', version: 5, connectedBy: OTHER_ADMIN.id, lastErrorCode: null, lastErrorAt: null, lastOkAt: null });
+    // And the same callback can't be replayed onto the new connection.
     clock = new Date(T0.getTime() + 2 * MIN);
     expect(resultOf(await finishWith(s))).toBe('expired');
     expect(fm.tokenCalls()).toHaveLength(1);
@@ -332,6 +341,7 @@ describe('GET /api/admin/mail/callback', () => {
   it('state mismatch: failed, no token request', async () => {
     asAdmin();
     const s = await start();
+    // The cookie belongs to a sign-in whose state this callback doesn't carry: it is left alone.
     expect(resultOf(await finishWith(s, { state: 'x'.repeat(43) }), { kept: true })).toBe('failed');
     expect(resultOf(await finishWith(s, { state: '' }), { kept: true })).toBe('failed');
     expect(fm.calls).toHaveLength(0);
@@ -360,6 +370,7 @@ describe('GET /api/admin/mail/callback', () => {
     asAdmin();
     const s = await start();
     clock = new Date(T0.getTime() + MIN);
+    // The replay check has passed; the admin's Disconnect (another tab) lands while Microsoft answers the exchange.
     useMicrosoft({ respond: async (c) => { if (c.url === TOKEN_URL) await disconnectMailbox(db, ADMIN, new Date(T0.getTime() + 30_000)); return undefined; } });
     expect(resultOf(await finishWith(s))).toBe('expired');
     expect(fm.tokenCalls()).toHaveLength(1);
@@ -382,8 +393,9 @@ describe('GET /api/admin/mail/callback', () => {
   it('two tabs: the stale tab fails without clearing the cookie, the newer tab then connects with it', async () => {
     asAdmin();
     const older = await start();
-    const newer = await start();
+    const newer = await start(); // the browser now holds only the newer cookie
     clock = new Date(T0.getTime() + MIN);
+    // The older tab returns from Microsoft with its own state but the newer cookie.
     expect(resultOf(await finishWith({ cookie: newer.cookie, authorize: older.authorize }), { kept: true })).toBe('failed');
     expect(resultOf(await finishWith(newer))).toBe('connected');
     expect(fm.tokenCalls()).toHaveLength(1);
@@ -404,7 +416,7 @@ describe('GET /api/admin/mail/callback', () => {
     const first = await start();
     clock = new Date(T0.getTime() + 1000);
     expect(resultOf(await finishWith(first))).toBe('connected');
-    const second = await start();
+    const second = await start(); // same instant as the connect
     clock = new Date(T0.getTime() + 2000);
     expect(resultOf(await finishWith(second))).toBe('connected');
     expect(resultOf(await finishWith(first))).toBe('expired');
@@ -471,6 +483,7 @@ describe('GET /api/admin/mail/callback', () => {
     const s = await start();
     clock = new Date(T0.getTime() + MIN);
     expect((await post(disconnect.POST as AnyHandler, { json: true })).status).toBe(200);
+    // Disconnect clears the send facts but keeps connected_at; updated_at marks the disconnect.
     expect(await readConnection(db)).toMatchObject({ lastOkAt: null, lastErrorAt: null, lastErrorCode: null, connectedAt: new Date(T0.getTime() - 60 * MIN), updatedAt: clock });
     clock = new Date(T0.getTime() + 2 * MIN);
     expect(resultOf(await finishWith(s))).toBe('expired');
@@ -543,6 +556,7 @@ describe('GET /api/admin/mail/callback', () => {
       headers: { host: 'evil.example', 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'http', referer: 'https://evil.example/' },
     });
     expect(r.headers.get('location')).toBe(`${DASH}/admin/mail?result=connected`);
+    // The redirect URI sent in the exchange is the AUTH_URL one too.
     expect(new URLSearchParams(fm.tokenCalls()[0].body).get('redirect_uri')).toBe(`${DASH}/api/admin/mail/callback`);
   });
 
@@ -569,6 +583,7 @@ describe('GET /api/admin/mail/callback', () => {
 });
 
 describe("GET /api/admin/mail/callback: Microsoft's return is cross-site, so the SameSite=Strict admin cookie is not sent", () => {
+  /** A real-looking admin session for ADMIN (12 h, made 5 minutes before T0), in the jar; returns its token. */
   async function liveSession(tag: string) {
     const token = createHash('sha256').update(`callback session ${tag}`).digest('base64url');
     const at = new Date(T0.getTime() - 5 * MIN);
@@ -620,6 +635,7 @@ describe("GET /api/admin/mail/callback: Microsoft's return is cross-site, so the
     asAdmin();
     const s = await start();
     setAdminCookie(null);
+    // The same Podu user, now signed in through another account: the sealed session is not this sign-in's.
     h.session = { user: { ...ADMIN, provider: 'gitlab', providerAccountId: '777' } as typeof ADMIN };
     await expectNotFound(await finishWith(s));
     expect(fm.calls).toHaveLength(0);
@@ -669,6 +685,7 @@ describe('POST /api/admin/mail/test and /disconnect', () => {
     expect(m.toRecipients).toEqual([{ emailAddress: { address: 'admin@podu.dev' } }]);
     expect(m.from).toEqual({ emailAddress: { address: 'noreply@podu.dev' } });
     expect(m.subject).toBe('Podu test mail');
+    // The branded HTML version is what Graph sends.
     expect(m.body.contentType).toBe('HTML');
     expect(m.body.content).toContain('<h1');
     expect(m.body.content).toContain('Podu can send mail');

@@ -1,3 +1,10 @@
+/**
+ * Migration 0019: row level security on every public table (not forced, so the owner the app connects as is not
+ * affected), nothing for the Supabase API roles anon and authenticated, now or for later tables, and an empty
+ * search_path on admins_guard with its behaviour unchanged. PGlite runs as a superuser, which skips row level security,
+ * so the app flow below runs as a plain role that owns the tables, the way the app's connection does in production.
+ * This check also fails when a later migration adds a table without row level security.
+ */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
@@ -16,6 +23,7 @@ const tables = (c: PGlite) =>
     `select c.relname, c.relrowsecurity, c.relforcerowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
      where n.nspname = 'public' and c.relkind in ('r', 'p') order by c.relname`,
   );
+/** Runs SQL; returns the error message or null. */
 async function attempt(c: PGlite, q: string): Promise<string | null> {
   try {
     await c.exec(q);
@@ -54,10 +62,12 @@ describe('migration 0019 on a fresh database (no Supabase roles)', () => {
     for (const q of [`insert into admins (provider, provider_account_id, user_id, note) values ('github', '5002', 5002, 'x')`, `truncate admins cascade`])
       expect(await attempt(c, q), q).toMatch(/admins can only be changed by the owner/);
     expect(await attempt(c, `BEGIN; SET LOCAL podu.allow_admin_change = 'on'; insert into admins (provider, provider_account_id, user_id, note) values ('github', '5001', 5001, 'owner'); COMMIT;`)).toBeNull();
+    // Row triggers fire only on rows, so update and delete are checked once there is one.
     for (const q of [`update admins set note = 'x'`, `delete from admins`, `truncate admins cascade`])
       expect(await attempt(c, q), q).toMatch(/admins can only be changed by the owner/);
     expect(await attempt(c, `BEGIN; SET LOCAL podu.allow_admin_change = 'on'; update admins set note = 'changed'; COMMIT;`)).toBeNull();
     expect(await rows(c, `select provider_account_id, note from admins`)).toEqual([{ provider_account_id: '5001', note: 'changed' }]);
+    // The setting ends with its transaction.
     expect(await attempt(c, `delete from admins`)).toMatch(/admins can only be changed by the owner/);
   });
 
@@ -114,6 +124,7 @@ describe('migration 0019 where the Supabase roles exist with grants', () => {
   beforeAll(async () => {
     const at = await createTestDbAt(18);
     c = at.client;
+    // What a Supabase project starts with: the API roles get everything in public, now and for later objects.
     await c.exec(`
       CREATE ROLE anon NOLOGIN;
       CREATE ROLE authenticated NOLOGIN;

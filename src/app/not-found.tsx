@@ -15,6 +15,16 @@ import s from './not-found.module.css';
 
 export const metadata: Metadata = { title: 'Page not found', robots: { index: false, follow: false } };
 
+/**
+ * The dashboard's 404: unknown paths, and notFound() from pages (someone else's pod, Admin
+ * for a non-admin). Slim chrome for everyone: it renders in the root layout, outside the signed-in chrome.
+ * Role-aware: "Go to My Pods" signed in, "Sign in" signed out. Never a redirect or a link to the public site.
+ * The pointer line is a picture: the dashboard's address pointing at "404". It renders outside
+ * every route group's layout, so it draws the viewer's bar and popup itself.
+ * One extra line for one person only: an admin account that signed in while its provider said two-factor authentication was
+ * off sees how to get Admin back. It needs the hint cookie, which the browser sends only to /admin pages and which
+ * matches only that account's session (src/lib/admin/two-factor-hint.ts); everyone else sees the plain 404.
+ */
 export default async function NotFound() {
   const user = await sessionUser();
   const picks = await pageAnnouncements(user ? ((await isAdminUser(getDeps(), user)) ? 'admin' : 'user') : 'anon');

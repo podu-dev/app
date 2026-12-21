@@ -18,12 +18,15 @@ import { useRemoveConfirm } from './use-remove-confirm';
 import s from './pod.module.css';
 
 export type SyncKind = 'live' | 'waiting' | 'refused';
+/** One record value with its sync state in words (built on the server: src/lib/pods/sync-state.ts). */
 export type RecordItem = { name: string; type: string; value: string; syncKind: SyncKind; syncText: string };
 
 const SYNC_CLASS: Record<SyncKind | 'shared', string> = { live: s.syncLive, waiting: s.syncWaiting, refused: s.syncRefused, shared: s.syncShared };
 
+/** "5 min" for 300 seconds; seconds when it isn't whole minutes. */
 export const ttlText = (sec: number) => (sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`);
 
+/** The TXT entry (preset form) a table row shows, or null when it isn't a TXT row or no preset makes it. */
 function txtEntryOf(pod: PatchPod, row: RecordItem): TxtItem | null {
   if (row.type !== 'TXT') return null;
   const label = row.name === pod.name ? '@' : row.name.slice(0, -(pod.name.length + 1));
@@ -40,6 +43,7 @@ function Sync({ kind, text }: { kind: SyncKind | 'shared'; text: string }) {
   );
 }
 
+/** One table row: type, name, the value with its sync state and TTL under it, the row's actions. */
 function Row(props: { type: string; name: string; value: React.ReactNode; meta: React.ReactNode; actions: React.ReactNode }) {
   return (
     <tr>
@@ -58,6 +62,7 @@ function Row(props: { type: string; name: string; value: React.ReactNode; meta: 
   );
 }
 
+/** Edits the value of one TXT record; its name stays (it comes from what the record is for). */
 function TxtEdit(props: { pod: PatchPod; login: string; entry: TxtItem; name: string; onSave: (txt: TxtItem[]) => Promise<string | null>; onCancel: () => void }) {
   const id = useId();
   const [value, setValue] = useState(props.entry.value);
@@ -102,13 +107,22 @@ function TxtEdit(props: { pod: PatchPod; login: string; entry: TxtItem; name: st
   );
 }
 
+/**
+ * DNS records: every record of the pod with whether DNS has it and its TTL, plus the pod's shared verification values.
+ * A table while the panel is wide enough to read each value, else one card per record (container query). TXT records
+ * made for host verification can be edited or removed here; the others link to the section that owns them (Point it,
+ * Email, Nameservers). New TXT records come from the "What is it for?" picker, whose button sits in the panel head.
+ * Removing a TXT record asks first (it is live in DNS); the dialog keeps a refused removal's message.
+ */
 export function RecordsSection(props: {
   pod: PatchPod;
   login: string;
   records: RecordItem[];
   shared: SharedTxtEntry[];
   ttlSeconds: number;
+  /** Not pointed yet: a placeholder row for the record pointing creates. */
   unpointed: boolean;
+  /** The host's own verification preset, where the picker starts. */
   initialPreset?: string;
 }) {
   const { pod } = props;

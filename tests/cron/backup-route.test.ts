@@ -78,6 +78,7 @@ describe('/api/cron/backup', () => {
     expect(r.status).toBe(200);
     expect(r.headers.get('cache-control')).toBe('no-store');
     const body = await r.json();
+    // Mail is not set up here: the OneDrive step's word is added, the answer stays the backup's own.
     expect(body).toMatchObject({ ok: true, status: 'complete', tables: { users: 1 }, onedrive: 'not-connected' });
     expect(JSON.stringify(body)).not.toMatch(PERSONAL);
     const again = await call('GET', `Bearer ${SECRET}`);
@@ -89,9 +90,11 @@ describe('/api/cron/backup', () => {
   it('busy: 200 {status: busy}; out of time: 202 partial; store failure: 502 with no detail', async () => {
     const day = new Date().toISOString().slice(0, 10);
     store.snapshots.set(day, { day, status: 'writing', schema_version: 1, started_at: '', finished_at: null, counts: null, sha256: null, lease_owner: 'other', lease_until: Date.now() + 60_000 });
+    // No complete copy at all: busy is a failure (stale), with no detail.
     const stale = await call('POST', `Bearer ${SECRET}`);
     expect(stale.status).toBe(500);
     expect(await stale.json()).toEqual({ ok: false, error: 'backup stale' });
+    // Yesterday's copy is complete: busy is fine.
     completeYesterday(store);
     const busy = await call('POST', `Bearer ${SECRET}`);
     expect(busy.status).toBe(200);
@@ -110,6 +113,7 @@ describe('/api/cron/backup', () => {
     await db.insert(users).values(Array.from({ length: 4200 }, (_, i) => ({ id: 700_000 + i, login: `r${i}`, ghCreatedAt: new Date() })));
     const realNow = Date.now;
     const outOfTime = () => {
+      // The job's budget clock is Date.now: it jumps far past the budget once the first chunk batch is written.
       let late = false;
       store.beforeBatch = (_n, stmts) => {
         if (stmts[0]?.sql === SQL.putChunk) late = true;
@@ -120,7 +124,7 @@ describe('/api/cron/backup', () => {
     const stale = await call('POST', `Bearer ${SECRET}`);
     expect(stale.status).toBe(500);
     expect(await stale.json()).toEqual({ ok: false, error: 'backup stale' });
-    expect(store.chunks.size).toBe(8);
+    expect(store.chunks.size).toBe(8); // the partial work was done
     vi.mocked(Date.now).mockRestore();
 
     store = new FakeBackupStore();

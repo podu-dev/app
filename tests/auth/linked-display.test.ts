@@ -23,6 +23,7 @@ beforeAll(async () => {
     { userId: 42, provider: 'github', providerAccountId: '42', login: 'bob', accountCreatedAt: D },
   ]);
   await addAdminRow(db, 42, 'github', '42');
+  // An admins row for a GitLab account still marks its user in the list (a badge only; access is per account).
   await addAdminRow(db, 43, 'gitlab', '9043');
 });
 

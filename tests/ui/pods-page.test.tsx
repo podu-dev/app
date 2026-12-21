@@ -23,7 +23,7 @@ const DAY = 86_400_000;
 const { default: PodsPage, metadata } = await import('@/app/(dash)/pods/(list)/page');
 
 const USER = { id: 42, login: 'alice' };
-const LONG = 'a'.repeat(30) + '-' + 'b'.repeat(32);
+const LONG = 'a'.repeat(30) + '-' + 'b'.repeat(32); // 63 characters
 
 const pod = (over: Partial<MyPod> = {}): MyPod => ({
   name: 'alice',
@@ -90,7 +90,7 @@ describe('My Pods: empty state', () => {
     expect(screen.queryByRole('meter')).toBeNull();
     expect(screen.getByRole('heading', { level: 2, name: 'No pods yet' })).toBeInTheDocument();
     const claims = screen.getAllByRole('link', { name: /Claim a pod/ });
-    expect(claims).toHaveLength(1);
+    expect(claims).toHaveLength(1); // the empty state only: no second claim button in the heading
     expect(claims[0]).toHaveAttribute('href', '/claim');
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
@@ -145,6 +145,7 @@ describe('My Pods: limits', () => {
   it('no personal note on the default limit; at the limit, no claim link but the reason', async () => {
     listMyPods.mockResolvedValue(['a1', 'a2', 'a3', 'a4', 'a5'].map((name) => pod({ name })));
     await renderPage();
+    // At the limit the used line gives way to the reason.
     expect(document.body).not.toHaveTextContent(/pods used/);
     expect(screen.queryByText(/personal limit/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Claim a pod' })).toBeNull();
@@ -217,10 +218,12 @@ describe('My Pods: rows (health summary)', () => {
     const links = within(row).getAllByRole('link');
     expect(links.every((l) => l.getAttribute('href') === '/pods/alice')).toBe(true);
     expect(within(row).getByRole('heading', { level: 2 })).toHaveTextContent(/^alice\.podu\.dev$/);
+    // Visible "Manage", the address for screen readers (the visible word starts the name).
     expect(within(row).getByRole('link', { name: 'Manage alice.podu.dev' })).toBeInTheDocument();
     expect(row).toHaveTextContent('alice.podu.devpoints to alice-portfolio.vercel.app');
     expect(row).toHaveTextContent('Host: Vercel');
     expect(within(row).getByText('Live')).toHaveAttribute('data-tone', 'ok');
+    // The record count and the claim date are on the pod's page, not in the row.
     expect(row).not.toHaveTextContent('1 CNAME');
     expect(row).toHaveTextContent('Last check: 4 min ago, reachable');
   });
@@ -231,6 +234,7 @@ describe('My Pods: rows (health summary)', () => {
     const row = screen.getByRole('article', { name: 'alice-blog.podu.dev' });
     expect(row).toHaveTextContent('Not pointed yet · 13 days left');
     expect(row).toHaveTextContent('Host: —None yet');
+    // Reserved is an outline badge, short label; the deadline beside it.
     expect(within(row).getByText('Reserved')).toHaveAttribute('data-tone', 'outline');
     expect(row).toHaveTextContent('Last check: —Not checked yet');
     expect(row).toHaveTextContent('Point it by 6 Dec 2026 or the name is released.');
@@ -367,6 +371,7 @@ describe('My Pods: notes and no dead controls', () => {
       if (b.hasAttribute('disabled')) expect(b.getAttribute('aria-describedby')).toBeTruthy();
       else expect(b).toHaveAttribute('type');
     }
+    // No links to the old public paths that now bounce to www.
     for (const a of screen.queryAllByRole('link')) expect(a.getAttribute('href')).not.toMatch(/^\/(terms|privacy|acceptable-use|lookup|guides)/);
   });
 });

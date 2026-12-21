@@ -6,6 +6,11 @@ import { FakeDnsProvider } from '@/lib/dns/fake';
 import { rateLimits, users } from '@/db/schema';
 import type { Db } from '@/db/client';
 
+/**
+ * The signed-in lists, account deletion per user, and admin writes per admin are
+ * rate-limited, each 429 with Retry-After and no-store.
+ */
+
 const h = vi.hoisted(() => ({
   session: null as null | { user: { id: number; login: string } },
   deps: null as unknown,
@@ -107,10 +112,12 @@ describe('admin writes: 60 per minute, 600 per hour per admin', () => {
     for (let i = 0; i < 60; i++) expect((await resync()).status).toBe(404);
     await expect429(await resync(), WAIT);
     await expect429(await MAIL_TEST(post('/api/admin/mail/test', {}), { params: Promise.resolve({}) }), WAIT);
+    // A non-admin: 404 as before, before any limit.
     await login();
     const r = await resync();
     expect(r.status).toBe(404);
     expect(await r.json()).toEqual({ error: 'Not found.' });
+    // The next minute the admin can act again.
     await login(ADMIN_ID);
     h.now = new Date('2027-03-01T16:01:01.000Z');
     expect((await resync()).status).toBe(404);

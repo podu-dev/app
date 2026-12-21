@@ -10,11 +10,17 @@ import s from './pod.module.css';
 
 type Props = { pod: PatchPod; login: string; label: string; initial?: string; noShared?: boolean };
 
+/**
+ * The TXT picker (TxtForm) behind a button, split in parts so a section can put the button in its head and the form in
+ * its body. Escape or Cancel closes the form and returns focus to the button; the result goes to a status line. No
+ * button at all when the pod can hold no TXT record.
+ */
 export function useTxtAdder({ pod, login, label, initial, noShared }: Props) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   const { notice, setNotice, save, addShared } = usePodSave(pod.name);
+  // The button is back on screen once the form closes: focus returns to it then.
   useEffect(() => {
     if (open || !refocus.current) return;
     refocus.current = false;
@@ -74,6 +80,7 @@ export function useTxtAdder({ pod, login, label, initial, noShared }: Props) {
   };
 }
 
+/** The picker in one place: the button, then the form where it was, then the result. */
 export function TxtAdder(props: Props) {
   const { button, form, status } = useTxtAdder(props);
   if (!button && !form) return status;

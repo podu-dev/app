@@ -1,3 +1,9 @@
+/**
+ * Who may open Admin lives in the admins table, set by the owner with raw SQL only. App code and scripts never write
+ * it, never turn on the database setting that permits a write, never touch the unused users.is_admin column and never
+ * read the old ADMIN_GITHUB_IDS env list. Only migrations (drizzle/) and the role scripts (scripts/sql/*.sql, grants
+ * only) may name these writes; tests and docs are not scanned.
+ */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -6,6 +12,7 @@ const ROOTS = ['src', 'scripts'];
 const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs|py|sh|sql)$/;
 const skipped = (path: string) => /^scripts\/sql\/[^/]+\.sql$/.test(path);
 
+/** A reference to the admins table: a quoted or schema-qualified name, or a drizzle `${admins}` in a sql template. */
 const ADMINS = String.raw`(?:(?:"?public"?\.)?"?admins"?|\$\{\s*(?:\w+\.)?admins\s*\})(?![\w$])`;
 const ADMINS_WRITE: [string, RegExp][] = [
   ['drizzle write to admins', /\.(?:insert|update|delete)\(\s*(?:\w+\.)?admins\s*\)/],
@@ -28,7 +35,9 @@ const ENV_LIST: [string, RegExp][] = [
   ['ADMIN_GITHUB_IDS destructured', /\{[^}]*\bADMIN_GITHUB_IDS\b[^}]*\}\s*=/],
 ];
 
+/** Files allowed to match one rule set. Empty: no exceptions are left. */
 const TEMPORARY_ALLOW: Record<'isAdmin' | 'envList', string[]> = { isAdmin: [], envList: [] };
+/** The column definition itself. */
 const SCHEMA = 'src/db/schema.ts';
 
 function files(dir: string): string[] {
@@ -38,6 +47,7 @@ function files(dir: string): string[] {
   });
 }
 
+/** Every file under `dir`, whatever its type (the old env list must not appear even in a text or SQL file). */
 function everyFile(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -45,6 +55,7 @@ function everyFile(dir: string): string[] {
   });
 }
 
+/** Every `path:line: kind` match of `rules` in the scanned sources, except in `allowed` files. */
 function scan(sources: { path: string; text: string }[], rules: [string, RegExp][], allowed: string[] = []): string[] {
   const out: string[] = [];
   for (const { path, text } of sources) {
@@ -87,6 +98,12 @@ describe('admins are written by the owner only', () => {
     expect(all.filter((path) => readFileSync(path, 'utf8').includes('ADMIN_GITHUB_IDS'))).toEqual([]);
   });
 
+  it('.env.example no longer offers the old env list, and lists the GitLab sign-in variables', () => {
+    const example = readFileSync('.env.example', 'utf8');
+    expect(example).not.toContain('ADMIN_GITHUB_IDS');
+    expect(example).toMatch(/^AUTH_GITLAB_ID=$/m);
+    expect(example).toMatch(/^AUTH_GITLAB_SECRET=$/m);
+  });
 
   it('the rules catch the writes they are for, and leave reads and other tables alone', () => {
     const hits = (rules: [string, RegExp][], text: string) => scan([{ path: 'x.ts', text }], rules).length > 0;

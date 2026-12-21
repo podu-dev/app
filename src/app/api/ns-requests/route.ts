@@ -5,6 +5,7 @@ import { createNsRequest, listMyNsRequests } from '@/lib/requests/ns';
 import { csrfBlock, fail, failWith, guarded, json, nsRequestSchema, parseBody, sessionUser } from '@/lib/api/http';
 import { limitByUser, USER_LISTS, USER_WRITES } from '@/lib/api/limit';
 
+// Up to six DoH lookups (5 s timeout each, run in parallel) before the insert.
 export const maxDuration = 30;
 
 export function GET() {
@@ -24,6 +25,7 @@ export function POST(req: Request) {
     if (blocked) return blocked;
     const user = await sessionUser();
     if (!user) return fail(401, 'Sign in first.');
+    // Early access: NS delegation opens on launch day; admins (the admins table) may test it before.
     if (isPrelaunch() && !(await isAdminUser(getDeps(), user))) return fail(503, NS_OPENS_TEXT);
     const deps = getDeps();
     const limited = await limitByUser(deps, user.id, USER_WRITES);

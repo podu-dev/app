@@ -7,6 +7,10 @@ import { isWithin } from './nav';
 import { useCrumbOverride } from './page-crumb';
 import s from './dash.module.css';
 
+/**
+ * The breadcrumb trail at the top of the page: links, then the current page with aria-current.
+ * Admin paths get Admin crumbs only for admins; anyone else is on a 404 there and sees no Admin link.
+ */
 export function Breadcrumbs({ admin = false }: { admin?: boolean }) {
   const pathname = usePathname() ?? '';
   const override = useCrumbOverride(pathname);

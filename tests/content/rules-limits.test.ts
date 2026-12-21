@@ -1,3 +1,4 @@
+/** The Rules limits and request checklists exported for the static site, checked as data. Was tests/ui/rules-limits. */
 import { describe, expect, it } from 'vitest';
 import { LIMIT_NUMBERS, LIMIT_ROWS, REQUEST_CHECKLISTS, REQUEST_REVIEW } from '@/content/site/rules/limits';
 import { plainText } from '@/content/policies/inline';
@@ -113,6 +114,7 @@ describe('Rules: email and nameserver requests', () => {
     expect(ns.after).toContain('Switch back to normal records any time');
     expect(mx.after).toContain('You can remove them yourself in My Pods');
     expect(mx.after).toContain('Removing email also removes its SPF, DMARC and DKIM records, and mail names like _mta-sts.');
+    // Send-only services (like Amazon SES) also need the email records, so the checklist says to request email first.
     expect(mx.after).toContain('Send-only mail services (like Amazon SES) need these records too, so request email first even if you only send mail.');
   });
 

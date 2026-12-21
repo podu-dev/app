@@ -7,6 +7,9 @@ import { restorePod, resyncPod } from '@/lib/admin/pods';
 import { approveNsRequest } from '@/lib/admin/requests';
 import { ADMIN, CNAME, auditActions, daysAgo, makeDeps, mkLivePod, mkPod, mkUser, podByName } from './helpers';
 
+// a permanent (non-retryable) DNS refusal on an admin approve or restore must not leave
+// the pod half-changed and the request marked approved.
+
 let db: Db;
 let deps: ReturnType<typeof makeDeps>;
 beforeAll(async () => {
@@ -31,7 +34,7 @@ describe('approveNsRequest: permanent DNS refusal', () => {
 
     const row = await podByName(db, p.name);
     expect(row).toMatchObject({ host: 'vercel', records: CNAME, status: 'pending' });
-    expect(row.dnsError).not.toMatch(/^permanent:/);
+    expect(row.dnsError).not.toMatch(/^permanent:/); // the sync must re-apply the old records
     expect(await nsReq(req.id)).toMatchObject({ status: 'open', decidedBy: null, decidedAt: null, decisionNote: null });
     const [a] = (await auditActions(db, 'ns_approve_failed')).filter((x) => x.podName === p.name);
     expect(a).toMatchObject({ actor: '@boss', userId: ADMIN.id });
@@ -49,6 +52,8 @@ describe('approveNsRequest: permanent DNS refusal', () => {
     expect(deps.mailer.sent).toHaveLength(1);
   });
 });
+
+// A name approval makes no DNS call any more (the pod is reserved), so it has no DNS refusal to undo.
 
 describe('reserved pods: NS approval and restore', () => {
   const RESERVED = { host: null, records: {}, status: 'reserved', reservedUntil: new Date('2027-03-10T12:00:00Z') };
@@ -95,6 +100,7 @@ describe('reserved pods: NS approval and restore', () => {
     expect(await resyncPod(deps, ADMIN, p.name)).toEqual({ ok: true, status: 'reserved', dnsError: null });
     expect(deps.dns.sets).toEqual([{ relativeName: `_x.${p.name}`, type: 'TXT', values: ['v'], podId: p.id }]);
     expect(await podByName(db, p.name)).toMatchObject({ status: 'reserved', dnsError: null, dnsSyncedAt: null, reservedUntil: RESERVED.reservedUntil });
+    // A permanent refusal again stays permanent (the sync does not loop on it); a retryable one is left for the sync.
     deps.dns.failAfterWrites(0, false);
     expect(await resyncPod(deps, ADMIN, p.name)).toMatchObject({ ok: true, status: 'reserved' });
     expect((await podByName(db, p.name)).dnsError).toBe('permanent: Simulated partial DNS failure');
@@ -156,6 +162,7 @@ describe('undo after a refused NS write races an owner edit', () => {
     fake.applyPod = async (podId, podName, sets) => {
       if (!raced && sets.some((s) => s.type === 'NS')) {
         raced = true;
+        // The owner moves the pod to Netlify while the admin's NS write is in flight; then the provider refuses the NS.
         const r = await updatePod({ ...deps, dns: { ...fake, applyPod: real, deletePod: fake.deletePod.bind(fake), listManaged: fake.listManaged.bind(fake) } }, { id: u.id, login: u.login }, p.name, { host: 'netlify', target: 'x.netlify.app' });
         expect(r).toEqual({ ok: true, status: 'active' });
         throw new (await import('@/lib/dns/types')).DnsError('refused', false);
@@ -165,6 +172,7 @@ describe('undo after a refused NS write races an owner edit', () => {
     expect(await approveNsRequest(deps, ADMIN, req.id, '')).toMatchObject({ ok: false, status: 409 });
     const row = await podByName(db, p.name);
     expect(row).toMatchObject({ host: 'netlify', status: 'active' });
+    // The pod says active on Netlify, so its CNAME must still be in DNS.
     expect(fake.sets.filter((s) => s.podId === p.id)).toEqual([expect.objectContaining({ type: 'CNAME', values: ['x.netlify.app'] })]);
   });
 });
@@ -190,6 +198,7 @@ describe('restore refusal races an owner edit', () => {
     await restorePod(deps, ADMIN, p.name, 'Checked by hand');
     const row = await podByName(db, p.name);
     const live = fake.sets.filter((s) => s.podId === p.id);
+    // Either the pod is back to suspended with no DNS, or it is active with its records: never active with nothing.
     if (row.status === 'suspended') expect(live).toEqual([]);
     else expect(live).toEqual([expect.objectContaining({ type: 'CNAME', values: ['x.netlify.app'] })]);
   });

@@ -3,6 +3,7 @@ import { buildOverrides, classifyName } from '@/lib/pods/policy';
 import { isProtectedName } from '@/lib/dns/protected';
 import { OFFICIAL_NAMES, OFFICIAL_NAMES_TEXT } from '@/content/policies/official-names';
 
+// Split hosting: dash.podu.dev is Podu's own app, where users sign in.
 describe('dash.podu.dev is Podu’s own site', () => {
   it('no user can claim the dash name', () => {
     const verdict = classifyName('dash', buildOverrides([])).kind;

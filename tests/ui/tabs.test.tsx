@@ -22,9 +22,10 @@ describe('Tabs', () => {
     const nav = screen.getByRole('navigation', { name: 'Filter' });
     expect(nav.className).toMatch(/scroll/);
     expect(css).toMatch(/^\.tabs \{[^}]*overflow-x: auto; overflow-y: hidden/m);
+    // The sr-only counts are absolutely positioned: the scroller must contain them, or the page scrolls sideways.
     expect(css).toMatch(/^\.tabs \{[^}]*position: relative/m);
     expect(phone).toMatch(/\.scroll \.tab \{[^}]*flex: 0 0 auto[^}]*white-space: nowrap/);
-    expect(phone).not.toMatch(/\.scroll \.tab \{[^}]*min-height/);
+    expect(phone).not.toMatch(/\.scroll \.tab \{[^}]*min-height/); // keeps the 44 px of .tab
     expect(screen.getByRole('link', { name: 'Needs attention 3' })).toHaveAttribute('aria-current', 'page');
   });
 });

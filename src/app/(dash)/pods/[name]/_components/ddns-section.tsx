@@ -17,11 +17,13 @@ const RECAPTCHA_ERROR = "We couldn't load the human check. Reload the page and t
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
 const ddnsUrl = (name: string) => `/api/pods/${encodeURIComponent(name)}/ddns`;
 
+/** The router settings and a curl line for a fresh token. Shown once, right after it is made. */
 function Settings({ name, dashHost, token, tokenBlock }: { name: string; dashHost: string; token: string; tokenBlock: RefObject<HTMLDivElement | null> }) {
   const host = `${name}.podu.dev`;
   const curl = `curl -H "Authorization: Bearer ${token}" "https://${dashHost}/api/ddns"`;
   return (
     <div className={s.form}>
+      {/* Focus lands here once a token is made, so a screen reader starts at "Copy the token now". */}
       <div ref={tokenBlock} tabIndex={-1} data-testid="ddns-token">
         <p className={s.statusLine}>Copy the token now. You won&apos;t see it again.</p>
         <p className={s.value}>{token}</p>
@@ -58,6 +60,12 @@ function Settings({ name, dashHost, token, tokenBlock }: { name: string; dashHos
   );
 }
 
+/**
+ * Automatic IP updates, under Point it: a router or a script updates the pod's single A record when a home address
+ * changes. Turn on (or Regenerate) makes a token, shown once with the router settings; Turn off deletes it. Turning on
+ * asks reCAPTCHA v3, with the v2 checkbox when the API asks for it. Shown only on A-record pods; with two A records it
+ * says why it can't be used.
+ */
 export function DdnsSection({ name, aCount, status, dashHost }: { name: string; aCount: number; status: DdnsStatus; dashHost: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -66,14 +74,19 @@ export function DdnsSection({ name, aCount, status, dashHost }: { name: string; 
   const [challenge, setChallenge] = useState<{ token: string | null; round: number } | null>(null);
   const v2Box = useRef<HTMLDivElement>(null);
   const id = useId();
+  // Regenerate and Turn off both cut the router off, so each asks first, inline.
   const [asking, setAsking] = useState<'regenerate' | 'off' | null>(null);
+  // Turned off here: shows Turn on at once, before the refreshed page says so.
   const [turnedOff, setTurnedOff] = useState(false);
+  // Once the server says off, its status drives the view again (updates turned on in another tab show as on).
   useEffect(() => {
     if (!status.enabled) setTurnedOff(false);
   }, [status.enabled]);
   const regenButton = useRef<HTMLButtonElement>(null);
   const offButton = useRef<HTMLButtonElement>(null);
   const tokenBlock = useRef<HTMLDivElement>(null);
+  // Where focus goes once the next render is on screen: the button that opened the confirm (Regenerate/Turn on share
+  // one), Turn off, or the new token.
   const [focusTo, setFocusTo] = useState<'regenerate' | 'off' | 'token' | null>(null);
   useEffect(() => {
     if (!focusTo) return;
@@ -86,6 +99,7 @@ export function DdnsSection({ name, aCount, status, dashHost }: { name: string; 
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || !asking) return;
+    // Point it closes on Escape too; this closes only the confirm.
     e.stopPropagation();
     cancel();
   };
@@ -203,6 +217,7 @@ export function DdnsSection({ name, aCount, status, dashHost }: { name: string; 
                 <button type="button" className={btn.dangerFill} disabled={busy} onClick={() => void (asking === 'regenerate' ? turnOn() : turnOff())}>
                   {asking === 'regenerate' ? 'Regenerate' : 'Turn off'}
                 </button>
+                {/* Starts on the safe choice, so a stray Enter changes nothing. */}
                 <button ref={focusOnMount} type="button" className={btn.secondary} onClick={cancel}>
                   Cancel
                 </button>

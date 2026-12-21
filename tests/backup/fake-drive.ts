@@ -1,6 +1,8 @@
 import { vi } from 'vitest';
 import { json, TOKEN_URL, type Call } from '../mail/fake-microsoft';
 
+/** A fake Microsoft token endpoint plus a fake OneDrive (`/me/drive`) for the OneDrive backup tests. No network. */
+
 export const DRIVE = 'https://graph.microsoft.com/v1.0/me/drive';
 export const FOLDER_URL = `${DRIVE}/root:/Podu%20backups`;
 export const UPLOAD_URL = 'https://upload.example.test/session/1?tempauth=UPLOAD-SECRET-xyz';
@@ -9,8 +11,11 @@ export const SEND_URL = 'https://graph.microsoft.com/v1.0/me/sendMail';
 export type DriveEntry = { id: string; name: string; folder?: boolean; body?: Buffer };
 
 type Opts = {
+  /** Return a Response (or throw) to override a call. */
   respond?: (c: Call) => Response | undefined | Promise<Response | undefined>;
+  /** Children per list page (the rest via @odata.nextLink). */
   pageSize?: number;
+  /** What the token endpoint names as granted. */
   scope?: string;
 };
 
@@ -94,6 +99,7 @@ export function fakeDrive(opts: Opts = {}) {
     impl: impl as unknown as typeof fetch,
     calls,
     entries,
+    /** Adds an existing file or folder to `Podu backups/`. */
     seed(name: string, o: { folder?: boolean } = {}) {
       folderExists = true;
       entries.set(name, { id: `old${nextId++}`, name, folder: o.folder });

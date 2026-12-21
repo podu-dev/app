@@ -1,3 +1,9 @@
+/**
+ * The Admin gate, over every admin route (every exported method) and every admin page, found on disk: a new route or
+ * page without the gate fails here. Admin needs a signed-in session for an account in admins AND a live admin session
+ * cookie for that same account. A JWT alone (forged with a leaked AUTH_SECRET, or stolen) is answered like any
+ * outsider: 404 for routes, notFound() for pages.
+ */
 import { readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,6 +41,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/admin',
   useSearchParams: () => new URLSearchParams(),
 }));
+// Records each page that got past the gate (the real requireAdminPage decides).
 vi.mock('@/lib/auth/require', async (orig) => {
   const real = await orig<typeof import('@/lib/auth/require')>();
   return {
@@ -66,7 +73,8 @@ const ROUTE_FILES = find(ROUTE_ROOT, 'route.ts').map((f) => relative(ROUTE_ROOT,
 const PAGE_FILES = find(PAGE_ROOT, 'page.tsx').map((f) => relative(PAGE_ROOT, f).replace(/\.tsx$/, ''));
 
 type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
-const load = (path: string) => import( resolve(path));
+// Paths found at run time: imported as they are, not through Vite's static import analysis.
+const load = (path: string) => import(/* @vite-ignore */ resolve(path));
 const loadRoute = (f: string) => load(`${ROUTE_ROOT}/${f}.ts`) as Promise<Record<string, unknown>>;
 const loadPage = (f: string) => load(`${PAGE_ROOT}/${f}.tsx`) as Promise<{ default: (p: unknown) => Promise<unknown> }>;
 const handlers = async (f: string) => {
@@ -74,6 +82,7 @@ const handlers = async (f: string) => {
   return METHODS.filter((m) => typeof mod[m] === 'function').map((m) => [m, mod[m] as Handler] as const);
 };
 
+/** A request an admin's route would act on (same origin, JSON); `origin: false` leaves the Origin out (CSRF refusal). */
 const call = (fn: Handler, method: string, o: { origin?: boolean; cookie?: string } = {}) =>
   fn(
     new Request(`${ORIGIN}/api/admin/x`, {
@@ -87,6 +96,7 @@ const call = (fn: Handler, method: string, o: { origin?: boolean; cookie?: strin
 const isGate404 = async (r: Response) => r.status === 404 && JSON.stringify(await r.clone().json().catch(() => null)) === JSON.stringify(GATE_404);
 const props = { params: Promise.resolve({ id: '1', name: 'xyz' }), searchParams: Promise.resolve({}) };
 
+/** What a page did with this session: 'redirect' (to sign in), 'not-found', or 'passed' (got past the gate). */
 async function pageOutcome(f: string): Promise<'redirect' | 'not-found' | 'passed' | 'other'> {
   h.passed = [];
   const { default: Page } = await loadPage(f);
@@ -104,6 +114,7 @@ async function pageOutcome(f: string): Promise<'redirect' | 'not-found' | 'passe
 let db: Db;
 const ADMIN_TOKEN = () => testAdminToken(ADMIN.id);
 
+/** Each way of calling without a valid admin session, with what it sets up. */
 const OUTSIDERS: [string, () => void][] = [
   ['signed out', () => (h.session = null)],
   ['a signed-in non-admin carrying the admin cookie', () => (h.session = { user: PLAIN })],
@@ -121,6 +132,7 @@ beforeAll(async () => {
     { id: PLAIN.id, login: PLAIN.login, ghCreatedAt: new Date('2020-01-01') },
   ]);
   await db.insert(providerAccounts).values({ userId: ADMIN.id, provider: 'gitlab', providerAccountId: '9901', login: 'boss-gl', accountCreatedAt: new Date('2020-01-01') });
+  // A second admin, signed in elsewhere (its own session row).
   await addAdminRow(db, SECOND.id);
   await db.execute(sql`insert into admin_sessions (token_hash, provider, provider_account_id, expires_at, last_seen_at) values (${hashToken('C'.repeat(43))}, 'github', '2', 'infinity', 'infinity')`);
   h.deps = { db, dns: new FakeDnsProvider(), mailer: new RecordingMailer(), now: () => new Date(), reservedCacheMs: 0 };
@@ -155,12 +167,15 @@ describe.each(ROUTE_FILES)('route %s', (file) => {
   });
 
   it('the admin with a live admin session gets past the gate on every method', async () => {
+    // Microsoft's return to the mail callback can't carry the SameSite=Strict admin cookie: there the admin session is
+    // the one sealed into the flow cookie at Connect Outlook (tests/admin/mail-routes.test.ts covers it in full).
     const k = newKey();
     vi.stubEnv('MAIL_TOKEN_KEY', k.raw);
     const flow = flowCookie(k.key, { state: 's', verifier: 'v', adminId: ADMIN.id, adminSession: hashToken(ADMIN_TOKEN()), issuedAt: Date.now(), connectedAtMs: 0, updatedAtMs: 0 }).split(';')[0];
     for (const [m, fn] of await handlers(file)) {
       h.session = { user: ADMIN };
       jar.session = ADMIN_TOKEN();
+      // Without Origin: an admin write stops at the CSRF check, so nothing is changed by this test.
       const r = await call(fn, m, { origin: false, cookie: file === 'mail/callback/route' && m === 'GET' ? flow : undefined });
       expect(await isGate404(r), `${file} ${m} answered ${r.status}`).toBe(false);
     }

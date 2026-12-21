@@ -1,3 +1,8 @@
+/**
+ * Patterns for internal references that must not appear in the published source. The guard test and the publish
+ * script both use this list. Comments, test names and file names say what the code does and why, never who decided
+ * it, when, or in which internal document. Each pattern names one kind of internal reference.
+ */
 const MONTH = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
 
 /** @type {ReadonlyArray<[string, RegExp]>} */
@@ -19,14 +24,24 @@ export const PATTERNS = [
   ['internal path', /(?<![\w./-])docs\/|(?<![\w.@/-])\/home\/|\.superpowers|bg-tasks|NEXT-SESSION|(?<![\w-])\.claude\/|(?<![\w./@-])brand\/[\w.-]+\.(?:json|md|svg|png)/],
 ];
 
+/** A file name that carries an agent or design-round name. */
 export const INTERNAL_FILE_NAME = /(?:^|[/._-])(?:sentinel|forge|atlas|r2)(?:[/._-]|$)/i;
 
+/**
+ * Files the line scan skips: this list itself, the test that holds the sample strings, the publish script test
+ * (its fixture repo has the internal folders the script must leave out), generated migrations, the lock file and
+ * binary assets.
+ */
 const SKIPPED = new Set(['scripts/lib/internal-refs.mjs', 'tests/hygiene/internal-refs.test.ts', 'tests/scripts/publish-public.test.ts', 'package-lock.json']);
 
 /** @param {string} path */
 export const skipLineScan = (path) =>
   SKIPPED.has(path) || path.startsWith('drizzle/') || /\.(png|jpe?g|gif|ico|webp|woff2?|ttf|otf)$/i.test(path);
 
+/**
+ * Lines that name the internal folders on purpose (the publish script's exclude list) end with this marker. Only
+ * the files listed here may use it.
+ */
 export const LINE_MARKER = 'internal-refs: exclude list';
 const MARKER_FILES = new Set(['scripts/publish-public.mjs']);
 

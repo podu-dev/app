@@ -3,8 +3,11 @@ import { buildEditRecords, type PodRecords } from '@/lib/pods/records';
 import { txtRows } from '@/lib/pods/txt-presets';
 import { currentDkimCname, currentEdit, currentMx, currentTxt, hasEmailAuth, isEmailAuthTxt, txtItemOf, withoutEmailAuthKeep } from '@/app/(dash)/pods/[name]/_components/pod-view';
 
+/** A pod as My Pods gets it: its records and their TXT rows with presets. */
 const asPod = (records: PodRecords) => ({ records, txt: txtRows(records, 'alice') });
 
+// Validation needs a public address, so the A record is a public resolver's (documentation addresses are refused).
+/** A pod with every record kind a user can hold: A, MX, TXT on the name (plain and SPF), _x, _dmarc, DKIM TXT and CNAME. */
 const FULL: PodRecords = {
   '@': {
     A: ['8.8.8.8'],

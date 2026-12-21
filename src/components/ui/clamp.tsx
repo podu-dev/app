@@ -3,6 +3,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import s from './clamp.module.css';
 
+/**
+ * Long text cut to a few lines, with "Show more" only when it really is cut. The full text is always in the page (screen
+ * readers and search get all of it); only its height is limited.
+ */
 export function Clamp({ children, lines = 2, className }: { children: React.ReactNode; lines?: number; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);

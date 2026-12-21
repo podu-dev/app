@@ -9,6 +9,11 @@ import type { Deps } from '@/lib/pods/service';
 import { DAY_MS } from '@/lib/cron/common';
 import { loadHealth, readOrNull, type Health } from './health';
 
+/**
+ * Admin Overview: what needs the owner first, then counts and health. The
+ * derivation (needsYou) is pure and takes the clock, so every threshold is tested with a fake one.
+ */
+
 export type Pending = { open: number; oldestAt: string | null };
 export type PendingCounts = { reports: Pending; ns: Pending; mx: Pending; names: Pending };
 export type NeedsTone = 'bad' | 'warn';
@@ -19,6 +24,7 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` :
 const isAre = (n: number) => (n === 1 ? 'is' : 'are');
 const oldest = (p: Pending, now: Date) => (p.oldestAt ? `The oldest came in ${agoText(p.oldestAt, now)}.` : undefined);
 
+/** The line Admin shows when mail needs attention, or null when it is fine (or not set up on this deployment). */
 export function mailProblem(status: MailStatus | null): string | null {
   if (!status) return null;
   if (status.state === 'connected') return status.failing ? `Mail is connected, but the last send failed${status.lastErrorCode ? ` (${status.lastErrorCode})` : ''}.` : null;
@@ -28,8 +34,13 @@ export function mailProblem(status: MailStatus | null): string | null {
   return null;
 }
 
+/** Where a system problem without a page of its own sends the admin. */
 export const SYSTEM_HREF = '/admin/system';
 
+/**
+ * The system part of the queue: database, DNS provider, desk intake, mail, backup and each cron job. Overview lists these under
+ * Needs you and System lists them at the top. Each has a button: its own page where there is one, otherwise System.
+ */
 export function systemProblems(h: Health, now: Date): NeedsItem[] {
   const out: NeedsItem[] = [];
   if (!h.db.ok) out.push({ key: 'db', tone: 'bad', title: 'The database is not answering.' });
@@ -63,6 +74,7 @@ export function systemProblems(h: Health, now: Date): NeedsItem[] {
       detail: h.backup.latestCopy ? `The latest copy is from ${h.backup.latestCopy}.` : 'No recent complete copy is known.',
     });
   if (h.cron === null) out.push({ key: 'cron-read', tone: 'warn', title: 'Cron job runs are not readable.' });
+  // Jobs that never ran are one line, not one per job: a new deployment would otherwise fill the list with them.
   const never = (h.cron ?? []).filter((j) => j.state === 'never');
   if (never.length > 1)
     out.push({
@@ -91,6 +103,7 @@ export function systemProblems(h: Health, now: Date): NeedsItem[] {
   return out.map((i) => (i.href ? i : { ...i, href: SYSTEM_HREF, linkLabel: 'Open System' }));
 }
 
+/** Everything that needs the owner, most urgent kinds first: reports, requests, pods, then the system. */
 export function needsYou(input: NeedsInput, now: Date): NeedsItem[] {
   const out: NeedsItem[] = [];
   const r = input.reports;
@@ -117,6 +130,8 @@ export function needsYou(input: NeedsInput, now: Date): NeedsItem[] {
   return [...out, ...systemProblems(input.health, now)];
 }
 
+// ---------- loaders ----------
+
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => (Array.isArray(r) ? r : ((r as { rows?: Row[] }).rows ?? []));
 const int = (v: unknown) => {
@@ -126,6 +141,7 @@ const int = (v: unknown) => {
 const isoOf = (v: unknown): string | null => (v === null || v === undefined ? null : new Date(v as string | Date).toISOString());
 const pending = (row: Row | undefined, k: string): Pending => ({ open: int(row?.[`${k}_n`]), oldestAt: isoOf(row?.[`${k}_at`]) });
 
+/** Open reports and open NS, MX and name requests, each with its oldest, in one round trip. */
 export async function pendingCounts(db: Db): Promise<PendingCounts> {
   const one = (table: string, k: string) =>
     sql.raw(`(select count(*) from ${table} where status = 'open')::int as ${k}_n, (select min(created_at) from ${table} where status = 'open') as ${k}_at`);
@@ -136,6 +152,10 @@ export async function pendingCounts(db: Db): Promise<PendingCounts> {
 export const STATE_ORDER: readonly PodStateKey[] = ['live', 'setting-up', 'reserved', 'needs-attention', 'not-reaching', 'suspended', 'deleting'];
 export type StateCount = { key: PodStateKey; label: string; count: number };
 
+/**
+ * Pods by lifecycle state (src/lib/pods/lifecycle.ts). The database groups by what podState reads (status, a
+ * permanent DNS error, a failed reach); podState names each group, so the rules live in one place.
+ */
 export async function podStateCounts(db: Db, now: Date): Promise<{ total: number; states: StateCount[] }> {
   const res = await db.execute(sql`
     select status,
@@ -161,6 +181,7 @@ export async function podStateCounts(db: Db, now: Date): Promise<{ total: number
   return { total, states: STATE_ORDER.map((key) => ({ key, label: LABELS[key], count: counts.get(key) ?? 0 })) };
 }
 
+/** Short labels for the counts (podState's reserved label carries "· not pointed yet", too long for a count). */
 const LABELS: Record<PodStateKey, string> = {
   live: 'Live',
   'setting-up': 'Setting up',
@@ -171,6 +192,7 @@ const LABELS: Record<PodStateKey, string> = {
   deleting: 'Releasing',
 };
 
+/** All users, and those who signed in during the last 7 days. */
 export async function userCounts(db: Db, now: Date): Promise<{ total: number; activeWeek: number }> {
   const since = new Date(now.getTime() - 7 * DAY_MS);
   const [row] = await db
@@ -181,6 +203,7 @@ export async function userCounts(db: Db, now: Date): Promise<{ total: number; ac
 
 export type RecentItem = { id: number; at: string; actor: string; action: string; podName: string | null };
 
+/** The latest audit rows, for "Recent activity" (actor, action word and pod only; never before/after). */
 export async function recentActivity(db: Db, limit = 5): Promise<RecentItem[]> {
   const rows = await db
     .select({ id: auditLog.id, at: auditLog.createdAt, actor: auditLog.actor, action: auditLog.action, podName: auditLog.podName })
@@ -202,6 +225,10 @@ export type Overview = {
 
 const EMPTY: Pending = { open: 0, oldestAt: null };
 
+/**
+ * Everything Overview shows: open counts, pod and user totals, the health facts its system problems need, the oldest
+ * open requests and the latest activity. Each read stands alone: one that fails shows as not readable, the rest still draw.
+ */
 export async function loadOverview(deps: Pick<Deps, 'db'>, now: Date): Promise<Overview> {
   const [pend, podCounts, userCount, health, recent, waiting] = await Promise.all([
     readOrNull('pending counts', () => pendingCounts(deps.db)),
@@ -220,6 +247,10 @@ export async function loadOverview(deps: Pick<Deps, 'db'>, now: Date): Promise<O
 
 export type WaitingItem = { kind: 'ns' | 'mx' | 'name'; id: number; name: string; provider: string | null; createdAt: string };
 
+/**
+ * The oldest open requests of every kind, for Overview's "Waiting for review" (no DNS lookups: the queue page does
+ * those). Name, kind, MX provider and age only.
+ */
 export async function waitingForReview(db: Db, limit = 5): Promise<WaitingItem[]> {
   const res = await db.execute(sql`
     select * from (

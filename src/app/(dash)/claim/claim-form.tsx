@@ -16,28 +16,38 @@ import { Page, PageHead, Split, pageCss } from '@/components/ui/page';
 import s from './claim.module.css';
 
 type Phase = { kind: 'form' } | { kind: 'done'; name: string; reservedUntil: string | null } | { kind: 'requested'; name: string };
+/** A free name is claimed; a request-only name (check says `request`) is asked for instead. */
 type Action = 'claim' | 'name_request';
 type Human = { recaptchaToken: string } | { recaptchaV2Token: string; challengeToken?: string };
 
 export type ClaimFormProps = {
   initialName: string;
+  /** Whether this user can claim now, with the reason when not (server-side, same rules as the API). */
   availability: ClaimAvailability;
+  /** Why a name request (a request-only name) can't be sent now, e.g. during early access; null when it can. */
   nameRequestClosed: string | null;
+  /** The early-access note shown under the form while PRELAUNCH=1 (null after launch or with a personal limit). */
   earlyAccessNote: string | null;
   podsLeft: number;
   limit: number;
+  /** The public site's origin, for the Terms and the Acceptable Use Policy. */
   siteUrl: string;
+  /** The side column (ClaimAside), rendered on the server: static text that never hydrates as part of this form. */
   aside: React.ReactNode;
 };
 
 const FALLBACK_ERROR = 'Something went wrong. Please try again.';
 const NETWORK_ERROR = "We couldn't reach Podu. Check your connection and try again.";
 const RECAPTCHA_ERROR = "We couldn't load the human check. Reload the page and try again.";
+// 'request' is not a problem here: it switches the form to "Ask for this name".
 const PROBLEM_KINDS = new Set(['taken', 'reserved', 'invalid']);
 const REASON_MIN = 10;
 const REASON_MAX = 500;
 const ENDPOINT: Record<Action, string> = { claim: '/api/pods', name_request: '/api/name-requests' };
 
+// The result panels are only shown after a successful send: their code loads then (prefetched when the send starts),
+// not with the page, so /claim hydrates less on a phone (Lighthouse 2026-11-23). If that code fails to load (a network
+// drop, a new deploy), a small stand-in from this chunk shows the outcome instead of Next's "Application error".
 const loadDone = () =>
   import('./done-panel').then(
     (m) => m.DonePanel,
@@ -54,6 +64,7 @@ const RequestedPanel = dynamic(loadRequested);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
 const plural = (n: number) => (n === 1 ? 'pod' : 'pods');
 
+/** What to say under the name for a check result; a taken name gets two suggestions. */
 function nameMessage(check: Result, name: string): string | null {
   switch (check.kind) {
     case 'idle':
@@ -67,6 +78,10 @@ function nameMessage(check: Result, name: string): string | null {
   }
 }
 
+/**
+ * Claim a pod: the name only, checked live; reserved for the user at once. The Claim button
+ * sits in the name box; when it can't be used, the reason under the box says why (aria-describedby).
+ */
 export function ClaimForm({ initialName, availability, nameRequestClosed, earlyAccessNote, podsLeft, limit, siteUrl, aside }: ClaimFormProps) {
   const router = useRouter();
   const [name, setName] = useState(() => normaliseName(initialName).slice(0, 63));
@@ -75,9 +90,13 @@ export function ClaimForm({ initialName, availability, nameRequestClosed, earlyA
   const [nameTouched, setNameTouched] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
   const [error, setError] = useState<string | null>(null);
+  // The action the API asked the v2 checkbox for. A challenge only counts for that action.
   const [challengeFor, setChallengeFor] = useState<Action | null>(null);
+  // The signed token the API sent with the v2 challenge; it goes back with the v2 token.
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  // A solved v2 token that has not been sent yet (the form stopped being valid before it was solved).
   const [v2Token, setV2Token] = useState<string | null>(null);
+  // Bumped on every v2 challenge, so a second challenge (an expired token) renders a fresh checkbox.
   const [challengeRound, setChallengeRound] = useState(0);
   const v2Box = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
@@ -92,6 +111,8 @@ export function ClaimForm({ initialName, availability, nameRequestClosed, earlyA
   const nameBlocked = !name || PROBLEM_KINDS.has(check.kind);
   const reasonLength = reason.trim().length;
   const reasonOk = reasonLength >= REASON_MIN && reasonLength <= REASON_MAX;
+  // Why the form itself can't be sent, ignoring the human check. Closed (pod limit; name requests during early access)
+  // comes first.
   const closedReason = availability.kind !== 'open' ? availability.reason : asking ? nameRequestClosed : null;
   const formBlock =
     closedReason
@@ -103,6 +124,8 @@ export function ClaimForm({ initialName, availability, nameRequestClosed, earlyA
           : null;
   const blockReason = formBlock ?? (challenge && !v2Token ? "Tick the box above to confirm you're human." : null);
 
+  // Always the latest form state, for the v2 callback that resolves after the user ticks the box.
+  // It only sends straight away if the form is still valid; otherwise the token waits for the next press.
   const onV2Solved = useRef<(token: string) => void>(() => {});
   useEffect(() => {
     onV2Solved.current = (token) => {
@@ -111,10 +134,12 @@ export function ClaimForm({ initialName, availability, nameRequestClosed, earlyA
     };
   });
 
+  // The API asked for the v2 checkbox: render it in the form; solving it resubmits with its token.
   useEffect(() => {
     const box = v2Box.current;
     if (!challenge || phase.kind !== 'form' || !box) return;
     let active = true;
+    // A fresh child each time, so a re-render never asks Google to render twice into one element.
     const slot = document.createElement('div');
     box.appendChild(slot);
     renderV2(slot)
@@ -130,6 +155,7 @@ export function ClaimForm({ initialName, availability, nameRequestClosed, earlyA
     };
   }, [challenge, challengeRound, phase.kind, action]);
 
+  // Back on the form with a message: move focus to it so keyboard and screen-reader users land on it.
   useEffect(() => {
     if (phase.kind === 'form' && error) errorRef.current?.focus();
   }, [phase.kind, error]);
@@ -154,13 +180,16 @@ export function ClaimForm({ initialName, availability, nameRequestClosed, earlyA
     setChallengeToken(null);
     setError(null);
     setPhase(next);
+    // The top bar's counts (pods, open requests) come from the server: fetch them again.
     router.refresh();
   }
 
   async function post(human: Human) {
     setV2Token(null);
     setSending(true);
+    // Fetch the result panel's code while the request runs (a failed prefetch only means it loads on show).
     (asking ? loadRequested : loadDone)().catch(() => {});
+    // Claiming asks for the name only: the pod is reserved, then pointed from its page.
     const payload = { name, ...(asking ? { reason: reason.trim() } : {}), ...human };
     let res: Response;
     let body: Record<string, unknown>;
@@ -238,6 +267,7 @@ export function ClaimForm({ initialName, availability, nameRequestClosed, earlyA
               Pod name
             </label>
             <div className={s.claimbox}>
+              {/* A press on the box beside the name (or on the suffix) puts the caret in the name. */}
             <div
               className={s.box}
               onMouseDown={(e) => {
@@ -251,6 +281,7 @@ export function ClaimForm({ initialName, availability, nameRequestClosed, earlyA
                   id="c-name"
                   name="name"
                   className={s.boxInput}
+                  // The width without field-sizing (claim.module.css): the name's length, or the placeholder's.
                   style={{ '--chars': (name || 'yourname').length } as React.CSSProperties}
                   value={name}
                   onChange={(e) => {

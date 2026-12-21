@@ -7,10 +7,18 @@ import { effectivePodLimit, type Deps, type SessionUser } from '@/lib/pods/servi
 import { containsPattern, podCountOfUser, requiredNote, type AdminResult } from './common';
 import { cleanSearch } from '@/lib/text';
 
+/**
+ * Admin › Users: search (the account login, any linked sign-in login, or the id), filters (banned, personal limit), a
+ * whitelisted sort and bounded pages.
+ * Never reads or returns the email address: the list has no use for it.
+ */
+
 export type AdminUser = {
   id: number;
   login: string;
+  /** When the first sign-in account was made (the 30-day rule). */
   accountCreated: string;
+  /** First sign-in to Podu. */
   joinedAt: string;
   lastLoginAt: string | null;
   pods: number;
@@ -20,9 +28,13 @@ export type AdminUser = {
   banned: boolean;
   bannedAt: string | null;
   banReason: string | null;
+  /** The user has a sign-in account in the admins table (a read-only badge; the table is set by the owner only). */
   admin: boolean;
+  /** The provider of the sign-in account that has admin (Admin opens only through that one), or null. */
   adminVia: KnownProvider | null;
+  /** Every sign-in account linked to the user, oldest first (the first one gave the account its login). */
   providers: LinkedLogin[];
+  /** The provider of the oldest account by creation date: `accountCreated` is that account's date. */
   ageProvider: KnownProvider | null;
 };
 
@@ -36,12 +48,18 @@ export type UserQuery = { q: string; filter: UserFilter; sort: UserSort; dir: 'a
 const ID_RE = /^[1-9][0-9]{0,15}$/;
 const pick = <T extends string>(v: string | undefined, all: readonly T[], fallback: T): T => (all.includes(v as T) ? (v as T) : fallback);
 
+/** The list's query from the URL; anything unknown falls back to everyone, newest first, page 1. */
 export function userQuery(raw: { q?: string; filter?: string; sort?: string; dir?: string; page?: string }): UserQuery {
   const page = /^[1-9][0-9]{0,5}$/.test(raw.page ?? '') ? Number(raw.page) : 1;
   const q = cleanSearch(raw.q).replace(/^@/, '').trim();
   return { q, filter: pick(raw.filter, USER_FILTERS, 'all'), sort: pick(raw.sort, USER_SORTS, 'joined'), dir: pick(raw.dir, ['asc', 'desc'] as const, 'desc'), page };
 }
 
+/**
+ * A user with a linked sign-in account whose login matches (the GitLab login of a user whose account login came from
+ * GitHub, say). Written out in full: drizzle leaves single-table columns unqualified, and provider_accounts has its own
+ * "id" and "login".
+ */
 const byLinkedLogin = (pattern: string) =>
   sql`exists (select 1 from "provider_accounts" where "provider_accounts"."user_id" = "users"."id" and "provider_accounts"."login" ilike ${pattern})`;
 
@@ -63,6 +81,7 @@ function orderOf(q: UserQuery): SQL[] {
     case 'login':
       return [dir(sql`lower(${users.login})`), asc(users.id)];
     case 'seen':
+      // Never signed in sorts as the oldest.
       return [q.dir === 'asc' ? sql`${users.lastLoginAt} asc nulls first` : sql`${users.lastLoginAt} desc nulls last`, desc(users.id)];
     case 'pods':
       return [dir(podCountOfUser), desc(users.createdAt), desc(users.id)];
@@ -73,6 +92,7 @@ function orderOf(q: UserQuery): SQL[] {
 
 export type UserPage = { rows: AdminUser[]; total: number; page: number; pageSize: number };
 
+/** One page of users for the query, with the total that matches it. */
 export async function listUsersPage(deps: Pick<Deps, 'db'>, q: UserQuery, pageSize = USERS_PAGE): Promise<UserPage> {
   const where = whereOf(q);
   const [rows, [{ n }]] = await Promise.all([
@@ -99,6 +119,7 @@ export async function listUsersPage(deps: Pick<Deps, 'db'>, q: UserQuery, pageSi
       .offset((q.page - 1) * pageSize),
     deps.db.select({ n: count() }).from(users).where(where),
   ]);
+  // One more query for the whole page, not one per row.
   const linked = await linkedLogins(deps.db, rows.map((u) => u.id));
   return {
     total: n,
@@ -125,6 +146,10 @@ export async function listUsersPage(deps: Pick<Deps, 'db'>, q: UserQuery, pageSi
   };
 }
 
+/**
+ * Delete user data: only when the user has no pods and isn't banned (lift the ban first), with the
+ * admin's reason (3–500 characters) in the audit row. The shared logic is in src/lib/account/delete.ts.
+ */
 export function deleteUserData(deps: Deps, admin: SessionUser, userId: number, note: string): Promise<AdminResult> {
   const n = requiredNote(note);
   if ('ok' in n) return Promise.resolve(n);

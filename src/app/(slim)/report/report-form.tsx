@@ -19,6 +19,13 @@ const ERROR_ID = 'r-error';
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
 
+/**
+ * The report form with the pod prefilled from `?pod=` (the "Report this pod" link on Pod lookup), when it is a valid
+ * pod name.
+ * It reads the query after mount instead of using useSearchParams: on a static page that hook makes
+ * React render the form on the client only (a Suspense bailout), which cost the page about 100 ms of
+ * main-thread time on Lighthouse mobile. The static HTML carries the empty form; the prefill remounts it.
+ */
 export function ReportFormFromUrl() {
   const [pod, setPod] = useState('');
   useEffect(() => {
@@ -34,6 +41,7 @@ export function ReportForm({ initialPod }: { initialPod: string }) {
   const [email, setEmail] = useState('');
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
   const [problem, setProblem] = useState<Problem | null>(null);
+  // Where focus goes after the next render: the field with the problem, the message, the sent panel or the pod field.
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
 
   const formRef = useRef<HTMLFormElement>(null);
@@ -51,6 +59,7 @@ export function ReportForm({ initialPod }: { initialPod: string }) {
   const describe = (field: ReportProblem['field'], extra?: string) =>
     [extra, problem?.field === field ? ERROR_ID : null].filter(Boolean).join(' ') || undefined;
 
+  /** Editing the field a problem points at clears the message and that field's invalid state. */
   function clearProblemFor(field: ReportProblem['field']) {
     if (problem?.field === field) setProblem(null);
   }
@@ -105,6 +114,7 @@ export function ReportForm({ initialPod }: { initialPod: string }) {
       setFocusTarget('sent');
       return;
     }
+    // 400 and 429 (and a v2 challenge, which reports don't use today) carry the API's own message, shown as-is.
     showProblem({ field: 'form', message: str(body.error) ?? FALLBACK_ERROR });
   }
 

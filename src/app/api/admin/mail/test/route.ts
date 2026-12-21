@@ -14,6 +14,7 @@ const REFUSED: Record<Exclude<SendOutcome, 'sent'> | 'not_configured', string> =
   failed: 'The test mail was not sent. Check the status above and the server log.',
 };
 
+/** Admin › Email › Send test mail: fixed text to MAIL_ADMIN_TO only; audit `mail_test` with the outcome. */
 export const POST = adminAction<typeof emptyBody, Record<string, never>>(emptyBody, async (deps, admin) => {
   const at = clockOf(deps);
   const to = process.env.MAIL_ADMIN_TO?.trim();
@@ -23,6 +24,7 @@ export const POST = adminAction<typeof emptyBody, Record<string, never>>(emptyBo
   try {
     await adminAudit(deps.db, at, admin, 'mail_test', null, null, { outcome });
   } catch (e) {
+    // A mail that went out still answers ok; the missing audit row is logged by class only.
     console.error('Mail test not audited', e instanceof Error ? e.name : 'unknown error');
   }
   return outcome === 'sent' ? { ok: true, outcome } : err(409, REFUSED[outcome]);

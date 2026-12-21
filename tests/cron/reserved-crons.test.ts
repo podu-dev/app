@@ -64,11 +64,15 @@ describe('sync and reserved pods', () => {
   });
 });
 
+// A retry applies the records it read only if the pod still holds them (re-checked just before the
+// provider call), and a stale apply that lost to an owner's edit during the call is repaired with the pod's current
+// records. The owner's pointing is never undone (reserved and pending retries alike).
 describe('sync retries never undo an owner edit', () => {
   const POINT = { host: 'server' as const, target: '8.8.8.8' };
   const typesOf = (id: number) => dns.sets.filter((x) => x.podId === id).map((x) => `${x.type} ${x.relativeName}`).sort();
   const login = (u: { id: number; login: string }) => ({ id: u.id, login: u.login });
 
+  /** Runs `edit` once, when the sync's applyPod for `onId` starts (before the provider writes anything). */
   function interleave(onId: number, edit: () => Promise<unknown>) {
     const orig = dns.applyPod.bind(dns);
     let fired = false;

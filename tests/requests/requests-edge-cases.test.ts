@@ -1,3 +1,4 @@
+// Edge-case tests for NS and name requests.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createTestDb } from '../helpers/db';

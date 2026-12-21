@@ -1,6 +1,7 @@
 import { Icon } from './icon';
 import s from './toolbar.module.css';
 
+/** A row of filters above a list or table. Usually a GET <form> so filters live in the URL. */
 export function Toolbar({ children, label, className }: { children: React.ReactNode; label?: string; className?: string }) {
   return (
     <div className={className ? `${s.toolbar} ${className}` : s.toolbar} role={label ? 'group' : undefined} aria-label={label}>
@@ -10,9 +11,11 @@ export function Toolbar({ children, label, className }: { children: React.ReactN
 }
 
 type SearchProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'className'> & {
+  /** The accessible name ("Filter pods"); kept off screen, the placeholder repeats it. */
   label: string;
 };
 
+/** A search box with its magnifier. Labelled even though the label is not shown. */
 export function SearchField({ label, placeholder, ...input }: SearchProps) {
   return (
     <label className={s.search}>
@@ -30,6 +33,7 @@ type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'classNam
   options: readonly { value: string; label: string }[];
 };
 
+/** A labelled select with the design's chevron. The label is off screen; the first option says it. */
 export function SelectField({ label, options, ...select }: SelectProps) {
   return (
     <label className={s.select}>

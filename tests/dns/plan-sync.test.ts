@@ -54,7 +54,9 @@ describe('planSync', () => {
     const zone = [z('A', 'alice', '203.0.113.10'), z('TXT', 'alice', 'v=spf1 mx -all'), z('TXT', 'alice', 'x'.repeat(600)), z('CNAME', 'tok1._domainkey.alice', 'tok1.dkim.amazonses.com')];
     const journal = [j(1, 'A', 'alice', '203.0.113.10'), j(1, 'TXT', 'alice', 'v=spf1 mx -all'), j(1, 'TXT', 'alice', 'x'.repeat(600)), j(1, 'CNAME', 'tok1._domainkey.alice', 'tok1.dkim.amazonses.com')];
     expect(planSync({ desired: desired([[1, pod('alice', sets)]]), zone, journal })).toEqual({ reapply: [], deletes: [], dropJournal: [], foreign: [], capped: false });
+    // The TXT on the name went missing: re-apply.
     expect(planSync({ desired: desired([[1, pod('alice', sets)]]), zone: zone.filter((r) => r.type !== 'TXT'), journal }).reapply).toEqual([1]);
+    // MX (and with it SPF and DKIM) removed from the pod: the stale records journaled to it are deleted.
     const plan = planSync({ desired: desired([[1, pod('alice', [sets[0]])]]), zone, journal });
     expect(plan.deletes).toEqual([j(1, 'TXT', 'alice', 'v=spf1 mx -all'), j(1, 'TXT', 'alice', 'x'.repeat(600)), j(1, 'CNAME', 'tok1._domainkey.alice', 'tok1.dkim.amazonses.com')]);
     expect(plan.reapply).toEqual([]);

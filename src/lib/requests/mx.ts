@@ -21,12 +21,19 @@ export type MyMxRequest = {
   decidedAt: string | null;
 };
 
+/** The pod's records with these MX entries next to its A records, or the rule they break. Shared with the approval. */
 export function withMx(records: PodRecords, mailServers: MxEntry[]): { ok: true; records: PodRecords } | { ok: false; error: string } {
   const next: PodRecords = { ...records, '@': { ...records['@'], MX: mailServers } };
   const v = validateRecords(next);
   return v.ok ? { ok: true, records: next } : v;
 }
 
+/**
+ * Email (MX) records only after an admin approves a request, checked by hand. The owner of a
+ * pod on A records asks with 1–5 mail servers (the same rules as pod MX records), the provider and a reason. One open
+ * request per pod; the same ban and pod-state checks as an NS request. A pod that already has MX may ask for different
+ * mail servers. The admin is mailed; the pod keeps its records until an admin approves.
+ */
 export async function createMxRequest(deps: Deps, user: SessionUser, input: MxRequestInput): Promise<{ ok: true } | ServiceError> {
   const [u] = await deps.db.select({ bannedAt: users.bannedAt }).from(users).where(eq(users.id, user.id));
   if (!u || u.bannedAt) return err(403, "Your account can't send requests.");
@@ -36,6 +43,7 @@ export async function createMxRequest(deps: Deps, user: SessionUser, input: MxRe
   if (problem) return problem;
   if (!onARecords(pod)) return err(400, MX_NEEDS_SERVER);
 
+  // The raw list first so its messages (count, IP, duplicates) win, then the canonical form is stored.
   const raw = validateMx(input.mailServers);
   if (!raw.ok) return err(400, raw.error);
   const mailServers = input.mailServers.map((m) => ({ priority: m.priority, host: canonicalHost(m.host) }));
@@ -49,6 +57,7 @@ export async function createMxRequest(deps: Deps, user: SessionUser, input: MxRe
   const now = clockOf(deps);
   try {
     const saved = await deps.db.transaction(async (tx) => {
+      // Re-read under a row lock: a takedown, delete or move off A records that landed meanwhile wins.
       const [locked] = await tx.select({ userId: pods.userId, status: pods.status, host: pods.host, records: pods.records }).from(pods).where(eq(pods.id, pod.id)).for('update');
       const lockedProblem = podProblem(locked, user);
       if (lockedProblem) return lockedProblem;
@@ -68,6 +77,7 @@ export async function createMxRequest(deps: Deps, user: SessionUser, input: MxRe
   return { ok: true };
 }
 
+/** The user's MX requests: every open one, plus those decided in the last 30 days. Newest first. */
 export async function listMyMxRequests(deps: Deps, user: SessionUser): Promise<MyMxRequest[]> {
   const rows = await deps.db
     .select({ podName: pods.name, r: mxRequests })

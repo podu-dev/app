@@ -3,6 +3,11 @@ import { POINT_RULE } from '@/content/policies/reserve';
 import { LAUNCH_DATE_TEXT } from '@/lib/launch';
 import { LIMITS, RESERVE_DAYS } from '@/lib/pods/constants';
 
+/**
+ * The text of the home page. Fields named `body`, `desc` and `a` use the guide markup
+ * (../guides/rich-text.ts: `backticks` are code); everything else is plain text. The host cards are in ./hosts.ts.
+ * Kept as data so `npm run site:content` can export the same text the page renders.
+ */
 export const HOME = {
   hero: {
     eyebrow: 'Free subdomains for developers',
@@ -35,6 +40,7 @@ export const HOME = {
     eyebrow: 'One name, any host',
     title: 'Keep your project where it is.',
     more: { text: 'All host guides', href: '/guides' },
+    /** The row of host links under the hero: `label`, a link per host card (./hosts.ts), then `all`. */
     chips: { label: 'Guides for', all: { text: 'All guides', href: '/guides' } },
   },
   deal: {
@@ -52,6 +58,7 @@ export const HOME = {
   questions: {
     title: 'Questions',
     more: { text: 'All questions', href: '/faq' },
+    /** The first question is shown open. */
     items: [
       { q: 'Is it really free?', a: 'Yes. There are no paid tiers and no ads.' },
       { q: 'Do you host my website?', a: 'No. You host it anywhere; Podu points the name at it.' },
@@ -62,6 +69,7 @@ export const HOME = {
       { q: 'How many pods can I have?', a: `Up to ${LIMITS.podsPerUser} per person, ${LIMITS.earlyAccessPods} during early access.` },
       {
         q: 'Can I use it for email?',
+        // Early access: "from <launch date>" comes out at launch.
         a: `Yes, on request, from ${LAUNCH_DATE_TEXT}. Point your pod at your own server (A records), then ask for email (MX) records from My Pods. A person checks each request. Sending spam gets the pod taken down.`,
       },
       {
@@ -75,6 +83,7 @@ export const HOME = {
     sub: 'Claim yours in under a minute.',
     cta: { text: 'Claim your pod', href: `${DASH_ORIGIN}/claim` },
   },
+  /** The "example pod" figure: a pod on GitHub Pages that is also a Bluesky handle, showing the records Podu creates. */
   example: {
     label: 'Example pod',
     pod: 'alice',

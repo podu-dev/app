@@ -10,6 +10,12 @@ import { NsForm, RequestSentNote } from './pod-forms';
 import { RequestHistory, type RequestEntry } from './request-history';
 import s from './pod.module.css';
 
+/**
+ * Own nameservers: by request only, checked by a person. Delegation replaces every other record on the pod,
+ * so the warning comes first. A pod already on its own nameservers may ask for different ones. Once a request
+ * is sent the confirmation stays, also after the refresh brings the open request in. When this user can't send requests
+ * now (early access, banned), the reason shows instead of the request button.
+ */
 export function NsSection({
   name,
   delegated,

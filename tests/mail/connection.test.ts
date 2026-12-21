@@ -166,6 +166,7 @@ describe('compare-and-swap and transitions', () => {
     const connectedAt = (await readConnection(db))!.connectedAt;
     await db.update(mailConnection).set({ lastOkAt: NOW, lastErrorAt: NOW, lastErrorCode: 'x' });
     expect(await disconnectMailbox(db, admin, NOW)).toBe(true);
+    // The send facts go; connected_at stays for the replay check.
     expect((await readConnection(db))!).toMatchObject({ lastOkAt: null, lastErrorAt: null, lastErrorCode: null, connectedBy: null, connectedAt, updatedAt: NOW });
     expect(await disconnectMailbox(db, admin, NOW)).toBe(false);
     expect(await db.select().from(auditLog).where(eq(auditLog.action, 'mail_disconnect'))).toHaveLength(1);
@@ -175,8 +176,10 @@ describe('compare-and-swap and transitions', () => {
     const admin = { id: 1, login: 'boss' };
     const t = { refreshEnc: 'v1.r', accessEnc: 'v1.a', accessExpiresAt: NOW };
     const audits = () => db.select().from(auditLog).where(eq(auditLog.action, 'mail_connect'));
+    // No row at the start: insert once; a second insert from a 0/0 stamp loses.
     expect(await saveConnection(db, admin, 'hello@podu.dev', t, NOW, rowStamp(null))).toBe(true);
     expect(await saveConnection(db, admin, 'hello@podu.dev', t, NOW, rowStamp(null))).toBe(false);
+    // A row at the start: update while unchanged, not after a disconnect.
     const stamp = rowStamp(await readConnection(db));
     const later = new Date(NOW.getTime() + 1000);
     expect(await saveConnection(db, admin, 'hello@podu.dev', t, later, stamp)).toBe(true);
@@ -202,9 +205,11 @@ describe('compare-and-swap and transitions', () => {
     const stamp = rowStamp(await readConnection(db));
     expect(stamp).toEqual({ connectedAtMs: NOW.getTime(), updatedAtMs: NOW.getTime() });
     expect(isReplay(null, stamp)).toBe(true);
+    // A token refresh (version) or a needs-reconnect change leaves the stamp valid.
     expect(await casTokens(db, 2, sealed)).toBe(true);
     expect(await markNeedsReconnect(db, 3, 'invalid_grant', new Date(NOW.getTime() + 1000))).toBe(true);
     expect(isReplay(await readConnection(db), stamp)).toBe(false);
+    // A disconnect (updated_at) or a new connect (connected_at) makes it stale.
     expect(await disconnectMailbox(db, { id: 1, login: 'boss' }, new Date(NOW.getTime() + 2000))).toBe(true);
     expect(isReplay(await readConnection(db), stamp)).toBe(true);
     const row = (await readConnection(db))!;

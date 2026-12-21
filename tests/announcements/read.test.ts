@@ -115,7 +115,7 @@ describe('activeAnnouncements', () => {
   });
 
   it('outside Next (no cache available) it still answers: no announcements, never throws', async () => {
-    vi.stubEnv('DATABASE_URL', '');
+    vi.stubEnv('DATABASE_URL', ''); // never a real database here
     expect(await activeAnnouncements()).toEqual([]);
     expect(warn).toHaveBeenCalledTimes(1);
   });
@@ -154,7 +154,7 @@ describe('back-off after a failed or slow read', () => {
     t += BACKOFF_MS - 1;
     vi.useFakeTimers();
     const p = readAnnouncements({ load, clock });
-    expect(vi.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0); // no wait for the time limit
     expect(await p).toBeNull();
     vi.useRealTimers();
     expect(load).not.toHaveBeenCalled();

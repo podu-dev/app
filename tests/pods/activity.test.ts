@@ -100,6 +100,7 @@ describe('listPodActivity', () => {
     await db.insert(pods).values({ name: 'alice', userId: OWNER, host: null, status: 'reserved', records: {}, reservedUntil: new Date('2026-11-24T00:00:00Z'), createdAt: created });
     const t = (min: number) => new Date(created.getTime() + min * 60_000);
     await db.insert(auditLog).values([
+      // An earlier owner's lifetime of the same name: never shown.
       { userId: 777, actor: '@bob', action: 'claim', podName: 'alice', createdAt: new Date('2026-10-01T00:00:00Z') },
       { userId: OWNER, actor: '@alice', action: 'claim', podName: 'alice', after: { reservedUntil: '2026-11-24T00:00:00.000Z' }, createdAt: created },
       { userId: OWNER, actor: '@alice', action: 'claim', podName: 'other', createdAt: t(1) },

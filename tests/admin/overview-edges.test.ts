@@ -10,6 +10,8 @@ import { rejectNsRequest } from '@/lib/admin/requests';
 import { ADMIN, NOW, makeDeps, mkLivePod, mkReport, mkUser } from './helpers';
 import { truncateCascade } from '../helpers/admins';
 
+/** Admin Overview edge cases: thresholds at their edges, Overview with the database down, reasons enforced server-side. */
+
 let db: Db;
 beforeAll(async () => {
   db = await createTestDb();

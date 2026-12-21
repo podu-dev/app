@@ -1,3 +1,8 @@
+/**
+ * Browser-side Google reCAPTCHA, loaded lazily: nothing is fetched from Google until a form field is focused
+ * (preloadRecaptcha) or a token is needed. One script serves both v3 (invisible score) and the v2 checkbox fallback.
+ */
+
 type Grecaptcha = {
   ready: (cb: () => void) => void;
   execute: (siteKey: string, opts: { action: string }) => Promise<string>;
@@ -12,6 +17,7 @@ declare global {
 
 const SCRIPT_ORIGIN = 'https://www.google.com/recaptcha/api.js';
 
+// NEXT_PUBLIC_* values are inlined at build time; they are public site keys, not secrets.
 const v3Key = () => process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY ?? '';
 const v2Key = () => process.env.NEXT_PUBLIC_RECAPTCHA_V2_SITE_KEY ?? '';
 
@@ -33,6 +39,7 @@ function load(): Promise<Grecaptcha> {
     });
     script.addEventListener('error', () => reject(new Error('reCAPTCHA failed to load')));
   });
+  // A failed load is forgotten so the next attempt (say, after a flaky connection) starts over.
   p.catch(() => {
     script.remove();
     if (loading === p) loading = null;
@@ -42,16 +49,20 @@ function load(): Promise<Grecaptcha> {
   return p;
 }
 
+/** Starts loading the script without waiting. Call on the first focus of a form field. */
 export function preloadRecaptcha(): void {
   load().catch(() => {
+    // Ignored here on purpose: getV3Token / renderV2 report the failure when a token is actually needed.
   });
 }
 
+/** An invisible v3 token for `action` (the server checks the action, host and score). */
 export async function getV3Token(action: 'claim' | 'report' | 'name_request' | 'ddns_token'): Promise<string> {
   const g = await load();
   return g.execute(v3Key(), { action });
 }
 
+/** Renders the v2 "I'm not a robot" checkbox in `el` and resolves with its token once solved. */
 export async function renderV2(el: HTMLElement): Promise<string> {
   const key = v2Key();
   if (!key) throw new Error('reCAPTCHA v2 site key is not configured');

@@ -271,7 +271,7 @@ describe('removing MX removes email-auth', () => {
   const stripped = { '@': { A, TXT: ['google-site-verification=abc'] }, _atproto: { TXT: ['did=did:plc:x'] } };
   it('withoutEmailAuth drops SPF, _dmarc and every DKIM name, keeping the rest', () => {
     expect(withoutEmailAuth(full)).toEqual({ ...stripped, '@': { A, MX, TXT: ['google-site-verification=abc'] } });
-    expect(full['@'].TXT).toHaveLength(2);
+    expect(full['@'].TXT).toHaveLength(2); // the input is left as it is
   });
   it('withoutEmailAuth drops an emptied TXT on "@"', () =>
     expect(withoutEmailAuth({ '@': { A, MX, TXT: ['v=spf1 -all'] } })).toEqual({ '@': { A, MX } }));

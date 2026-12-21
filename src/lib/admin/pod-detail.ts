@@ -12,9 +12,16 @@ import { syncState, type SyncState } from '@/lib/pods/sync-state';
 import { podAudit, type AuditRow } from './audit';
 import { RESYNCABLE } from './pods';
 
+/**
+ * Admin › Pods › one pod (/admin/pods/<name>): the full row, each record with its DNS sync state, the
+ * write journal rows for the pod, its shared verification values, its reports, requests and audit rows, and which
+ * actions apply. Read-only; the actions go through the existing admin APIs.
+ */
+
 const ERROR_MAX = 300;
 const LIST_MAX = 20;
 
+/** 'removed': the pod is taken down, so its records are out of DNS (they come back on restore). */
 export type AdminRecord = { name: string; type: string; value: string; sync: SyncState | { kind: 'removed' } };
 export type AdminRequest = { kind: 'ns' | 'mx' | 'name'; id: number; status: 'open' | 'approved' | 'rejected'; summary: string; reason: string; createdAt: string; decidedAt: string | null; decidedBy: string | null; note: string | null };
 export type AdminPodReport = { id: number; reason: string; status: 'open' | 'actioned' | 'dismissed'; createdAt: string };
@@ -32,13 +39,16 @@ export type AdminPodDetail = {
     pointedAt: string | null;
     reservedUntil: string | null;
     dnsSyncedAt: string | null;
+    /** The stored error without the "permanent: " prefix, capped; null when none. */
     dnsError: { permanent: boolean; text: string } | null;
     lastScan: LastScan | null;
+    /** The latest AI page check (first week only); admins only, never shown to the owner. */
     aiCheck: AiCheck | null;
     brokenSince: string | null;
   };
   owner: { id: number; login: string; banned: boolean; podLimit: number | null; pods: number };
   records: AdminRecord[];
+  /** Whether the DNS provider keeps the write journal (Spaceship). Before the cutover the journal is empty. */
   journaled: boolean;
   journal: { id: number; type: string; name: string; value: string; writtenAt: string }[];
   shared: SharedTxtEntry[];
@@ -65,6 +75,7 @@ function errorOf(raw: string | null): AdminPodDetail['pod']['dnsError'] {
   return { permanent, text: text.length > ERROR_MAX ? `${text.slice(0, ERROR_MAX)}…` : text };
 }
 
+/** One pod for Admin, or null when no pod has that name. */
 export async function getAdminPodDetail(deps: Pick<Deps, 'db'>, rawName: string, now: Date, opts: { journaled?: boolean } = {}): Promise<AdminPodDetail | null> {
   const name = normName(rawName);
   const [row] = await deps.db

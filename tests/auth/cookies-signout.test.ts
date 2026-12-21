@@ -6,6 +6,11 @@ vi.mock('@/db/client', () => ({ getDb: () => ({}) }));
 
 import { authConfig } from '@/lib/auth/config';
 
+/**
+ * Sign-out and __Host- cookies: a browser only accepts the deletion of a __Host- cookie if the deleting
+ * Set-Cookie is itself valid for the prefix (Secure, Path=/, no Domain). Sign-out must clear the session (also every
+ * chunk) that way, or the session would survive a sign-out over https.
+ */
 const SECRET = 'test-secret-'.repeat(4);
 const DASH = 'https://dash.podu.dev';
 const HOST_SESSION = '__Host-authjs.session-token';

@@ -15,6 +15,7 @@ import { ClaimAside } from '@/app/(dash)/claim/claim-aside';
 
 type FormProps = Omit<ClaimFormProps, 'aside'>;
 const OPEN: FormProps = { initialName: 'ai', availability: { kind: 'open' }, nameRequestClosed: null, earlyAccessNote: null, podsLeft: 5, limit: 5, siteUrl: 'https://www.podu.dev' };
+// The page passes the server-rendered side column in; render it the same way here.
 const form = (over: Partial<FormProps> = {}) => {
   const p = { ...OPEN, ...over };
   return render(<ClaimForm {...p} aside={<ClaimAside limit={p.limit} siteUrl={p.siteUrl} />} />);
@@ -90,6 +91,7 @@ describe('ClaimForm: a request-only name becomes "Ask for this name"', () => {
     form();
     expect(await screen.findByText('Available on request.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ask for this name');
+    // The check's "Ask for it from My Pods" hint is replaced by this flow, never shown as an error.
     expect(screen.queryByText(REQUEST_MSG)).toBeNull();
     expect(screen.getByLabelText('Pod name')).not.toHaveAttribute('aria-invalid');
     expect(screen.queryByRole('button', { name: /^Claim / })).toBeNull();

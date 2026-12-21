@@ -6,6 +6,7 @@ import { issueChallenge } from '@/lib/security/challenge';
 import { claimSchema, csrfBlock, fail, failWith, guarded, json, parseBody, sessionUser } from '@/lib/api/http';
 import { limitByUser, USER_LISTS, USER_WRITES } from '@/lib/api/limit';
 
+// DNS writes (list + several PUTs, 8 s timeout each) can outlast the default function limit.
 export const maxDuration = 60;
 
 export function GET() {
@@ -39,6 +40,7 @@ export function POST(req: Request) {
     if (human !== 'ok') return fail(400, "Please try again — we couldn't confirm you're human.");
     const r = await claimPod(deps, user, input);
     if (!r.ok) return failWith(r);
+    // Reserved at once, no DNS: 201 with the end of the pointing clock.
     return json({ status: r.status, pod: r.pod }, 201);
   });
 }

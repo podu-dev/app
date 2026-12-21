@@ -16,6 +16,13 @@ const POD_NAME = /^[a-z0-9-]{1,63}$/;
 
 type Props = { params: Promise<{ name: string }> };
 
+/**
+ * One pod's page: domain management (Overview, Point it, DNS records, Email, Nameservers, Verification, Activity, Public
+ * record, Danger zone). Signed out → sign-in (back here after). An upper-case name → 308 to the lower-case URL. A pod the
+ * user doesn't own, or no such pod: 404, never 403, so pod names can't be probed. No loading boundary sits above this
+ * page (tests/url-map.test.ts), so those statuses are real HTTP statuses, not a streamed 200. Whether email (MX) and NS
+ * requests are open for this user (early access, banned) is decided here, so the sections show the reason, not a button.
+ */
 export default async function PodPage({ params }: Props) {
   const { name: raw } = await params;
   const user = await requireUser(`/pods/${encodeURIComponent(raw)}`);

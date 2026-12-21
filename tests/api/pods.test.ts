@@ -31,6 +31,7 @@ let db: Db;
 let uid = 5000;
 let seq = 0;
 const nm = () => `api${++seq}x`;
+/** A PATCH target (pointing). A claim body is the name and the human check only. */
 const body = { host: 'vercel', target: 'cname.vercel-dns.com' };
 
 async function login(): Promise<number> {
@@ -185,6 +186,7 @@ describe('POST /api/pods: v2 tied to a signed challenge', () => {
   beforeEach(() => vi.stubEnv('AUTH_SECRET', 'test-auth-secret'));
   afterEach(() => vi.unstubAllEnvs());
 
+  /** Asks the API for a challenge the way the browser does (v3 low score) and returns its token. */
   async function challengeFor(): Promise<string> {
     h.recaptcha = { ok: false, score: 0.3, lowScore: true };
     const r = await claim(nm());
@@ -441,7 +443,7 @@ describe('PATCH /api/pods/[name]', () => {
       expect(r.status, JSON.stringify(entry)).toBe(400);
     }
     const stored = (await db.select().from(pods).where(eq(pods.name, name)))[0].records as Record<string, unknown>;
-    expect(stored).toEqual({});
+    expect(stored).toEqual({}); // still the reserved pod's empty records: nothing was written
   });
   it("the acme preset stores _acme-challenge (the name comes from the preset, never the body)", async () => {
     await login();
@@ -528,6 +530,7 @@ describe('record policy over HTTP', () => {
     expect(await refused.json()).toEqual({ error: MX_ON_REQUEST });
     const MX = [{ priority: 5, host: 'mx.example.com' }];
     const records = async () => (await db.select().from(pods).where(eq(pods.name, name)))[0].records;
+    // Approved MX, as an admin decision writes it.
     await db.update(pods).set({ records: { '@': { A: ['8.8.8.8'], MX } } }).where(eq(pods.name, name));
     expect((await patchIt({ host: 'server', target: '1.1.1.1' })).status).toBe(200);
     expect(await records()).toEqual({ '@': { A: ['1.1.1.1'], MX } });
@@ -626,6 +629,7 @@ describe('TXT presets over HTTP (never a free name)', () => {
     const reserved = await patch(name, { txt });
     expect(reserved.status).toBe(400);
     expect(await reserved.json()).toEqual({ error: TXT_AT_NEEDS_POINT });
+    // Nothing on the pod name yet: pointing at a CNAME host with it says A records are needed.
     const onCname = await patch(name, { ...body, txt });
     expect(onCname.status).toBe(400);
     expect(await onCname.json()).toEqual({ error: TXT_AT_NEEDS_A });
@@ -725,6 +729,7 @@ describe('custom TXT records over HTTP', () => {
       expect(await r.json(), JSON.stringify(txt)).toEqual({ error });
       expect(form(txt), JSON.stringify(txt)).toEqual({ ok: false, error });
     }
+    // With approved MX: SPF belongs on the pod name, in the API and in the form alike.
     const MX = [{ priority: 10, host: 'mx.example.com' }];
     const withMx = { '@': { A: ['8.8.8.8'], MX } };
     await db.update(pods).set({ records: withMx }).where(eq(pods.name, name));
@@ -770,7 +775,7 @@ describe('DELETE /api/pods/[name]', () => {
     await login();
     const name = nm();
     await claim(name);
-    expect((await patch(name, body)).status).toBe(200);
+    expect((await patch(name, body)).status).toBe(200); // pointed: it has DNS records to remove
     (h.deps as { dns: FakeDnsProvider }).dns.failNext(1);
     const r = await DELETE(req('DELETE', `/api/pods/${name}`), ctx(name));
     expect(r.status).toBe(202);

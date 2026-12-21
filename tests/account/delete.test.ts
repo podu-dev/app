@@ -41,6 +41,7 @@ describe('deleteUserAccount by the user (self-service)', () => {
     const rows = await deleteAudits(u.id);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ userId: u.id, actor: 'self', action: 'user_delete', podName: null, before: null, after: { user: u.id } });
+    // Nothing that names the person: no login, no email.
     expect(JSON.stringify(rows[0])).not.toMatch(/alice|example\.com/i);
   });
 

@@ -9,6 +9,7 @@ import s from './my-pods.module.css';
 
 type Key = PodSummary['state']['key'];
 
+/** What each state means for the owner, in a short line under its status (reserved pods get their deadline). */
 function reasonFor(pod: PodSummary): React.ReactNode {
   switch (pod.state.key) {
     case 'reserved':
@@ -35,13 +36,20 @@ function reasonFor(pod: PodSummary): React.ReactNode {
       return null;
   }
 }
+/** The line is ink for what needs the owner, muted for normal progress. */
 const LOUD: readonly Key[] = ['reserved', 'not-reaching', 'needs-attention', 'suspended'];
 
+/**
+ * One pod in My Pods: the address with where it points under it, the host, the status with a short reason, the last
+ * check and the next step. The column headings are drawn once above the list and hidden from screen readers, so each
+ * cell names itself.
+ */
 export function PodRow({ pod }: { pod: PodSummary }) {
   const href = `/pods/${pod.name}`;
   const address = `${pod.name}.podu.dev`;
   const key = pod.state.key;
   const isReserved = key === 'reserved';
+  // A taken-down or releasing pod can't be changed: its page is for looking only.
   const verb = isReserved ? 'Point it' : key === 'suspended' || key === 'deleting' ? 'View' : 'Manage';
   const reason = reasonFor(pod);
 

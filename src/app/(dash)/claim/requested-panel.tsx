@@ -8,6 +8,7 @@ import { Page, PageHead, pageCss } from '@/components/ui/page';
 import { Addr } from '@/components/ui/rec-line';
 import { RESERVE_DAYS } from '@/lib/pods/constants';
 
+/** After a name request was stored (201). Nothing is reserved yet: a person decides, then we email the requester. */
 export function RequestedPanel({ name, onAgain }: { name: string; onAgain: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);

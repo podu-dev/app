@@ -7,23 +7,37 @@ import s from './confirm-dialog.module.css';
 
 type Props = {
   open: boolean;
+  /** The question, naming the thing: "Release alice-blog?". Also the dialog's accessible name. */
   title: string;
+  /** What happens, in plain words. Also the dialog's description. */
   children?: React.ReactNode;
+  /** The action, with the same words as the button that opened it: "Release alice-blog". */
   confirmLabel: string;
   cancelLabel?: string;
+  /** Red confirm button; focus starts on Cancel so Enter never destroys by accident. */
   destructive?: boolean;
+  /** Typed confirmation: the confirm button stays disabled until this exact text is typed (e.g. the login). */
   typedConfirm?: string;
+  /** Label of the typed-confirm box; default "Type <text> to confirm". */
   typedLabel?: string;
+  /** While the action runs: buttons disabled, Escape and the scrim do nothing. */
   busy?: boolean;
+  /** An error from the last attempt, shown in the dialog and announced. */
   error?: string | null;
+  /**
+   * A note typed in the dialog (an admin's reason): a labelled text box; with `required`, Confirm stays disabled until
+   * it has `min` characters (trimmed). onConfirm receives the trimmed text.
+   */
   reason?: ReasonField;
   onConfirm?: (reason: string) => void;
   onCancel: () => void;
+  /** Make Confirm submit this form (by id) instead of calling onConfirm: for server actions. */
   formId?: string;
 };
 
 export type ReasonField = { label: string; hint?: string; required?: boolean; min?: number; max?: number };
 
+/** Whether a typed reason is acceptable: optional and empty, or within min–max characters once trimmed. */
 export function reasonOk(field: ReasonField | undefined, text: string): boolean {
   if (!field) return true;
   const n = text.trim().length;
@@ -33,6 +47,12 @@ export function reasonOk(field: ReasonField | undefined, text: string): boolean 
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/**
+ * The confirm pattern: an accessible modal. It is labelled
+ * by its title and described by its text; focus moves in (Cancel for destructive actions, the box when typing is
+ * needed), Tab stays inside, Escape or a press on the scrim cancels, and focus returns to the opener on close. The page
+ * behind is inert while it is open.
+ */
 export function ConfirmDialog(props: Props) {
   if (!props.open || typeof document === 'undefined') return null;
   return createPortal(<DialogBody {...props} />, document.body);
@@ -63,6 +83,7 @@ function DialogBody({
   const [why, setWhy] = useState('');
   const matches = (typedConfirm === undefined || text.trim() === typedConfirm) && reasonOk(reason, why);
 
+  // Open: remember the opener, make the page inert, move focus in. Close: undo it all and return focus.
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const host = dialog.current?.closest('[data-confirm-scrim]') ?? null;
@@ -76,6 +97,7 @@ function DialogBody({
       document.body.style.overflow = overflow;
       if (opener && opener.isConnected) opener.focus();
     };
+    // Runs once per opening; the inputs above don't change while open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

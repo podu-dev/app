@@ -1,7 +1,9 @@
 import { mxValue, type PodRecords } from './records';
 
+/** One record value as a table row: the name relative to the zone (`alice`, `_discord.alice`), the type and the value. */
 export type RecordRow = { name: string; type: string; value: string };
 
+/** One row per record value, in the order the JSON holds them. Pure: used by the pod page, Admin and the sync state. */
 export function recordRowsOf(name: string, records: PodRecords): RecordRow[] {
   const rows: RecordRow[] = [];
   for (const [key, set] of Object.entries(records)) {

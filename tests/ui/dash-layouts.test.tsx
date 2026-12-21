@@ -72,6 +72,7 @@ describe('(dash) layout: the signed-in chrome', () => {
   it('the account menu shows the account signed in with: its mark and its login at that provider', async () => {
     h.session = USER;
     await dash();
+    // One account button, at the sidebar's foot (in the top band on phones).
     const buttons = screen.getAllByRole('button', { name: 'Account menu for octo-at-github (GitHub)' });
     expect(buttons).toHaveLength(1);
     for (const b of buttons) expect(b).toHaveAttribute('title', 'GitHub @octo-at-github');
@@ -183,7 +184,7 @@ describe('(dash) layout: the signed-in chrome', () => {
     const html = renderToStaticMarkup(await DashLayout({ children: null }));
     const d = new DOMParser().parseFromString(html, 'text/html');
     const buttons = [...d.querySelectorAll('button')].filter((b) => b.textContent === 'Sign out');
-    expect(buttons).toHaveLength(1);
+    expect(buttons).toHaveLength(1); // the account menu at the sidebar's foot
     for (const b of buttons) {
       expect(b.getAttribute('type')).toBe('submit');
       expect(b.closest('form')).not.toBeNull();
@@ -194,6 +195,7 @@ describe('(dash) layout: the signed-in chrome', () => {
 
 let nextId = 1;
 const DAY = 86_400_000;
+/** An announcement showing now; newer ones get a later created time. */
 function mk(over: Partial<Announcement>): Announcement {
   const id = nextId++;
   const t = new Date(Date.now() - DAY + id * 1000);
@@ -218,6 +220,7 @@ function mk(over: Partial<Announcement>): Announcement {
 }
 const SEED_BAR = () => mk({ title: 'Podu opens on 9 February 2027.', body: 'You can look around; claiming opens on launch day.' });
 const SEED_POPUP = () => mk({ kind: 'popup', title: 'Podu opens on 9 February 2027', body: 'You can look around; claiming opens on launch day.', showOnce: true });
+/** Every audience and kind: the newest of each audience is newer than the one before. */
 const ALL = () => [
   SEED_BAR(),
   SEED_POPUP(),

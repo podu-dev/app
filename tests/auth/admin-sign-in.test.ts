@@ -1,3 +1,7 @@
+/**
+ * The admin session at sign-in and sign-out, the way Auth.js runs them: signIn callback, jwt callback, then the signIn
+ * event with the very same account object; the cookie goes through the request cookies (the test jar here).
+ */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Account } from 'next-auth';
 import { eq } from 'drizzle-orm';
@@ -19,7 +23,7 @@ import { authConfig, jwtCallback, signInCallback, signInEvent } from '@/lib/auth
 import { requireAdmin } from '@/lib/admin/guard';
 import { signOutAction } from '@/lib/auth/sign-out';
 
-const OWNER_ID = 100000001;
+const OWNER_ID = 108043975;
 const OTHER_ADMIN = 4242;
 const GITLAB_ON = { AUTH_GITLAB_ID: 'id', AUTH_GITLAB_SECRET: 'secret' };
 const NOW = new Date('2027-03-01T09:30:00Z');
@@ -31,6 +35,7 @@ const emails: FetchFn = async () => Response.json([{ email: 'owner@example.com',
 const account = (provider: string, providerAccountId: string): Account => ({ provider, providerAccountId, type: 'oauth', access_token: 'tok' });
 const ghProfile = (over: Record<string, unknown> = {}) => ({ id: OWNER_ID, login: 'IamOwner', created_at: '2018-01-01T00:00:00Z', two_factor_authentication: true, ...over });
 
+/** One whole sign-in: signIn, jwt, then the signIn event, all with the same account object; the session as auth() returns it. */
 async function signIn(provider: string, profile: Record<string, unknown>) {
   const acc = account(provider, String(profile.id));
   const ok = await signInCallback({ deps, fetchFn: emails, env: GITLAB_ON }, acc, profile);
@@ -98,6 +103,7 @@ describe('admin session at sign-in', () => {
     expect(await requireAdmin()).toBeNull();
     expect(hintMatches(jar.hint, { provider: 'github', providerAccountId: String(OWNER_ID) })).toBe(true);
     expect(hintMatches(jar.hint, { provider: 'gitlab', providerAccountId: '9901' })).toBe(false);
+    // Signing in again with two-factor on clears the hint.
     await signIn('github', ghProfile());
     expect(jar.hint).toBeNull();
     expect(await requireAdmin()).not.toBeNull();
@@ -112,11 +118,12 @@ describe('admin session at sign-in', () => {
     expect(await requireAdmin()).toBeNull();
   });
 
-  it('a GitLab account whose id is 100000001: never the owner, never an admin session', async () => {
+  it('a GitLab account whose id is 108043975: never the owner, never an admin session', async () => {
     const token = await signIn('gitlab', { id: OWNER_ID, username: 'impostor', created_at: '2018-01-01T00:00:00Z', email: 'imp@example.com', confirmed_at: '2018-01-02T00:00:00Z' });
     expect(token?.uid).not.toBe(OWNER_ID);
     expect(await sessions()).toEqual([]);
     expect(await requireAdmin()).toBeNull();
+    // Even its session pointed at the owner's user id.
     h.session = { user: { id: OWNER_ID, login: 'x', provider: 'gitlab', providerAccountId: String(OWNER_ID) } };
     expect(await requireAdmin()).toBeNull();
   });
@@ -127,12 +134,14 @@ describe('admin session at sign-in', () => {
     await signIn('github', { id: 5555, login: 'someone', created_at: '2018-01-01T00:00:00Z' });
     expect(await sessions()).toEqual([]);
     expect(jar.session).toBeNull();
+    // The old token, put back by hand, opens nothing.
     jar.session = first;
     h.session = { user: { id: OWNER_ID, login: 'IamOwner', provider: 'github', providerAccountId: String(OWNER_ID) } };
     expect(await requireAdmin()).toBeNull();
   });
 
   describe("an admin account's sign-in ends all its earlier admin sessions, even without the admin cookie (the OAuth callback is cross-site, so the Strict cookie isn't sent)", () => {
+    /** A live session of the owner made in another browser (or this one, its cookie not sent), and one of another admin. */
     async function earlier() {
       await signIn('github', ghProfile());
       const [mine] = await sessions();
@@ -162,6 +171,7 @@ describe('admin session at sign-in', () => {
   });
 
   it("a linked account's sign-in: the alert and audit row name the account actually used (its own login), not the account name", async () => {
+    // Account name from the GitHub account made first; the admins row is the GitLab account, under another login.
     await db.insert(users).values({ id: 7171, login: 'gh-first', email: 'mixed@example.com', ghCreatedAt: new Date('2018-01-01') });
     await db.insert(providerAccounts).values([
       { userId: 7171, provider: 'github', providerAccountId: '7171', login: 'gh-first', accountCreatedAt: new Date('2018-01-01') },
@@ -190,17 +200,21 @@ describe('admin session at sign-in', () => {
     const notice = async (c: string) => void notices.push(c);
     expect(await signInCallback({ deps, fetchFn: emails, env: GITLAB_ON, notice }, acc, profile)).toBe('/signin');
     expect(notices).toEqual(['NoVerifiedEmail']);
+    // A notice that can't be written still ends on /signin.
     const failing = async () => { throw new Error('no request'); };
     expect(await signInCallback({ deps, fetchFn: emails, env: GITLAB_ON, notice: failing }, account('gitlab', '9951'), profile)).toBe('/signin');
+    // The page it was headed for comes back as the callbackUrl, so the next sign-in lands there.
     const destination = async () => '/pods/foo';
     expect(await signInCallback({ deps, fetchFn: emails, env: GITLAB_ON, notice, destination }, account('gitlab', '9951'), profile)).toBe('/signin?callbackUrl=%2Fpods%2Ffoo');
     expect(await jwtCallback(() => db, { sub: '9951' }, acc)).toBeNull();
   });
 
   it('a refused sign-in or a jwt that issued no session makes no admin session', async () => {
+    // The profile is not the account Auth.js signed in: signIn refuses.
     const acc = account('github', '999');
     expect(await signInCallback({ deps, fetchFn: emails, env: {} }, acc, ghProfile())).toBe(false);
     await signInEvent(deps, acc);
+    // signIn resolved, but the signIn event fires without the jwt having issued this account.
     const acc2 = account('github', String(OWNER_ID));
     expect(await signInCallback({ deps, fetchFn: emails, env: {} }, acc2, ghProfile())).toBe(true);
     await signInEvent(deps, acc2);
@@ -215,6 +229,7 @@ describe('sign-out', () => {
     expect(await sessions()).toHaveLength(1);
     jar.hint = 'x';
     h.signOut.mockImplementation(async () => {
+      // By the time Auth.js signs out, the admin session is gone.
       expect(await sessions()).toEqual([]);
     });
     await signOutAction();

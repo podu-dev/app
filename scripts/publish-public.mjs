@@ -1,3 +1,19 @@
+/**
+ * Makes the public copy of this repository: the tracked files at HEAD, minus the excluded paths below, checked by a
+ * secret scan and the internal-references scan. The first publish is a new git repository with one commit and no
+ * history; every later publish adds one commit on top of the public repository's own history.
+ *
+ *   npm run publish:public -- --out <dir>                                   first publish: writes the copy, prints the push command
+ *   npm run publish:public -- --out <dir> --push <git-url>                  first publish and push (refused if the remote has commits)
+ *   npm run publish:public -- --out <dir> --update <git-url> [--push <same git-url>]
+ *                                                                           clones the public repository, replaces its tree, commits
+ *   options: --branch <name>  the remote branch (default main)
+ *
+ * Pushes are never forced.
+ *
+ * Run it from a clean working tree, so the copy is exactly a commit. <dir> must be new or empty and outside the
+ * repository. Any finding stops the script before anything is written (exit 1). Plain Node 22+, no dependencies.
+ */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -6,6 +22,10 @@ import { parseArgs } from 'node:util';
 import { scanInternalRefs } from './lib/internal-refs.mjs';
 import { isBinary, preview, scanSecrets, secretFileName } from './lib/secret-scan.mjs';
 
+/**
+ * Paths left out of the public copy, each with the reason. A path is excluded when any rule matches it.
+ * Lines that name internal folders carry the marker the internal-references scan accepts.
+ */
 const EXCLUDE = [
   { why: 'internal design notes, plans and specs', test: (p) => p.startsWith('docs/') }, // internal-refs: exclude list
   { why: 'local working notes of the editor tooling', test: (p) => hasDir(p, '.superpowers') }, // internal-refs: exclude list
@@ -38,6 +58,7 @@ const UPDATE_MESSAGE = 'Podu app source update';
 const base = (p) => p.split('/').pop() ?? p;
 const hasDir = (p, dir) => p.split('/').slice(0, -1).includes(dir);
 
+/** Hides the user info (a password or token) of any URL in a message, so a remote URL never prints a credential. */
 const redact = (text) => String(text).replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1***@');
 
 function fail(message) {
@@ -49,6 +70,7 @@ function git(args, cwd, extraEnv = {}) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
+/** The nearest existing ancestor, resolved through symlinks, so "outside the repo" can't be dodged by a link. */
 function realish(path) {
   let p = path;
   const rest = [];
@@ -94,6 +116,7 @@ const dirty = git(['status', '--porcelain'], root);
 if (dirty.trim() !== '') fail('the working tree has changes; commit or stash them so the copy is exactly a commit');
 const sourceCommit = git(['rev-parse', 'HEAD'], root).trim();
 
+/** Tracked files as { path, mode } from the index, which equals HEAD on a clean tree. */
 const tracked = git(['ls-files', '-s', '-z'], root)
   .split('\0')
   .filter(Boolean)
@@ -153,6 +176,7 @@ const env = {
   GIT_COMMITTER_NAME: AUTHOR.name,
   GIT_COMMITTER_EMAIL: AUTHOR.email,
 };
+// No templates and no hooks, so nothing from the machine's git setup changes the commit.
 const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false'];
 
 if (values.update === undefined && values.push !== undefined) {

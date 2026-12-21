@@ -16,6 +16,10 @@ type Props = { name: string; reservedUntil: string | null };
 
 const dateText = (iso: string | null): string | null => (iso ? dayText(iso) || null : null);
 
+/**
+ * 201 → the pod is reserved for the user: it's theirs, the 14-day clock
+ * with its date, and the next step. Focus moves to the heading so the result is read out.
+ */
 export function DonePanel({ name, reservedUntil }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);

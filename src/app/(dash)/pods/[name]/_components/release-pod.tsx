@@ -9,6 +9,11 @@ import s from './pod.module.css';
 
 export const RELEASING = "Releasing… We're removing its DNS records. This finishes within a few minutes.";
 
+/**
+ * Danger zone: release the pod. The confirm dialog asks for the pod's name; its
+ * button unlocks only when the name matches. A 200 means it is gone: back to My Pods, refreshed. A 202 means DNS removal
+ * was left to the sync cron: the page refreshes into its read-only "Releasing…" state.
+ */
 export function ReleasePod({ name }: { name: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -20,6 +25,7 @@ export function ReleasePod({ name }: { name: string }) {
   const cancel = () => {
     setOpen(false);
     setError('');
+    // Back to the button (some browsers don't focus a button on click, so the dialog can't always find it).
     requestAnimationFrame(() => opener.current?.focus());
   };
   const release = async () => {
@@ -34,6 +40,7 @@ export function ReleasePod({ name }: { name: string }) {
       router.refresh();
       return;
     }
+    // Leave first, then refresh: the router runs them in order, so the sidebar's counts update too.
     router.replace('/pods');
     router.refresh();
   };

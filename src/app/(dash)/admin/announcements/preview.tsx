@@ -8,8 +8,13 @@ import type { FormValues } from './form-values';
 import s from './announcements.module.css';
 import ops from '../ops.module.css';
 
+/** The placeholder title while the box is empty, so the preview always has a shape. */
 const NO_TITLE = 'Your title';
 
+/**
+ * The live preview beside the form: the real bar, or the popup drawn in the page (never a modal). Text is trimmed as
+ * the server will store it; the link shows only when it is a complete https link.
+ */
 export function AnnouncementPreview({ values: v }: { values: FormValues }) {
   const id = useId();
   const content = {
@@ -19,6 +24,7 @@ export function AnnouncementPreview({ values: v }: { values: FormValues }) {
     linkText: v.linkText.trim() || null,
     linkUrl: v.linkUrl.trim() || null,
   };
+  // announcementLink drops anything that isn't https, as on the real pages.
   const shown = announcementLink(content) ? content : { ...content, linkText: null, linkUrl: null };
   return (
     <section className={ops.panel} aria-labelledby={`${id}-h`}>

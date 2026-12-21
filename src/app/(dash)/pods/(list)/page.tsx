@@ -27,6 +27,10 @@ const plural = (n: number) => (n === 1 ? 'pod' : 'pods');
 
 type Props = { searchParams: Promise<SearchParams> };
 
+/**
+ * My Pods: every pod with its health, search/filter/sort in the
+ * URL, the pods used against the account's limit, the open requests, and the empty state.
+ */
 export default async function PodsPage({ searchParams }: Props) {
   const params = await searchParams;
   const user = await requireUser(pathWithQuery('/pods', params));

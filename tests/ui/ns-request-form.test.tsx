@@ -40,6 +40,7 @@ describe('NS request form', () => {
     expect(ns(2)).toBeInTheDocument();
     expect(screen.queryByLabelText('Nameserver 3')).toBeNull();
     expect(screen.getByLabelText('What do you need it for?').tagName).toBe('TEXTAREA');
+    // Two is the minimum: nothing to remove yet.
     expect(screen.queryByRole('button', { name: /^Remove nameserver/ })).toBeNull();
   });
 
@@ -53,6 +54,7 @@ describe('NS request form', () => {
     type(ns(3), 'ns3.example.com');
     click('Remove nameserver 2');
     expect(screen.queryByLabelText('Nameserver 6')).toBeNull();
+    // The rows below moved up: what was the third is now the second.
     expect(ns(2).value).toBe('ns3.example.com');
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getAllByRole('button', { name: /^Remove nameserver/ })[0]);
     expect(screen.queryByLabelText('Nameserver 3')).toBeNull();
@@ -75,6 +77,7 @@ describe('NS request form', () => {
     expect(sentBody()).toEqual({ podName: 'alice', nameservers: ['ns1.example.com', 'ns2.example.com'], reason: REASON });
     expect(refresh).toHaveBeenCalled();
     expect(screen.queryByLabelText('Nameserver 1')).toBeNull();
+    // The confirmation stays (the refresh brings the open request in; pod-page-8b.test.tsx covers that), with no form.
     expect(screen.queryByRole('button', { name: 'Request own nameservers' })).toBeNull();
   });
 

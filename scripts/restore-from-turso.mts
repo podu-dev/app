@@ -1,3 +1,13 @@
+/**
+ * Lists, prints or restores the nightly off-site backups (the libSQL backup store).
+ *   node scripts/restore-from-turso.mts --list
+ *   node scripts/restore-from-turso.mts --day YYYY-MM-DD --print [--json] [--out FILE]
+ *   node scripts/restore-from-turso.mts --day YYYY-MM-DD --restore [--yes]
+ * Reads TURSO_DATABASE_URL and TURSO_AUTH_TOKEN (the store) and, for --restore, DATABASE_URL (the target). A restore
+ * goes only into an EMPTY database that already has the schema (apply the migrations first), in one transaction;
+ * without --yes it only checks the target and says what it would write. Never prints the URLs or the token.
+ * Runs on plain Node; ./ts-hooks.mts lets it load the app's TypeScript.
+ */
 import './ts-hooks.mts';
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -109,6 +119,7 @@ try {
     console.error('The backup store call failed (check the URL, the token and the network).');
     code = 1;
   } else {
+    // By class only unless asked: a database message can quote a value.
     console.error(`Failed: ${e instanceof Error ? e.name : 'unknown error'}${values.verbose && e instanceof Error ? `: ${e.message}` : ''}`);
     code = 1;
   }

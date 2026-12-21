@@ -197,7 +197,7 @@ export const privacy: Policy = {
       id: 'children',
       heading: 'Age',
       blocks: [
-        `Podu is not for anyone under 16. If you believe someone under 16 is using Podu, tell us at ${mail('privacy')} and we will delete their account and pods.`,
+        `Podu is not for anyone under 13. If you are 13 to 17, a parent or guardian must agree to you using Podu. If you believe someone under 13 is using Podu, tell us at ${mail('privacy')} and we will delete their account and pods.`,
       ],
     },
     {

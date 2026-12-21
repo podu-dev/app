@@ -11,7 +11,9 @@ export const NOT_FOUND_BODY = { error: 'Not found.' };
 const notFound = () => json(NOT_FOUND_BODY, 404);
 const ID_RE = /^[1-9][0-9]{0,15}$/;
 
+/** A positive integer route id, or null. */
 export const routeId = (raw: string): number | null => (ID_RE.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : null);
+/** A pod name route segment, normalised, or null. */
 export const routeName = (raw: string): string | null => {
   const n = raw.trim().toLowerCase();
   return NAME_RE.test(n) ? n : null;
@@ -20,6 +22,13 @@ export const routeName = (raw: string): string | null => {
 type Ctx<P> = { params: Promise<P> };
 type Run<S extends z.ZodType, P> = (deps: Deps, admin: SessionUser, body: z.infer<S>, params: P) => Promise<AdminResult<object> | null>;
 
+/**
+ * Every admin write route: 404 for anyone who isn't an admin (checked first, so the area is not
+ * advertised), then the same-origin JSON CSRF check, the per-admin limit (ADMIN_WRITES, 429 with Retry-After), the
+ * size-capped zod body, and `guarded` for anything unexpected.
+ * `run` returns null for a bad route parameter (404). Success answers 200 with the result minus `ok`; a refusal
+ * answers { error } with its status, plus `fields` when it has them.
+ */
 export function adminAction<S extends z.ZodType, P>(schema: S, run: Run<S, P>) {
   return (req: Request, ctx: Ctx<P>) =>
     guarded(async () => {
@@ -40,9 +49,14 @@ export function adminAction<S extends z.ZodType, P>(schema: S, run: Run<S, P>) {
     });
 }
 
+/**
+ * A method an admin route doesn't support: 404 for anyone who isn't an admin (as for every admin route), 405 for an
+ * admin. Export it for the other methods so the route answers nothing different to outsiders.
+ */
 export const adminOnlyMethod = () =>
   guarded(async () => ((await requireAdmin()) ? fail(405, 'Method not allowed.') : notFound()));
 
+// Loose bounds: the services own the rules (note 3–500, reason 3–200) and their messages.
 const text = z.string().max(2000);
 export const noteBody = z.object({ note: text.optional() });
 export const requiredNoteBody = z.object({ note: text });

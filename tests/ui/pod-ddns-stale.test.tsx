@@ -1,3 +1,4 @@
+/** An off state set here gives way to the server status once it reports off, so updates turned on elsewhere show as on. */
 import { expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }), usePathname: () => '/pods/alice' }));

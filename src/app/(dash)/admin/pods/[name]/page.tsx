@@ -62,6 +62,10 @@ const AI_VERDICT: Record<NonNullable<AdminPodDetail['pod']['aiCheck']>['verdict'
   unreadable: { word: 'Could not read', tone: 'outline' },
 };
 
+/**
+ * The AI page check: verdict, brand, reason and when. It only flags; nothing was changed because of it. A flag stays on
+ * record under a later unreadable result ("Still flagged") until a clean one clears it.
+ */
 function aiCheckText(d: AdminPodDetail, now: Date) {
   const c = d.pod.aiCheck;
   if (!c) return <span className={s.muted}>Not checked</span>;
@@ -88,6 +92,7 @@ function pointsTo(d: AdminPodDetail): React.ReactNode {
   return value ? <span className={s.mono}>{value}</span> : <span className={s.muted}>Nothing at the pod name</span>;
 }
 
+/** The four facts an admin needs at a glance: who owns it, its state, where it points, when it was claimed. */
 function Facts({ d, now }: { d: AdminPodDetail; now: Date }) {
   const p = d.pod;
   return (
@@ -122,6 +127,7 @@ function Facts({ d, now }: { d: AdminPodDetail; now: Date }) {
   );
 }
 
+/** Everything else about the pod, behind More details. Rows with nothing to say are left out. */
 function MoreFacts({ d, now }: { d: AdminPodDetail; now: Date }) {
   const p = d.pod;
   const reserved = p.state.key === 'reserved' && p.reservedUntil;
@@ -230,6 +236,7 @@ function JournalTable({ d, now }: { d: AdminPodDetail; now: Date }) {
   );
 }
 
+/** Admin › Pods › one pod: the full record, DNS state and journal, reports, requests, history and the actions. */
 export default async function AdminPodPage({ params }: { params: Promise<{ name: string }> }) {
   const { name: raw } = await params;
   await requireAdminPage(`/admin/pods/${encodeURIComponent(raw)}`);

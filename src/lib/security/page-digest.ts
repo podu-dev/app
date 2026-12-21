@@ -1,11 +1,21 @@
+/**
+ * A compact, plain-text digest of one HTML page for the AI page check: the title, the meta description, every form
+ * (where it sends and what it asks for), the hosts of external links, a redirect if the page answered with one, and the
+ * visible text. Regular expressions only: no DOM, no scripts run, no images. The digest is data for a classifier and is
+ * never shown to anyone.
+ */
+
 export const DIGEST_MAX_CHARS = 12_000;
 const LINK_HOSTS_MAX = 20;
 const FORMS_MAX = 10;
 const FIELD_MAX = 300;
 
 export type PageInput = {
+  /** The URL that was read, e.g. https://name.podu.dev/. */
   url: string;
+  /** The response body as text (already capped by the caller); '' for none. */
   body: string;
+  /** The redirect target when the page answered with a redirect (not followed), else null. */
   location: string | null;
 };
 
@@ -24,11 +34,13 @@ const collapse = (s: string) => s.replace(/\s+/g, ' ').trim();
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}…` : s);
 const clean = (s: string, max = FIELD_MAX) => cut(collapse(decodeEntities(s)), max);
 
+/** The value of one attribute in a tag's source, or null. */
 function attr(tag: string, name: string): string | null {
   const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag);
   return m ? decodeEntities(m[1] ?? m[2] ?? m[3] ?? '') : null;
 }
 
+/** The host a link or form action points to, resolved against the page; null when it is not an http(s) URL. */
 function hostOf(raw: string, base: URL): string | null {
   try {
     const u = new URL(raw.trim(), base);
@@ -38,6 +50,7 @@ function hostOf(raw: string, base: URL): string | null {
   }
 }
 
+// Parts of a page that never show as text.
 const HIDDEN = /<(script|style|noscript|template|svg|head)\b[\s\S]*?<\/\1\s*>/gi;
 const COMMENTS = /<!--[\s\S]*?-->/g;
 const CARD_HINT = /card|cc-?(number|num|exp|csc)|cvv|cvc|expiry|security.?code/i;
@@ -86,6 +99,7 @@ function visibleText(html: string): string {
   return collapse(decodeEntities(body.replace(/<[^>]*>/g, ' ')));
 }
 
+/** The digest, at most DIGEST_MAX_CHARS characters. Everything comes from the page itself; nothing is followed. */
 export function pageDigest(page: PageInput): string {
   const base = new URL(page.url);
   const html = page.body;

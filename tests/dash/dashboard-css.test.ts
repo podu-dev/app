@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+/** Dashboard CSS that jsdom can't lay out: checked in the source. */
 const css = (p: string) => readFileSync(p, 'utf8');
 const phoneBlock = (src: string) => src.slice(src.indexOf('@media (max-width: 819px)'));
 

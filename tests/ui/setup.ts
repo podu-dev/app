@@ -5,5 +5,6 @@ import { resetAutoCheck } from '@/app/(dash)/pods/[name]/_components/auto-check'
 
 afterEach(() => {
   cleanup();
+  // Point it leaves a one-off Check now request in module state: never let it reach the next test.
   resetAutoCheck();
 });

@@ -1,3 +1,7 @@
+/**
+ * Server-side admin sessions (src/lib/admin/session.ts): made only for an account in admins, only as a hash, ended by
+ * expiry (12 h), idleness (2 h), deletion, sign-out or the admins row going; tied to the exact sign-in account.
+ */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import { createTestDb } from '../helpers/db';
@@ -12,7 +16,7 @@ import type { SignedInUser } from '@/lib/pods/service';
 
 vi.mock('@/auth', () => ({ auth: async () => null }));
 
-const OWNER_ID = 100000001;
+const OWNER_ID = 108043975;
 const OTHER_ADMIN = 4242;
 const GITLAB_ADMIN = 5151;
 const T0 = new Date('2027-03-01T08:00:00Z');
@@ -44,6 +48,7 @@ beforeAll(async () => {
   ]);
   await db.insert(providerAccounts).values([
     { userId: OWNER_ID, provider: 'github', providerAccountId: String(OWNER_ID), login: 'IamOwner', accountCreatedAt: new Date('2018-01-01') },
+    // The owner's linked GitLab account.
     { userId: OWNER_ID, provider: 'gitlab', providerAccountId: '9901', login: 'owner-gl', accountCreatedAt: new Date('2018-01-01') },
     { userId: OTHER_ADMIN, provider: 'github', providerAccountId: String(OTHER_ADMIN), login: 'second', accountCreatedAt: new Date('2018-01-01') },
     { userId: GITLAB_ADMIN, provider: 'gitlab', providerAccountId: '7070', login: 'lab-admin', accountCreatedAt: new Date('2018-01-01') },
@@ -68,6 +73,7 @@ describe('createAdminSession', () => {
       { tokenHash: hashToken(token), provider: 'github', providerAccountId: String(OWNER_ID), createdAt: T0, lastSeenAt: T0, expiresAt: new Date(T0.getTime() + 12 * 60 * MIN) },
     ]);
     expect(all[0].tokenHash).toMatch(/^[0-9a-f]{64}$/);
+    // The token itself is nowhere in the database.
     const dump = JSON.stringify(await db.execute(sql`select * from admin_sessions`)) + JSON.stringify(await db.select().from(auditLog));
     expect(dump).not.toContain(token);
     expect(await make()).not.toBe(token);
@@ -238,6 +244,7 @@ describe('validateAdminSession', () => {
     expect(await rows()).toEqual([]);
     expect(await validateAdminSession(deps(), who, token)).toBe(false);
     await addAdminRow(db, OTHER_ADMIN, 'github', String(OTHER_ADMIN));
+    // Coming back as an admin needs a new sign-in: the old token stays dead.
     expect(await validateAdminSession(deps(), who, token)).toBe(false);
     await db.delete(auditLog);
   });
@@ -254,6 +261,7 @@ describe('validateAdminSessionHash (a session named by its hash, for a request w
     expect(await validateAdminSessionHash(deps(), { ...session(), id: OTHER_ADMIN }, hash)).toBe(false);
     at(90_000 + ADMIN_IDLE_MS + 1);
     expect(await validateAdminSessionHash(deps(), session(), hash)).toBe(false);
+    // Used all along, it still ends 12 hours after sign-in.
     at(0);
     const kept = hashToken(await make());
     for (let t = 0; t < ADMIN_SESSION_MS; t += 60 * MIN) {

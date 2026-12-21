@@ -9,6 +9,11 @@ const REASON_MAX = 200;
 
 export type SetPodLimitResult = { ok: true } | { ok: false; status: 400 | 404; error: string };
 
+/**
+ * Sets (or with null, resets to the default) a user's personal pod limit. The caller must already have checked that
+ * `admin` is an admin; this service only validates and writes. The users update and its `set_limit` audit row are
+ * written in one transaction. A lower limit never removes pods: it only blocks new claims.
+ */
 export async function setPodLimit(
   deps: Pick<Deps, 'db' | 'now'>,
   admin: SessionUser,

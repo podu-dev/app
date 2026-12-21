@@ -4,6 +4,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
+/**
+ * The publish script runs as a child process against throwaway git repositories in the temp folder. It is never
+ * given --push here, so nothing leaves the machine.
+ */
 const SCRIPT = resolve('scripts/publish-public.mjs');
 const temps: string[] = [];
 
@@ -13,6 +17,7 @@ function tempDir(prefix: string): string {
   return dir;
 }
 
+/** A path in the temp folder that does not exist yet. */
 const freshOut = () => join(tempDir('publish-out-'), 'copy');
 
 const git = (cwd: string, ...args: string[]) =>
@@ -28,6 +33,7 @@ function writeFiles(root: string, files: Record<string, string | Buffer>) {
   }
 }
 
+/** A committed repository with these files and a clean working tree. */
 function repo(files: Record<string, string | Buffer>): string {
   const root = tempDir('publish-fx-');
   git(root, 'init', '-q', '-b', 'main');
@@ -103,7 +109,9 @@ describe('publish-public: a clean repository', () => {
   });
 });
 
+/** Secret-looking samples, assembled at run time so this file holds none of them whole. */
 const k = (...parts: string[]) => parts.join('');
+/** [kind, line, the whole match, a part that must not be shown either] */
 const SECRETS: Array<[kind: string, line: string, match: string, hidden?: string]> = [
   ['private key', k('-----BEGIN ', 'RSA PRIVATE KEY-----'), k('-----BEGIN ', 'RSA PRIVATE KEY-----')],
   ['GitHub token', `token = '${k('gh', 'p_', 'A1b2C3d4'.repeat(5))}'`, k('gh', 'p_', 'A1b2C3d4'.repeat(5))],
@@ -207,6 +215,7 @@ describe('publish-public: refusals', () => {
   });
 
   it('never prints a password or token given in a remote URL, even when git fails', () => {
+    // GIT_ALLOW_PROTOCOL=file makes git refuse https at once, so nothing leaves the machine.
     const token = k('FAKE', 'tok3n', 'Zx9Qw3Er7Ty1Ui5Op8');
     const url = `https://x-access-token:${token}@github.com/podu-dev/app.git`;
     const env = { GIT_ALLOW_PROTOCOL: 'file', GIT_TERMINAL_PROMPT: '0' };

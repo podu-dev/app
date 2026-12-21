@@ -52,7 +52,7 @@ REVOKE ALL ON FUNCTION admins_guard() FROM PUBLIC;
 -- Seed the owner (the owner's GitHub account).
 SET LOCAL podu.allow_admin_change = 'on';
 INSERT INTO admins (provider, provider_account_id, user_id, note)
-VALUES ('github', '100000001', 100000001, 'Owner')
+VALUES ('github', '108043975', 108043975, 'Owner, seeded 2026-11-25')
 ON CONFLICT DO NOTHING;
 
 COMMIT;

@@ -28,6 +28,7 @@ describe('mail sign-in scopes', () => {
     expect(scopeForRefresh('Files.ReadWrite Mail.Send User.Read openid profile')).toBe(`openid offline_access ${G}User.Read ${G}Mail.Send ${G}Files.ReadWrite`);
     expect(scopeForRefresh('Mail.Send User.Read openid profile email')).toBe(`openid offline_access ${G}User.Read ${G}Mail.Send`);
     expect(scopeForRefresh(`${G}Mail.Send ${G}User.Read Mail.Send`)).toBe(`openid offline_access ${G}User.Read ${G}Mail.Send`);
+    // Another API's scope is never asked for; an unknown Graph permission that was granted stays.
     expect(scopeForRefresh('Mail.Send https://outlook.office.com/SMTP.Send api://x/y Calendars.Read')).toBe(`openid offline_access ${G}Mail.Send ${G}Calendars.Read`);
     expect(scopeForRefresh('Mail.Send User.Read')).not.toContain('Files');
   });

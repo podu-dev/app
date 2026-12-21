@@ -5,10 +5,12 @@ import btn from '@/components/button.module.css';
 import type { ActivityItem } from '@/lib/pods/activity';
 import s from './pod.module.css';
 
+/** Lines shown before "Show all". */
 export const ACTIVITY_FIRST = 10;
 const WHEN = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 export const activityTime = (iso: string) => `${WHEN.format(new Date(iso))} UTC`;
 
+/** The pod's Activity, newest first: the first ten lines, then all of them (at most ACTIVITY_LIMIT) on request. */
 export function ActivityList({ items }: { items: ActivityItem[] }) {
   const [all, setAll] = useState(false);
   const list = useRef<HTMLOListElement>(null);
@@ -16,6 +18,7 @@ export function ActivityList({ items }: { items: ActivityItem[] }) {
   const shown = all ? items : items.slice(0, ACTIVITY_FIRST);
   const more = () => {
     setAll(true);
+    // Focus moves to the first newly shown line, so keyboard users carry on reading where they were.
     requestAnimationFrame(() => list.current?.querySelectorAll<HTMLElement>('li')[ACTIVITY_FIRST]?.focus());
   };
   return (

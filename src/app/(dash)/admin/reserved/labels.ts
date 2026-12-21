@@ -3,6 +3,7 @@ import type { NameRule, NameVerdict } from '@/lib/pods/policy';
 import { NAME_MAX_LENGTH, NAME_MAX_REPEAT } from '@/lib/pods/constants';
 import type { ReservedMatch } from '@/lib/pods/reserved';
 
+/** Category words for the reserved-name reasons (src/lib/pods/reserved.ts). */
 export const CATEGORY_LABEL: Record<string, string> = {
   platform: 'Platform',
   brand: 'Brand',
@@ -22,6 +23,7 @@ export const VERDICT: Record<NameVerdict['kind'], { word: string; tone: BadgeTon
   invalid: { word: 'Not a valid name', tone: 'warn' },
 };
 
+/** Why, in an admin's words, for each rule of the name policy (explainName). */
 export const RULE_TEXT: Record<Exclude<NameRule, 'listed' | 'generic'>, string> = {
   format: 'It isn’t a valid pod name: 2 to 63 lowercase letters, numbers or hyphens, no hyphen at either end.',
   'too-long': `Longer than ${NAME_MAX_LENGTH} characters. New pods can’t use it (pods claimed before the limit keep their names).`,

@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 
+/** One Spaceship zone item as the API lists it. */
 export type Item = { type: string; name: string; [k: string]: unknown };
 export type Call = { method: string; url: string; body?: unknown };
 
@@ -14,6 +15,7 @@ const same = (x: Item, y: Item) =>
   x.type === y.type && x.name.toLowerCase() === y.name.toLowerCase() && FIELDS.every((f) => (x.type === 'TXT' ? x[f] === y[f] : norm(x[f]) === norm(y[f])));
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+/** In-memory Spaceship DNS API behind an injected fetch (never the network). */
 export function spaceshipServer(initial: Item[] = []) {
   const zone: Item[] = [...initial];
   const calls: Call[] = [];

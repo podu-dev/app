@@ -3,7 +3,9 @@ import * as t from '@/lib/mail/templates';
 import { escapeHtml, renderMail, type MailLayout } from '@/lib/mail/layout';
 
 const N = 'alice-portfolio';
+// A date with a short month name keeps the longest subject (the release warning) inside 60 characters.
 const d = new Date('2027-03-15T12:00:00Z');
+// At least 65px wide, so auto dark modes leave the logo alone.
 const LOGO = '<img src="https://www.podu.dev/podu-email-wordmark.png" width="65" height="31" alt="Podu" style="display:block;width:65px;height:31px;';
 const WHY = {
   pod: "You got this because it's about a pod in your Podu account.",
@@ -50,6 +52,7 @@ const cases: Case[] = [
 
 const ALLOWED_CAPS = new Set(['DNS', 'CNAME', 'TXT', 'MX', 'NS', 'HTTP', 'HTTPS', 'URL', 'SPF', 'DKIM', 'DMARC']);
 const SPAM = [/guarantee/i, /act now/i, /urgent/i, /click here/i, /100%/, /winner/i];
+// "free" as a sales word; "the name is free again" is a plain fact about a released name.
 const SALES_FREE = /\bfree (subdomains?|pods?|names?|of charge|forever|today|trial)\b|\bfor free\b|\btotally free\b/i;
 const heading = (html: string) => /<h1[^>]*>([^<]*)<\/h1>/.exec(html)?.[1] ?? '';
 const body = (text: string) => text.slice(0, text.indexOf('\n\n--\n'));
@@ -70,6 +73,7 @@ describe('mail layout: every template', () => {
     expect(m.html.trim()).not.toBe('');
     expect(m.text.trim()).not.toBe('');
 
+    // HTML document and layout.
     expect(m.html.startsWith('<!doctype html>\n<html lang="en">')).toBe(true);
     expect(m.html).toContain('<meta charset="utf-8">');
     expect(m.html).toContain('<meta name="viewport"');
@@ -82,12 +86,14 @@ describe('mail layout: every template', () => {
       expect(m.html).not.toMatch(bad);
     expect(m.html.match(/<img/g)).toHaveLength(1);
 
+    // Footer: the why line, then support, Privacy and Terms.
     expect(m.html).toContain(`>${escapeHtml(WHY[why])}</p>`);
     expect(m.html).toContain('href="mailto:support@podu.dev"');
     expect(m.html).toContain('href="https://www.podu.dev/privacy"');
     expect(m.html).toContain('href="https://www.podu.dev/terms"');
     expect(m.text.endsWith(`\n\n--\n${WHY[why]}\nSupport: support@podu.dev\nPrivacy: https://www.podu.dev/privacy\nTerms: https://www.podu.dev/terms`)).toBe(true);
 
+    // Links: https on Podu's own hosts only, apart from the support mailto.
     for (const href of hrefs(m.html)) {
       if (href === 'mailto:support@podu.dev') continue;
       const u = new URL(href);
@@ -95,6 +101,7 @@ describe('mail layout: every template', () => {
       expect(['dash.podu.dev', 'www.podu.dev']).toContain(u.hostname);
     }
 
+    // Button: at most one; its URL is only in the href in HTML, and printed in the text.
     const buttons = m.html.match(/<td bgcolor="#34C46A"/g) ?? [];
     expect(buttons.length).toBeLessThanOrEqual(1);
     expect(m.html).not.toContain('Or open this link');
@@ -104,9 +111,11 @@ describe('mail layout: every template', () => {
       expect(m.text).toContain(`: ${url}`);
     }
 
+    // Plain text is plain.
     expect(m.text).not.toMatch(/<\/?[a-z][^>]*>/i);
     expect(m.text).not.toMatch(/&(#\d+|#x[0-9a-f]+|[a-z]+);/i);
 
+    // Subject and heading: short, calm, no spam words.
     const h = heading(m.html);
     expect(h).not.toBe('');
     expect(m.subject.length).toBeLessThanOrEqual(60);
@@ -240,6 +249,7 @@ describe('mail layout: every template', () => {
     expect(aStyle).toContain('padding:12px 24px');
     expect(aStyle).toContain('line-height:20px');
     expect(aStyle).toContain('border-radius:999px');
+    // 12 + 20 + 12 = 44px of touch target.
     const pad = Number(/padding:(\d+)px/.exec(aStyle)![1]);
     const lh = Number(/line-height:(\d+)px/.exec(aStyle)![1]);
     expect(2 * pad + lh).toBeGreaterThanOrEqual(44);
@@ -342,6 +352,7 @@ describe('mail layout: escaping', () => {
       expect(m.html.match(/<img/g)).toHaveLength(1);
       expect(m.html).toContain(escapeHtml(s));
       expect(m.text).toContain(s.trim());
+      // Every href stays on Podu's hosts even with hostile names in the path or query.
       for (const href of hrefs(m.html)) if (!href.startsWith('mailto:')) expect(new URL(href).hostname.endsWith('podu.dev')).toBe(true);
     }
   });
@@ -385,6 +396,7 @@ describe('mail layout: escaping', () => {
         expect(m.html).toContain(` ${s} end`);
       }
     }
+    // Bidi controls and other format characters next to a joiner are still removed.
     const m = t.podReserved(N, d, { approved: true, note: `a\u200Db\u200Cc\u202E\u200B\u200E\u200F\u061C\u2066\u2069\uFEFF\u00ADd` });
     expect(m.text).toContain('a\u200Db\u200Ccd');
     expect(m.html).toContain('a\u200Db\u200Ccd');

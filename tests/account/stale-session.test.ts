@@ -16,6 +16,7 @@ beforeAll(async () => {
   db = await createTestDb();
 });
 
+// A JWT on another device outlives the user row: every write must refuse it and nothing may be recreated.
 describe('a session left on another device after self-delete', () => {
   it('cannot claim, request a name, NS or MX, and My Pods data reads empty', async () => {
     const deps = makeDeps(db);

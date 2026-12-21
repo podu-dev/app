@@ -17,15 +17,18 @@ const LIST_LIMIT = 100;
 const LOCKED = ['suspended', 'deleting'];
 const DECIDED = err(409, 'This request has already been decided.');
 const NOT_FOUND = err(404, 'Request not found.');
+/** Shown to the admin when the provider refuses for good. The provider's own message goes only to the audit row. */
 const MX_REFUSED = err(409, 'The DNS provider refused these MX records: they could not be written. The pod keeps its old records and the request is open again.');
 const UNDECIDED = { status: 'open' as const, decidedBy: null, decidedAt: null, decisionNote: null };
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
+/** jsonb equality with the records this decision wrote, so an undo never overwrites a newer owner edit. */
 const recordsAre = (r: PodRecords) => sql`${pods.records} = ${JSON.stringify(r)}::jsonb`;
 
 export type AdminMxRequest = {
   id: number;
   podName: string;
   podStatus: string;
+  /** The pod's current A addresses: MX can be approved only while the pod is on A records. */
   podTarget: string[];
   podOnA: boolean;
   owner: string;
@@ -41,6 +44,7 @@ export type AdminMxRequest = {
   decidedAt: string | null;
 };
 
+/** Admin › MX requests: open first, then newest, with the owner's account age and where the pod points now. */
 export async function listMxRequests(deps: Deps): Promise<AdminMxRequest[]> {
   const now = clockOf(deps);
   const rows = await deps.db
@@ -70,6 +74,13 @@ export async function listMxRequests(deps: Deps): Promise<AdminMxRequest[]> {
   }));
 }
 
+/**
+ * Approve by hand. In one transaction the request and the pod are locked and re-checked:
+ * the pod is not taken down or being deleted, its owner is not banned, it is still on A records, and the stored mail
+ * servers still pass the record rules. The pod's "@" MX list becomes the requested one (status pending), the request is
+ * approved and audited. After the commit the records go through the normal DNS write path (a retryable DnsError leaves
+ * the pod pending for the sync) and the owner is mailed. A permanent refusal undoes the approval (undoMxApproval).
+ */
 export async function approveMxRequest(deps: Deps, admin: SessionUser, id: number, rawNote: string): Promise<AdminResult<{ status: 'active' | 'pending' }>> {
   const n = optionalNote(rawNote);
   if ('ok' in n) return n;
@@ -97,6 +108,12 @@ export async function approveMxRequest(deps: Deps, admin: SessionUser, id: numbe
   return { ok: true, status };
 }
 
+/**
+ * The provider refused the MX records for good (DNS may be half-changed): the pod gets its previous records back as
+ * pending, so the sync re-applies them, and the request is open again (or closed as rejected when another open request
+ * was sent meanwhile). The restore happens only while the pod still holds the approved records: a newer owner edit is
+ * left alone. A pod taken down or deleted meanwhile has its records removed instead.
+ */
 async function undoMxApproval(
   deps: Deps, admin: SessionUser, id: number, pod: typeof pods.$inferSelect, records: PodRecords, refused: DnsError,
 ): Promise<AdminResult<{ status: 'active' | 'pending' }>> {
@@ -119,6 +136,7 @@ async function undoMxApproval(
   return MX_REFUSED;
 }
 
+/** Refuse with a required note. Nothing is written to DNS; the pod keeps its records and the owner is mailed. */
 export async function rejectMxRequest(deps: Deps, admin: SessionUser, id: number, rawNote: string): Promise<AdminResult> {
   const n = requiredNote(rawNote);
   if ('ok' in n) return n;

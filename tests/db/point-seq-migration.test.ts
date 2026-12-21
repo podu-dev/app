@@ -1,3 +1,7 @@
+/**
+ * Migration 0020: pods.point_seq. Additive: existing pods keep every value and start at 0, new pods start at 0, the
+ * column is never null, and running it again changes nothing.
+ */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';

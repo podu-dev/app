@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { enabledProvider, enabledProviders, PROVIDERS, type FetchFn } from '@/lib/auth/providers';
 
-const GH_PROFILE = { id: 100000001, login: 'octo', created_at: '2020-01-02T03:04:05Z', email: 'public@example.com' };
+const GH_PROFILE = { id: 108043975, login: 'octo', created_at: '2020-01-02T03:04:05Z', email: 'public@example.com' };
 const GL_PROFILE = { id: 4242, username: 'gl-octo', created_at: '2021-05-06T07:08:09Z', email: 'me@example.com', confirmed_at: '2021-05-06T08:00:00Z' };
 
+/** A fake fetch that answers GET /user/emails with `emails` (or a status) and records the calls. */
 function fakeFetch(emails: unknown, status = 200): FetchFn & { calls: { url: string; init?: RequestInit }[] } {
   const calls: { url: string; init?: RequestInit }[] = [];
   const f = (async (url: string, init?: RequestInit) => {
@@ -55,7 +56,7 @@ describe('GitHub fetchVerified', () => {
     ]);
     const v = await verify({ accessToken: 'tok', profile: GH_PROFILE }, f);
     expect(v).toEqual({
-      providerAccountId: '100000001',
+      providerAccountId: '108043975',
       login: 'octo',
       accountCreatedAt: new Date(GH_PROFILE.created_at),
       verifiedEmail: 'Main@Example.com',
@@ -92,7 +93,7 @@ describe('GitHub fetchVerified', () => {
       [{ profile: GH_PROFILE }, fakeFetch([{ email: 'm@example.com', primary: true, verified: true }])],
     ] as const) {
       const v = await verify(input, f);
-      expect(v).toMatchObject({ providerAccountId: '100000001', verifiedEmail: null, emailUnknown: true });
+      expect(v).toMatchObject({ providerAccountId: '108043975', verifiedEmail: null, emailUnknown: true });
     }
     spy.mockRestore();
   });

@@ -18,6 +18,7 @@ import { actorOf, adminAudit, applyAndSettle, clockOf, deleteDns, err, optionalN
 
 const DAY_MS = 86_400_000;
 const LIST_LIMIT = 100;
+/** At most this many distinct nameservers are looked up per NS page render (each is 1–2 DoH queries); the rest read as not checked. */
 export const NS_LOOKUP_CAP = 40;
 const LOCKED = ['suspended', 'deleting'];
 const DECIDED = err(409, 'This request has already been decided.');
@@ -25,8 +26,11 @@ const NOT_FOUND = err(404, 'Request not found.');
 const openFirst = (status: typeof nsRequests.status | typeof nameRequests.status) => sql`case when ${status} = 'open' then 0 else 1 end`;
 const ageDays = (now: Date, since: Date) => Math.floor((now.getTime() - since.getTime()) / DAY_MS);
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
+/** Shown to the admin when the provider refuses for good. The provider's own message goes only to the audit row. */
 const NS_REFUSED = err(409, 'The DNS provider refused these nameservers: they could not be written. The pod keeps its old records and the request is open again.');
 const UNDECIDED = { status: 'open' as const, decidedBy: null, decidedAt: null, decisionNote: null };
+
+// ---------- NS requests ----------
 
 export type AdminNsRequest = {
   id: number;
@@ -35,6 +39,7 @@ export type AdminNsRequest = {
   owner: string;
   ownerId: number;
   accountAgeDays: number;
+  /** resolves: null for decided requests (only open ones are looked up). */
   nameservers: { host: string; resolves: boolean | null }[];
   reason: string;
   status: RequestStatus;
@@ -44,6 +49,7 @@ export type AdminNsRequest = {
   decidedAt: string | null;
 };
 
+/** Admin › NS requests: open first, then newest. Each open request's nameservers are looked up (DoH, injectable). */
 export async function listNsRequests(deps: Deps, resolveImpl: (host: string) => Promise<boolean> = (h) => resolves(h)): Promise<AdminNsRequest[]> {
   const now = clockOf(deps);
   const rows = await deps.db
@@ -53,6 +59,7 @@ export async function listNsRequests(deps: Deps, resolveImpl: (host: string) => 
     .innerJoin(users, eq(users.id, pods.userId))
     .orderBy(openFirst(nsRequests.status), desc(nsRequests.createdAt), desc(nsRequests.id))
     .limit(LIST_LIMIT);
+  // Distinct hosts of open requests, newest first, looked up once each and capped (no 600-query fan-out).
   const hosts = [...new Set(rows.filter(({ r }) => r.status === 'open').flatMap(({ r }) => r.nameservers.map(canonicalHost)))].slice(0, NS_LOOKUP_CAP);
   const looked = new Map(await Promise.all(hosts.map(async (h) => [h, await resolveImpl(h)] as const)));
   return Promise.all(
@@ -74,6 +81,13 @@ export async function listNsRequests(deps: Deps, resolveImpl: (host: string) => 
   );
 }
 
+/**
+ * Approve. The stored nameservers are normalised and re-validated; the pod's records become
+ * {"@": {"NS": [...]}} with host `ns` (status pending), the request is approved and audited, all in one transaction.
+ * After the commit the records are applied through the provider (a retryable DnsError leaves the pod pending with
+ * dns_error; the sync retries) and the owner is mailed: "pod live" first when this is the pod's first activation (a
+ * reserved pod), then the decision. A permanent refusal undoes the approval (undoNsApproval): no mail.
+ */
 export async function approveNsRequest(deps: Deps, admin: SessionUser, id: number, rawNote: string): Promise<AdminResult<{ status: 'active' | 'pending' }>> {
   const n = optionalNote(rawNote);
   if ('ok' in n) return n;
@@ -90,6 +104,7 @@ export async function approveNsRequest(deps: Deps, admin: SessionUser, id: numbe
     const records: PodRecords = { '@': { NS: ns } };
     const checked = validateRecords(records, { allowNs: true });
     if (!checked.ok) return err(400, checked.error);
+    // Delegating a reserved pod points it elsewhere: its pointing clock stops (restored if the provider refuses).
     await tx.update(pods).set({ host: 'ns', records, status: 'pending', dnsError: null, ...pointedNow(now), pointSeq: nextSeq, updatedAt: now }).where(eq(pods.id, pod.id));
     await dropDdnsToken(tx, pod.id);
     await tx.update(nsRequests).set({ status: 'approved', decidedBy: actorOf(admin), decidedAt: now, decisionNote: n.note }).where(eq(nsRequests.id, id));
@@ -97,6 +112,8 @@ export async function approveNsRequest(deps: Deps, admin: SessionUser, id: numbe
     return { ok: true as const, pod, records };
   });
   if (!out.ok) return out;
+  // A delegated pod publishes nothing at the parent: its shared verification values (`_vercel`) go.
+  // They are not restored if the provider then refuses the NS records and the approval is undone: the owner adds them again.
   await removePodSharedTxt(deps, out.pod.id);
   const status = await applyAndSettle(deps, out.pod.id, out.pod.name, out.records, { announceFirst: true });
   if (typeof status === 'object') return undoNsApproval(deps, admin, id, out.pod, out.records, status.refused);
@@ -104,10 +121,18 @@ export async function approveNsRequest(deps: Deps, admin: SessionUser, id: numbe
   return { ok: true, status };
 }
 
+/**
+ * The provider refused the nameservers for good (DNS may be half-changed): the pod gets its previous host and records
+ * back as pending, so the sync re-applies them (as a refused owner edit does), and the request is open again. If the
+ * pod was taken down or deleted meanwhile, the NS records are removed instead; an owner edit that moved it off `ns`
+ * meanwhile is left alone. Another open request for the pod (sent in the meantime) keeps its place: this one is then
+ * closed as rejected.
+ */
 async function undoNsApproval(
   deps: Deps, admin: SessionUser, id: number, pod: typeof pods.$inferSelect, records: PodRecords, refused: DnsError,
 ): Promise<AdminResult<{ status: 'active' | 'pending' }>> {
   const now = clockOf(deps);
+  // A reserved pod goes back to reserved with its clock; anything else to pending, so the sync re-applies its records.
   const back = pod.status === 'reserved'
     ? { status: 'reserved', pointedAt: pod.pointedAt, reservedUntil: pod.reservedUntil, reminder7At: pod.reminder7At, reminder1At: pod.reminder1At }
     : { status: 'pending' };
@@ -122,6 +147,8 @@ async function undoNsApproval(
     await tx.update(nsRequests).set(decision).where(and(eq(nsRequests.id, id), eq(nsRequests.status, 'approved')));
     await adminAudit(tx, now, admin, 'ns_approve_failed', pod.name, { host: 'ns', records }, { request: id, error: refused.message, host: pod.host, records: pod.records, reopened: !other });
     if (rows.length) return true;
+    // Not restored: drop the NS records only if the pod is gone or locked. An owner edit that moved the pod off `ns`
+    // meanwhile has already written its own records, which must stay.
     const [cur] = await tx.select({ status: pods.status }).from(pods).where(eq(pods.id, pod.id));
     return !!cur && !LOCKED.includes(cur.status);
   });
@@ -129,6 +156,7 @@ async function undoNsApproval(
   return NS_REFUSED;
 }
 
+/** Reject with a required note. The pod keeps its records. */
 export async function rejectNsRequest(deps: Deps, admin: SessionUser, id: number, rawNote: string): Promise<AdminResult> {
   const n = requiredNote(rawNote);
   if ('ok' in n) return n;
@@ -146,6 +174,8 @@ export async function rejectNsRequest(deps: Deps, admin: SessionUser, id: number
   return { ok: true };
 }
 
+// ---------- Name requests ----------
+
 export type AdminNameRequest = {
   id: number;
   name: string;
@@ -155,6 +185,7 @@ export type AdminNameRequest = {
   banned: boolean;
   podsUsed: number;
   podLimit: number;
+  /** A target stored by a request from before the reserved lifecycle; null for every request since (name + reason only). */
   host: string | null;
   records: PodRecords | null;
   reason: string;
@@ -165,6 +196,7 @@ export type AdminNameRequest = {
   decidedAt: string | null;
 };
 
+/** Admin › Name requests: open first, then newest, with the requester's account age and pod count. */
 export async function listNameRequests(deps: Deps): Promise<AdminNameRequest[]> {
   const now = clockOf(deps);
   const rows = await deps.db
@@ -200,6 +232,15 @@ export async function listNameRequests(deps: Deps): Promise<AdminNameRequest[]> 
   }));
 }
 
+/**
+ * With the reserved lifecycle: approve creates a reserved pod for the requester with a fresh
+ * RESERVE_DAYS clock, through the claim rules (no reCAPTCHA, no request-only refusal). No DNS: the requester points it
+ * from the pod page like any claim. In one transaction: the request and the requester's user row are locked; ban,
+ * account age, the effective limit and the name are re-checked; the pod is inserted (reserved) with a `claim` audit row
+ * attributed to the requester (so the public history shows the claim) and a `name_approve` row for the admin; the
+ * request is approved. After the commit the requester is mailed (podReserved: the approval, the note, the clock). A
+ * target stored by an older request is not used.
+ */
 export async function approveNameRequest(deps: Deps, admin: SessionUser, id: number, rawNote: string): Promise<AdminResult<{ status: 'reserved'; reservedUntil: Date }>> {
   const n = optionalNote(rawNote);
   if ('ok' in n) return n;
@@ -210,6 +251,8 @@ export async function approveNameRequest(deps: Deps, admin: SessionUser, id: num
       const [req] = await tx.select().from(nameRequests).where(eq(nameRequests.id, id)).for('update');
       if (!req) return NOT_FOUND;
       if (req.status !== 'open') return DECIDED;
+      // The name policy again, as a claim would run it (the owner's overrides may have changed since the request);
+      // only the request-only verdict is waived, since approving it is the point.
       const verdict = classifyName(req.name, buildOverrides(await tx.select().from(reservedNames)));
       if (verdict.kind === 'blocked' || verdict.kind === 'invalid') return err(409, `This name can't be given out any more: ${verdict.message}`);
       const [u] = await tx.select().from(users).where(eq(users.id, req.userId)).for('update');
@@ -234,10 +277,12 @@ export async function approveNameRequest(deps: Deps, admin: SessionUser, id: num
     throw e;
   }
   if (!out.ok) return out;
+  // One mail: the decision and the pointing clock.
   await notifyUser(deps, out.email, podReserved(out.name, out.reservedUntil, { approved: true, note: n.note ?? undefined }));
   return { ok: true, status: 'reserved', reservedUntil: out.reservedUntil };
 }
 
+/** Reject with a required note; the requester is mailed. */
 export async function rejectNameRequest(deps: Deps, admin: SessionUser, id: number, rawNote: string): Promise<AdminResult> {
   const n = requiredNote(rawNote);
   if ('ok' in n) return n;

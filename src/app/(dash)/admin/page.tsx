@@ -14,6 +14,10 @@ import s from './ops.module.css';
 export const dynamic = 'force-dynamic';
 export const generateMetadata = adminMetadata('Overview');
 
+/**
+ * Admin Overview, one screen for a daily look: what needs you (reports, requests, DNS and system problems, each with a
+ * button), three totals, and the latest requests and activity. The technical detail lives on Admin › System.
+ */
 export default async function AdminOverviewPage() {
   await requireAdminPage('/admin');
   const now = new Date();

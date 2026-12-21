@@ -70,6 +70,7 @@ describe('releasePod', () => {
     expect(row.dnsError).toBe('Simulated DNS failure');
     expect(await auditFor(db, p.name)).toHaveLength(1);
     expect(mailer.sent).toHaveLength(1);
+    // The records are not gone yet, so the mail must not say they are.
     expect(mailer.sent[0].text).not.toContain('we removed its records');
     expect(mailer.sent[0].text).toContain("We're removing its records now, and the name will be free in a few minutes.");
   });
@@ -87,6 +88,7 @@ describe('releasePod', () => {
     const { p } = await livePod(dns, { status: 'suspended' });
     expect(await releasePod(deps, p, 'dangling')).toBe('skipped');
     const { p: q } = await livePod(dns);
+    // The owner edited the pod meanwhile (status pending): the stale read must not release it.
     await db.update(pods).set({ status: 'pending' }).where(eq(pods.id, q.id));
     expect(await releasePod(deps, q, 'dangling')).toBe('skipped');
     expect((await podById(db, p.id)).status).toBe('suspended');
@@ -131,6 +133,7 @@ describe('suspendForSafeBrowsing', () => {
     const admin = mailer.sent.find((m) => m.to === 'owner-admin@example.org')!;
     expect(admin.subject).toBe(`Safe Browsing suspended ${p.name}.podu.dev`);
     expect(admin.text).toContain('evil.example.com');
+    // The public lookup shows the takedown, by Podu.
     const pub = (await getPublicPod(deps, p.name))!;
     expect(pub.status).toBe('taken-down');
     expect(pub.history.at(-1)).toMatchObject({ action: 'taken-down', by: 'Podu' });

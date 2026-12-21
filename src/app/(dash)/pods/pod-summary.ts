@@ -2,14 +2,24 @@ import type { PodState } from '@/lib/pods/lifecycle';
 import type { MyPod } from '@/lib/pods/queries';
 import { claimedOn, HOST_LABEL } from './[name]/_components/pod-view';
 
+/**
+ * One My Pods row, built on the server (texts use the server's clock, so the client renders without a hydration
+ * mismatch). Only what the list shows: never the raw records, the DNS error or the scan JSON.
+ */
 export type PodSummary = {
   name: string;
   state: PodState;
+  /** ISO time of the claim (for sorting). */
   createdAt: string;
+  /** "12 Nov 2026". */
   claimed: string;
+  /** Where the pod points, or null while it isn't pointed (reserved, or taken down before pointing). */
   pointsAt: { type: 'CNAME' | 'A' | 'NS'; value: string; host: string } | null;
+  /** Reserved pods: the date the pointing clock runs out ("6 Dec 2026"). */
   reserveBy: string | null;
+  /** "1 CNAME · 1 TXT", or "None yet". */
   records: string;
+  /** The last live check: when ("4 min ago") and what it found ("Reachable"); null when never checked. */
   lastCheck: { ago: string; result: string } | null;
 };
 
@@ -17,6 +27,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
+/** A past time in words, relative to `now`: "just now", "4 min ago", "3 h ago", "1 day ago", "5 days ago". */
 export function agoText(iso: string, now: Date): string {
   const ms = now.getTime() - new Date(iso).getTime();
   if (!(ms >= MIN)) return 'just now';

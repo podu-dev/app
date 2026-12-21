@@ -5,6 +5,10 @@ import { MAX_MX_RECORDS, NS_MAX, NS_MIN, TXT_VALUE_MAX } from '@/lib/pods/valida
 import { MAX_OPEN_NAME_REQUESTS, REQUEST_REASON_MAX, REQUEST_REASON_MIN } from '@/lib/requests/constants';
 import { PROVIDER_MAX, PROVIDER_MIN } from '@/lib/requests/mx-rules';
 
+/**
+ * The limits table on /rules. Every number comes from the constant the code enforces, so the table can't drift from
+ * the code. Text uses the policy markup: [text](url) is a link.
+ */
 export type LimitRow = { what: string; limit: string };
 
 export const LIMIT_ROWS: readonly LimitRow[] = [
@@ -36,6 +40,7 @@ export const LIMIT_ROWS: readonly LimitRow[] = [
   { what: 'Open requests', limit: `One per pod at a time, and up to ${MAX_OPEN_NAME_REQUESTS} open name requests per account.` },
 ];
 
+/** Every number the table may show: the constants above. A test checks no other number slips in. */
 export const LIMIT_NUMBERS: readonly number[] = [
   LIMITS.podsPerUser,
   LIMITS.earlyAccessPods,
@@ -61,6 +66,7 @@ export const LIMIT_NUMBERS: readonly number[] = [
   MAX_OPEN_NAME_REQUESTS,
 ];
 
+/** What a person checks on an NS or email request. Same markup as above. */
 export type RequestChecklist = { id: 'ns' | 'mx'; title: string; accepted: readonly string[]; refused: readonly string[]; after: string };
 
 export const REQUEST_CHECKLISTS: readonly RequestChecklist[] = [
@@ -101,5 +107,6 @@ export const REQUEST_CHECKLISTS: readonly RequestChecklist[] = [
   },
 ];
 
+/** Who decides, shown once above both checklists. */
 export const REQUEST_REVIEW =
   'A person at Podu checks every request by hand. Requests are approved unless the pod name is tied to a well-known brand or trademark. Your pod keeps its records while you wait, and we email you the decision, with a note when there is one.';

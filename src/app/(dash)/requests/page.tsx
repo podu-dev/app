@@ -65,6 +65,11 @@ const newRequest = (
   </Link>
 );
 
+/**
+ * Requests: the user's NS, email (MX) and name requests in one
+ * table, newest first: open ones, and decided ones for 30 days with the admin's note. Status tabs and a type filter in
+ * the URL. Signed in only.
+ */
 export default async function RequestsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
   const user = await requireUser(pathWithQuery('/requests', params));

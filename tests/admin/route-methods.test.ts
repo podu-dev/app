@@ -5,12 +5,19 @@ import { createTestDb } from '../helpers/db';
 import { ensureAdmin } from '../helpers/admins';
 import { ADMIN } from './helpers';
 
+/**
+ * An admin route answered a non-admin's GET with Next's 405 (and OPTIONS with 204 +
+ * Allow), which tells outsiders the route exists. Every admin route now answers every method with the same 404 for
+ * anyone who isn't an admin; an admin gets 405 for a method the route doesn't use.
+ */
+
 const h = vi.hoisted(() => ({ session: null as null | { user: { id: number; login: string } }, deps: {} as unknown }));
 vi.mock('@/auth', () => ({ auth: async () => (await import('../helpers/session')).withSignIn(h.session) }));
 vi.mock('@/lib/deps', () => ({ getDeps: () => h.deps }));
 
 const ROOT = 'src/app/api/admin';
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const;
+/** The methods a route really uses, when not POST alone. */
 const USED: Record<string, readonly string[]> = {
   'mail/callback/route.ts': ['GET'],
   'announcements/[id]/route.ts': ['PATCH', 'DELETE'],

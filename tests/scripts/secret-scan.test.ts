@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { scanSecrets } from '../../scripts/lib/secret-scan.mjs';
 
+/** Secret-looking samples, assembled at run time so this file holds none of them whole. */
 const k = (...parts: string[]) => parts.join('');
+/** 40 characters that pass the randomness test (upper, lower, digits, high entropy). */
 const RANDOM = k('Zx9Qw3Er7T', 'y1Ui5Op8As', '2Df4Gh6Jk0', 'Lm7Nb4Vc1X');
 const kinds = (path: string, line: string) => scanSecrets(path, line).map((f) => f.kind);
 

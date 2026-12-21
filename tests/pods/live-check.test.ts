@@ -6,6 +6,7 @@ const NOW = new Date('2026-11-23T10:00:00.000Z');
 const dohAnswer = (type: number) => new Response(JSON.stringify({ Status: 0, Answer: [{ type }] }), { status: 200 });
 const noAnswer = () => new Response(JSON.stringify({ Status: 3 }), { status: 200 });
 
+/** A fake network: DoH answers from `dns` (by query type), HEAD from `http` (by scheme). Records each URL asked. */
 function net(o: { dns?: Record<string, number | null>; http?: Record<string, 'ok' | 'fail'> }) {
   const asked: string[] = [];
   const f = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -23,6 +24,7 @@ function net(o: { dns?: Record<string, number | null>; http?: Record<string, 'ok
   return { f: f as unknown as typeof fetch, asked };
 }
 
+/** A network that never answers until the request is aborted. */
 const hanging = (() =>
   vi.fn(
     (_: unknown, init?: RequestInit) =>
@@ -83,6 +85,7 @@ describe('probe (shared with the scan cron)', () => {
     expect(await probe('x.podu.dev', hanging(), 30)).toEqual({ reaches: false, https: false, httpsProblem: 'timeout' });
   });
 
+  /** fetch as Node's undici fails: TypeError('fetch failed') with the socket or TLS error as `cause` (sometimes nested). */
   const failing = (cause: unknown, http: 'ok' | 'fail' = 'ok') =>
     vi.fn(async (input: string | URL | Request) => {
       if (String(input).startsWith('https://')) throw new TypeError('fetch failed', { cause });

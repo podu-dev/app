@@ -28,6 +28,7 @@ export const metadata: Metadata = { title: 'Account and data', robots: { index: 
 
 const plural = (n: number) => (n === 1 ? 'pod' : 'pods');
 
+/** Every sign-in linked to the account, oldest first: the provider's mark and the login there. */
 function SignIns({ p }: { p: AccountProfile }) {
   if (p.providers.length === 0) return <>None linked</>;
   return (
@@ -41,6 +42,7 @@ function SignIns({ p }: { p: AccountProfile }) {
   );
 }
 
+/** The account at a glance: who you are, how you sign in, the email we use and since when. */
 function identity(p: AccountProfile) {
   return [
     { key: 'login', label: 'Username', value: `@${p.login}` },
@@ -50,7 +52,9 @@ function identity(p: AccountProfile) {
   ];
 }
 
+/** The rest, under More details: the account id, the sign-in account's age, the last sign-in. */
 function identityMore(p: AccountProfile, now: Date) {
+  // The account date is the first sign-in account's (the one that made the Podu account).
   const first = p.providers[0]?.provider;
   return [
     { key: 'id', label: 'Account id', value: String(p.id) },
@@ -59,6 +63,11 @@ function identityMore(p: AccountProfile, now: Date) {
   ];
 }
 
+/**
+ * Account and data: the account and its linked sign-ins, the pod limit with every pod and its countdown,
+ * the notification settings, what Podu keeps, and deleting the account. Signed in only; the user's own data only, never
+ * an admin's reason.
+ */
 export default async function AccountPage() {
   const user = await requireUser('/account');
   const deps = getDeps();

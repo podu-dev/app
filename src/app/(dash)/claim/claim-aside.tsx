@@ -4,6 +4,10 @@ import s from './claim.module.css';
 
 const plural = (n: number) => (n === 1 ? 'pod' : 'pods');
 
+/**
+ * The Claim page's side column: how claiming works and the name rules. Static text, so a server component: the page
+ * passes it to the client ClaimForm as `aside`, and only the form itself hydrates (Lighthouse 2026-11-23).
+ */
 export function ClaimAside({ limit, siteUrl }: { limit: number; siteUrl: string }) {
   return (
     <>

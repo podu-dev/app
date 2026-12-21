@@ -1,3 +1,7 @@
+/**
+ * Browser calls to Podu's own JSON routes. A failure carries the API's own message, or a plain retry message when there
+ * is none; the parsed body comes back either way (a name request's v2 challenge rides on a 400).
+ */
 export type ApiReply = { ok: boolean; status: number; error: string | null; body: Record<string, unknown> };
 
 export const GENERIC_ERROR = 'Something went wrong. Please try again.';

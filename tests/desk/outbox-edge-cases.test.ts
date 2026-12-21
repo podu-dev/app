@@ -11,6 +11,7 @@ import { deskConfig, deskStatus, drainOutbox, sendOne } from '@/lib/desk/outbox'
 import type { Deps } from '@/lib/pods/service';
 import { DESK_SECRET, DESK_URL, FakeDesk } from './fake-desk';
 
+// Outbox edge cases: give-up clock, adminUrl origin, admin mail volume, control characters in reports.
 const NOW = new Date('2027-03-01T12:00:00.000Z');
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -75,9 +76,11 @@ describe('give-up counts from the first delivery attempt', () => {
   it('needs both 3 days since the first try and at least 3 attempts', async () => {
     desk.reply({ status: 503 });
     const rep = await report();
+    // Second attempt 3 days later: only 2 attempts, kept.
     clock = new Date(NOW.getTime() + 3 * DAY + MIN);
     expect(await drainOutbox(deps)).toMatchObject({ gaveUp: 0, retried: 1 });
     expect((await rowOf(rep.id)).gaveUpAt).toBeNull();
+    // Third attempt: gives up.
     clock = new Date(clock.getTime() + 10 * MIN);
     expect(await drainOutbox(deps)).toMatchObject({ gaveUp: 1 });
     expect(await rowOf(rep.id)).toMatchObject({ attempts: 3, lastError: 'http_503' });

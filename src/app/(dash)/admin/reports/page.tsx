@@ -33,12 +33,14 @@ const href = (q: ReportQuery, over: Partial<ReportQuery> = {}) => {
   });
 };
 
+/** A sort link: the current column flips direction; another column starts descending for time, ascending for names. */
 function sortProps(q: ReportQuery, col: ReportSort): { direction?: SortDirection; href: string } {
   const on = q.sort === col;
   const next = on ? (q.dir === 'asc' ? 'desc' : 'asc') : col === 'pod' ? 'asc' : 'desc';
   return { direction: on ? (q.dir === 'asc' ? 'ascending' : 'descending') : undefined, href: href(q, { sort: col, dir: next, page: 1 }) };
 }
 
+/** Admin › Reports: every abuse report by status, sortable and paged. Decisions are made on each report's page. */
 export default async function AdminReportsPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   await requireAdminPage(pathWithQuery('/admin/reports', sp));

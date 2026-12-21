@@ -22,6 +22,7 @@ const TEXT: Record<PodStatus, string> = {
   deleting: 'var(--muted)',
 };
 
+// The word is always visible; the dot colour is never the only cue.
 export function StatusChip({ status }: { status: PodStatus }) {
   return (
     <span

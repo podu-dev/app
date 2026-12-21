@@ -37,6 +37,7 @@ describe('GET /api/health', () => {
     expect(r.status).toBe(503);
     expect(r.headers.get('cache-control')).toBe('no-store');
     expect(await r.text()).toBe('{"ok":false}');
+    // Logged: the class and code only, never the message.
     expect(JSON.stringify(spy.mock.calls)).not.toContain('pw@');
     expect(JSON.stringify(spy.mock.calls)).toContain('ECONNREFUSED');
     spy.mockRestore();

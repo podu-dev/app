@@ -1,3 +1,9 @@
+/**
+ * A pod's Activity on its page: its audit rows in plain words, newest first. Only rows from this pod's lifetime (a
+ * released name can be claimed again; the old owner's rows stay hidden). The actor is masked: the owner is "You",
+ * automatic jobs "Podu", admin decisions "Podu admin". Another user's login is never shown, and neither are admin notes
+ * or raw provider errors: each line is built from a fixed set of words and the pod's own record values.
+ */
 import { and, desc, eq, gte, inArray } from 'drizzle-orm';
 import { auditLog } from '@/db/schema';
 import type { Db } from '@/db/client';
@@ -7,6 +13,7 @@ export type ActivityActor = 'You' | 'Podu' | 'Podu admin';
 export type ActivityItem = { id: number; at: string; actor: ActivityActor; text: string };
 export type ActivityRow = { id: number; userId: number | null; actor: string; action: string; before: unknown; after: unknown; createdAt: Date };
 
+// Written by the owner (claim, edits, delete, requests, shared values). Shown only when the row's user is the owner.
 const OWNER_ACTIONS = new Set([
   'claim',
   'update',
@@ -21,6 +28,7 @@ const OWNER_ACTIONS = new Set([
   'shared_txt_add_failed',
   'shared_txt_remove',
 ]);
+// Written only through the admin routes (requireAdmin): any user id on them is an admin.
 const ADMIN_ACTIONS = new Set([
   'takedown',
   'restore',
@@ -35,6 +43,7 @@ const ADMIN_ACTIONS = new Set([
   'ns_reject',
   'name_approve',
 ]);
+// Written by the crons with actor 'system'.
 const SYSTEM_ACTIONS = new Set(['reserve_reminder', 'release', 'takedown', 'shared_txt_expire']);
 const SHOWN = [...new Set([...OWNER_ACTIONS, ...ADMIN_ACTIONS, ...SYSTEM_ACTIONS])];
 
@@ -44,6 +53,7 @@ const SHARED_LABEL = /^_[a-z0-9-]{1,61}$/;
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
+/** Where a stored record set points: its CNAME, its A addresses, or "its own nameservers". Null when it doesn't. */
 function targetOf(records: unknown): string | null {
   const at = obj(obj(records)['@']);
   const cname = str(at.CNAME);
@@ -102,6 +112,7 @@ function textOf(r: ActivityRow): string | null {
       return 'Release stopped: it was taken down.';
     case 'reserve_reminder': {
       const n = typeof after.daysLeft === 'number' ? after.daysLeft : null;
+      // The reminder's own words ("1 day left", "7 days left"), as in the email: n is which reminder, not the clock now.
       if (n === null) return 'Reminder emailed.';
       return `Reminder emailed: ${n <= 0 ? 'last day' : n === 1 ? '1 day left' : `${n} days left`} to point it.`;
     }
@@ -152,18 +163,21 @@ function actorOf(r: ActivityRow, ownerId: number): ActivityActor | null {
   return OWNER_ACTIONS.has(r.action) && r.userId === ownerId ? 'You' : null;
 }
 
+/** One audit row as an Activity line, or null when it isn't shown (unknown action, or another user's own row). */
 export function describeActivity(r: ActivityRow, ownerId: number): ActivityItem | null {
   const actor = actorOf(r, ownerId);
   const text = actor && textOf(r);
   return actor && text ? { id: r.id, at: r.createdAt.toISOString(), actor, text } : null;
 }
 
+/** The pod's Activity, newest first, at most ACTIVITY_LIMIT lines, from its own lifetime only (created_at onwards). */
 export async function listPodActivity(deps: { db: Db }, pod: { name: string; userId: number; createdAt: Date }): Promise<ActivityItem[]> {
   const rows = await deps.db
     .select({ id: auditLog.id, userId: auditLog.userId, actor: auditLog.actor, action: auditLog.action, before: auditLog.before, after: auditLog.after, createdAt: auditLog.createdAt })
     .from(auditLog)
     .where(and(eq(auditLog.podName, pod.name), gte(auditLog.createdAt, pod.createdAt), inArray(auditLog.action, SHOWN)))
     .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+    // Hidden rows (another user's) are rare; read a little more than the cap so they don't shorten the list.
     .limit(ACTIVITY_LIMIT * 2);
   return rows.flatMap((r) => describeActivity(r, pod.userId) ?? []).slice(0, ACTIVITY_LIMIT);
 }

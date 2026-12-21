@@ -20,6 +20,7 @@ type Row = typeof auditLog.$inferInsert;
 const takedown = (createdAt: Date, after: unknown, podName = 'somepod'): Row => ({ actor: '@admin', action: 'takedown', podName, before: { host: 'x' }, after, createdAt });
 const release = (createdAt: Date, before: unknown, podName = 'otherpod'): Row => ({ actor: 'system', action: 'release', podName, before, after: null, createdAt });
 
+/** A mix across three months: old rows (past retention) and recent ones, every reason shape, plus unrelated actions. */
 async function seed() {
   await db.insert(auditLog).values([
     takedown(daysAgo(70), { reason: 'report', note: 'phishing page', report: 4 }),
@@ -136,10 +137,12 @@ describe('prune folds the takedown and release rows it deletes', () => {
     await seed();
     expect(await readCounts(db, NOW)).toEqual(EXPECTED);
     const counts = await prune(deps);
+    // 9 takedown/release rows and the scan and delete rows are past 30 days.
     expect(counts.auditLog).toBe(11);
     expect(await readCounts(db, NOW)).toEqual(EXPECTED);
     expect((await prune(deps)).auditLog).toBe(0);
     expect(await readCounts(db, NOW)).toEqual(EXPECTED);
+    // The stored rows are only the pruned events; the recent ones are still counted from the log.
     expect(await db.select({ n: sql<number>`sum(${transparencyCounts.count})::int` }).from(transparencyCounts)).toEqual([{ n: 9 }]);
   });
 
@@ -176,6 +179,7 @@ describe('prune folds the takedown and release rows it deletes', () => {
 
   it('a delete that fails at commit rolls back the fold: no double count on retry', async () => {
     await seed();
+    // A deferred check runs at commit, after the fold has written: the whole batch must roll back.
     await db.execute(sql`create function fail_delete() returns trigger language plpgsql as $$ begin raise exception 'delete refused'; end $$`);
     await db.execute(sql`create constraint trigger fail_delete after delete on audit_log deferrable initially deferred for each row execute function fail_delete()`);
     await expect(prune(deps)).rejects.toThrow();

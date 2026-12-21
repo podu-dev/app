@@ -4,11 +4,18 @@ export type Result = { ok: true } | { ok: false; error: string };
 const OK: Result = { ok: true };
 const fail = (error: string): Result => ({ ok: false, error });
 
+/** Lower case, trimmed, no trailing dot: the one stored form of a host name. */
 export const canonicalHost = (v: string) => v.trim().toLowerCase().replace(/\.$/, '');
 
 const LABEL_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+/** A label that may also start with one underscore (a DNS name, not a host name: `x._domainkey.example.com`); 63 characters at most, underscore included. */
 const UNDERSCORE_LABEL_RE = /^(?=.{1,63}$)_?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
+/**
+ * A host name outside podu.dev. `underscoreLabels` also accepts labels that start with "_" (never the last one), for
+ * DKIM keys published as a CNAME: Microsoft 365 targets look like `selector1-<domain>._domainkey.<tenant>.<x>-v1.dkim.mail.microsoft`
+ * (https://learn.microsoft.com/en-us/defender-office-365/email-authentication-dkim-configure).
+ */
 export function validateHostname(input: string, opts: { underscoreLabels?: boolean } = {}): Result {
   const h = input.trim().toLowerCase().replace(/\.$/, '');
   if (!h || h.length > 253) return fail('Enter a host name like cname.vercel-dns.com.');
@@ -21,8 +28,10 @@ export function validateHostname(input: string, opts: { underscoreLabels?: boole
   return OK;
 }
 
+/** Podu creates IPv4 (A) records only, never IPv6 ones. */
 export const IPV4_ONLY = 'Podu supports IPv4 only. Use an A record (IPv4) or a CNAME.';
 
+/** True for anything that reads as an IPv6 address (zone ids included), so it gets the IPv4-only message. */
 export const looksIpv6 = (v: string): boolean => v.includes(':') && ipaddr.IPv6.isValid(v);
 
 export function validatePublicIp(ip: string): Result {
@@ -35,11 +44,20 @@ export function validatePublicIp(ip: string): Result {
 
 export type MxEntry = { priority: number; host: string };
 
+/** An approved email request adds 1 to this many mail servers (MX records). */
 export const MAX_MX_RECORDS = 5;
+/** Own nameservers: from NS_MIN to NS_MAX distinct host names. */
 export const NS_MIN = 2;
 export const NS_MAX = 6;
+/**
+ * One TXT value: 1 to this many printable ASCII characters. Longer than one 255-octet DNS character-string
+ * (RFC 1035 §3.3, https://www.rfc-editor.org/rfc/rfc1035.txt) so a DKIM key fits: the Azure provider splits a value into
+ * 255-character strings, which resolvers join (RFC 7208 §3.3). Spaceship takes one string of up to 65535 characters
+ * (TxtResourceRecordCreateOrUpdateItem.value, https://docs.spaceship.dev/).
+ */
 export const TXT_VALUE_MAX = 2048;
 
+/** 1–MAX_MX_RECORDS mail servers on the pod name: whole-number priority 0–65535, a distinct host name (never an IP, never podu.dev). */
 export function validateMx(list: MxEntry[]): Result {
   if (list.length < 1 || list.length > MAX_MX_RECORDS) return fail(`Add 1 to ${MAX_MX_RECORDS} MX records.`);
   for (const { priority, host } of list) {
@@ -56,6 +74,7 @@ export function validateMx(list: MxEntry[]): Result {
 
 export function validateTxtValue(v: string): Result {
   if (!v || v.length > TXT_VALUE_MAX) return fail(`A TXT value must be 1–${TXT_VALUE_MAX} characters.`);
+  // Printable ASCII only (0x20-0x7E): no control characters, no Unicode that DNS tools render differently.
   if (!/^[\x20-\x7e]+$/.test(v)) return fail('A TXT value can use only printable ASCII characters (letters, digits, spaces and symbols like = . - _ :).');
   return OK;
 }

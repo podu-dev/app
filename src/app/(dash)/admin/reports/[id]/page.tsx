@@ -70,6 +70,7 @@ function DeskTable({ rows, now }: { rows: DeskRow[]; now: Date }) {
   );
 }
 
+/** One abuse report: the report, the pod as it is now, Podu Desk delivery, and the decision. */
 export default async function AdminReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: raw } = await params;
   await requireAdminPage(`/admin/reports/${encodeURIComponent(raw)}`);

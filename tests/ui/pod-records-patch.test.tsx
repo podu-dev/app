@@ -11,6 +11,7 @@ const { pod: basePod, renderPod, section, targetInput } = await import('./pod-pa
 const reply = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
 const MX = [{ priority: 10, host: 'mx.example.com' }];
+// "@" TXT + SPF + DMARC + 2 DKIM (one CNAME) + _x
 const FULL: PodRecords = {
   '@': { A: ['8.8.8.8'], MX, TXT: ['google-site-verification=abc', 'v=spf1 include:example.com ~all'] },
   _atproto: { TXT: ['did=did:plc:abc'] },
@@ -43,7 +44,7 @@ describe('every PATCH path keeps every record kind', () => {
   it('removing the plain "@" TXT by its row keeps SPF and everything else', async () => {
     show(pod());
     click('Remove TXT alice: google-site-verification=abc');
-    click('Remove record');
+    click('Remove record'); // a live record: confirm first
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
     const b = buildEditRecords(sent(), MX);
     expect(b).toEqual({ ok: true, records: { ...FULL, '@': { A: ['8.8.8.8'], MX, TXT: ['v=spf1 include:example.com ~all'] } } });

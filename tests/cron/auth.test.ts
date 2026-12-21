@@ -6,6 +6,7 @@ import { createTestDb } from '../helpers/db';
 
 const h = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('@/auth', () => ({ auth: async () => null }));
+// cronRoute writes its bookkeeping through getDeps().db: a PGlite database here, never a real one.
 vi.mock('@/lib/deps', () => ({ getDeps: () => ({ db: h.db }) }));
 import { cronAuthorized, cronRoute } from '@/lib/cron/auth';
 

@@ -12,6 +12,11 @@ import type { RequestFormProps } from './mx-form';
 import { parseNsLines } from './parse';
 import s from './new-request.module.css';
 
+/**
+ * New request › Nameservers (NS): a pod, 2–6 nameservers and a reason, checked here with the API's rules and messages,
+ * then POST /api/ns-requests (which also checks each nameserver resolves). Delegation replaces every other record, so
+ * the warning comes first.
+ */
 export function NsRequestForm({ pods, initialPod, availability, adminTest }: RequestFormProps) {
   const router = useRouter();
   const [pod, setPod] = useState(pods.includes(initialPod) ? initialPod : (pods[0] ?? ''));

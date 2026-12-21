@@ -6,6 +6,11 @@ import { Switch } from '@/components/ui/switch';
 import { sendJson } from '@/lib/client-api';
 import s from './account.module.css';
 
+/**
+ * Account › Notifications: health alerts (a pod not reaching its site) can be turned off; reminders
+ * before a release and decisions on requests and reports always go, so their switches are on and can't be changed. The
+ * switch shows the new value at once and goes back if the save fails.
+ */
 export function NotificationSettings({ initialHealth, email }: { initialHealth: boolean; email: string | null }) {
   const [health, setHealth] = useState(initialHealth);
   const [busy, setBusy] = useState(false);

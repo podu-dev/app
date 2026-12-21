@@ -8,17 +8,27 @@ import { removePodSharedTxt } from '@/lib/pods/shared-sync';
 import { dropDdnsToken } from '@/lib/pods/ddns-token';
 import { clockOf, logFailure, ownerEmail, type PodRow } from './common';
 
+/** unpointed: a reserved pod whose pointing clock ran out (src/lib/cron/reserve.ts). */
 export type ReleaseReason = 'dangling' | 'inactive' | 'unpointed';
+/** released: DNS and row gone. deferred: DNS failed, the row waits as `deleting` for the sync. skipped: not released. */
 export type ReleaseOutcome = 'released' | 'deferred' | 'skipped';
 
 const LOCKED = ['suspended', 'deleting'];
 const ABUSE = 'abuse@podu.dev';
 const SB_REASON = 'Google Safe Browsing flagged where this pod points.';
 
+/**
+ * Release: DNS records deleted (journal), pod row deleted, audit `release` (actor system), owner mailed.
+ * The pod is first moved to `deleting` together with its audit row, and only if it still has the status the caller
+ * read: an owner's edit or a takedown in between wins, and a suspended pod is never released. A DNS failure leaves
+ * the `deleting` row (with dns_error) for the sync to finish. An `unpointed` release also needs the clock still run out
+ * (a fresh clock given meanwhile wins), and a reserved pod with nothing in DNS costs no provider call.
+ */
 export async function releasePod(deps: Deps, pod: PodRow, reason: ReleaseReason): Promise<ReleaseOutcome> {
   if (LOCKED.includes(pod.status)) return 'skipped';
   const now = clockOf(deps);
   const claimed = await deps.db.transaction(async (tx) => {
+    // Locked first: the records and dns_error as they were decide whether anything is in DNS.
     const [row] = await tx
       .select({ records: pods.records, dnsError: pods.dnsError })
       .from(pods)
@@ -48,8 +58,15 @@ export async function releasePod(deps: Deps, pod: PodRow, reason: ReleaseReason)
   return outcome;
 }
 
+/**
+ * A Safe Browsing match suspends the pod at once (the takedown flow, actor system). The status change
+ * and its audit row are one transaction and never touch a suspended or deleting pod. DNS removal is best effort: on
+ * Spaceship the journal keeps any leftover, which the sync deletes. Mails the owner (reply-to abuse@) and the admin.
+ * Returns false when the pod was already suspended or deleting.
+ */
 export async function suspendForSafeBrowsing(deps: Deps, pod: PodRow, target: string, lastScan?: LastScan): Promise<boolean> {
   const now = clockOf(deps);
+  // The public history only shows takedowns dated within the pod's lifetime.
   const at = now.getTime() < pod.createdAt.getTime() ? pod.createdAt : now;
   const done = await deps.db.transaction(async (tx) => {
     const [row] = await tx

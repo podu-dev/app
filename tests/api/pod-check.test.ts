@@ -46,6 +46,7 @@ beforeAll(async () => {
 beforeEach(() => {
   h.session = null;
   delete process.env.AUTH_URL;
+  // DoH says the name resolves; the site answers over HTTPS.
   net = vi.fn(async (input: string | URL | Request) => {
     const url = String(input);
     if (url.startsWith('https://cloudflare-dns.com/')) return new Response(JSON.stringify({ Status: 0, Answer: [{ type: 1 }] }));

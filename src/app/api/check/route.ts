@@ -4,6 +4,7 @@ import { wwwApi } from '@/lib/api/www';
 
 export const dynamic = 'force-dynamic';
 
+// 60 per minute and 600 per hour per IP, plus a 10-second burst window.
 const CHECK_LIMIT: Limit = {
   bucket: 'check',
   windows: [
@@ -14,6 +15,11 @@ const CHECK_LIMIT: Limit = {
   error: 'Too many checks. Wait a minute and try again.',
 };
 
+/**
+ * POST /api/check { name, token }: the www name checker (www only; the dashboard's Claim form uses /api/claim/check).
+ * Origin, limits, Turnstile and errors: src/lib/api/www.ts. The name is cut to 100 characters as before; the answer
+ * is the NameCheck: 200 { status: 'free' } or { status: 'taken' | 'request' | 'reserved' | 'invalid', message }.
+ */
 const api = wwwApi<string>({
   action: 'check',
   limit: CHECK_LIMIT,

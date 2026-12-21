@@ -16,6 +16,7 @@ import NotFound, { metadata } from '@/app/not-found';
 import { dashOrigin } from '@/lib/origins';
 
 const page = async () => new DOMParser().parseFromString(renderToStaticMarkup(await NotFound()), 'text/html');
+/** Links in the page body (the slim header's wordmark link to / is checked on its own). */
 const links = (d: Document) => [...d.querySelectorAll('main a')].map((a) => ({ text: a.textContent, href: a.getAttribute('href') }));
 
 beforeEach(() => {
@@ -120,7 +121,7 @@ describe('branded 404', () => {
 
   describe('the two-factor hint', () => {
     const SECRET = 'test-secret-'.repeat(4);
-    const owner = { id: 100000001, login: 'owner' };
+    const owner = { id: 108043975, login: 'owner' };
     const ownerHint = () => hintValue({ provider: 'github', providerAccountId: String(owner.id) }, SECRET);
     beforeEach(() => vi.stubEnv('AUTH_SECRET', SECRET));
 

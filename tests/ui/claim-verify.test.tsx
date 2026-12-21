@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+// The claim form asks for the name only since the reserved lifecycle: the host picker and TXT helper
+// tests that rendered it are gone (pointing moved to the pod page). These check the host and verification data that
+// the pointing UI and the guides still share.
 import { CLAIM_HOSTS } from '@/app/(dash)/pods/[name]/_components/hosts';
 import { guideBySlug } from '@/content/site/guides/hosts';
 import { HOSTS } from '@/content/site/home/hosts';
@@ -28,6 +31,7 @@ describe('claim host presets', () => {
       expect(guideBySlug(h.guide!)?.group).toBe('hosting');
       expect(h.placeholder && h.hint && h.next).toBeTruthy();
     }
+    // Every home page host is on the claim page too, linking to the same guide.
     for (const home of HOSTS) expect(CLAIM_HOSTS.some((h) => h.guide === home.guide)).toBe(true);
   });
 
@@ -68,6 +72,7 @@ describe('Vercel preset', () => {
 });
 
 describe('host verification TXT', () => {
+  // The names, value shapes and guide matches of the presets are in tests/pods/txt-presets.test.ts.
   it('each host that asks for a TXT record names a TXT preset', () => {
     const asks = CLAIM_HOSTS.filter((h) => h.verify).map((h) => [h.id, h.verify]);
     expect(asks).toEqual([

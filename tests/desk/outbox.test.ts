@@ -95,6 +95,7 @@ describe('new report → desk', () => {
       adminUrl: `https://dash.podu.dev/admin/reports/${rep.id}`,
     });
     const row = await rowOf(rep.id);
+    // The stored body plus the adminUrl built at send time; the raw body is its one JSON.stringify.
     expect(row.body).not.toHaveProperty('adminUrl');
     expect(c.body).toBe(JSON.stringify({ ...row.body, adminUrl: `https://dash.podu.dev/admin/reports/${rep.id}` }));
     expect(row).toMatchObject({ kind: 'report', attempts: 1, sentAt: NOW, gaveUpAt: null, lastError: null });
@@ -144,6 +145,7 @@ describe('failures and backoff', () => {
       [{ status: 500 }, 'http_500', 60],
     ];
     for (const [reply, code, minutes] of steps) {
+      // Not due yet: nothing is sent.
       clock = new Date(row.nextAttemptAt.getTime() - 1000);
       expect(await drain()).toMatchObject({ sent: 0, retried: 0, pending: 1 });
       clock = row.nextAttemptAt;
@@ -183,6 +185,7 @@ describe('failures and backoff', () => {
     expect(mailer.sent[0].text).toContain('bad-pod');
     expect(mailer.sent[0].text).toContain('http_400');
     expect(mailer.sent[0].text).not.toContain(DESK_SECRET);
+    // Later runs neither resend it nor mail again.
     clock = at(DAY);
     expect(await drain()).toMatchObject({ sent: 0, retried: 0, gaveUp: 0, pending: 0 });
     expect(desk.calls).toHaveLength(1);
@@ -210,6 +213,7 @@ describe('failures and backoff', () => {
     clock = at(DAY + MIN);
     await drain();
     expect(mailer.sent).toHaveLength(2);
+    // A fixed secret: delivered.
     desk.reply({ status: 201 });
     clock = at(DAY + 2 * 60 * MIN);
     expect(await drain()).toMatchObject({ sent: 2, pending: 0 });
@@ -241,6 +245,7 @@ describe('failures and backoff', () => {
     expect(await drain()).toEqual({ sent: 0, retried: 0, gaveUp: 0, pending: 1, notConfigured: true });
     expect(desk.calls).toHaveLength(0);
     expect((await rowOf(rep.id)).gaveUpAt).toBeNull();
+    // Configured later: delivered (one try first, never an immediate give-up).
     vi.stubEnv('PODU_DESK_INTAKE_SECRET', DESK_SECRET);
     expect(await drain()).toMatchObject({ sent: 1, pending: 0, notConfigured: false });
   });
@@ -253,6 +258,7 @@ describe('status calls', () => {
     await db.transaction((tx) => queueStatus(tx, rep.id, 'taken_down', 'Phishing confirmed.', NOW));
     const status = await rowOf(rep.id, 'status');
     expect(status.body).toEqual({ decision: 'taken_down', note: 'Phishing confirmed.' });
+    // Held: the report row is not sent yet.
     expect(await sendOne(deps, status)).toBe('held');
     clock = at(1 * MIN);
     desk.reply({ status: 503 });
@@ -270,6 +276,7 @@ describe('status calls', () => {
   it('the status body carries reportId equal to the path id, also for a row queued before the field existed', async () => {
     const rep = await report();
     const other = await report({ podName: 'pod-two' });
+    // A row as an older build stored it: no reportId in the body.
     await db.insert(deskOutbox).values({ reportId: other.id, kind: 'status', body: { decision: 'dismissed' }, nextAttemptAt: NOW, createdAt: NOW });
     await db.transaction((tx) => queueStatus(tx, rep.id, 'dismissed', undefined, NOW));
     expect(await drain()).toMatchObject({ pending: 0 });
@@ -366,6 +373,8 @@ describe('deskStatus', () => {
     expect((await deskStatus(deps)).configured).toBe(false);
   });
 
+  // Only give-ups that still need attention count: after the last successful delivery AND within the
+  // last 7 days (both, so always the fewer), and never a status row that gave up only because its report gave up.
   describe('gaveUp counts only give-ups that still need attention', () => {
     let rid = 9000;
     const row = (over: Partial<typeof deskOutbox.$inferInsert>) =>
@@ -384,6 +393,7 @@ describe('deskStatus', () => {
       expect(await gaveUp()).toBe(0);
       await row({ gaveUpAt: at(-DAY), lastError: 'timeout' });
       expect(await gaveUp()).toBe(1);
+      // Older than 7 days, even with no later delivery: not counted.
       clock = at(7 * DAY);
       expect(await gaveUp()).toBe(0);
     });

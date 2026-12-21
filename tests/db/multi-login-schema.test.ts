@@ -1,9 +1,14 @@
+/**
+ * Migration 0013: provider_accounts (with the GitHub backfill), the local user id sequence, and the admins tables with
+ * their guard trigger. The admins part must match the SQL that was applied by hand (tests/db/fixtures) and must run
+ * cleanly on a database that already has it.
+ */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
 import { createTestDbAt } from '../helpers/db';
 
-const OWNER = 100000001;
+const OWNER = 108043975;
 const BY_HAND = readFileSync('tests/db/fixtures/admins-by-hand.sql', 'utf8');
 const T0 = '2020-01-02T03:04:05.000Z';
 
@@ -15,6 +20,7 @@ const fails = async (c: PGlite, q: string) => {
   } catch (e) {
     error = e;
   }
+  // A failed statement inside an explicit transaction leaves it aborted; end it so the next test starts clean.
   await c.exec('ROLLBACK').catch(() => {});
   return error instanceof Error ? error.message : null;
 };
@@ -22,6 +28,7 @@ const addUser = (c: PGlite, id: number, login: string, lastLogin: string | null 
   c.query(`insert into users (id, login, gh_created_at, last_login_at) values ($1, $2, $3, $4)`, [id, login, T0, lastLogin]);
 const adminRows = (c: PGlite) => rows<{ provider: string; provider_account_id: string; user_id: string; note: string }>(c, 'select provider, provider_account_id, user_id::text, note from admins order by 1, 2');
 
+/** Columns, constraints, indexes, triggers, the guard function and its grants of the admin tables. */
 async function adminCatalog(c: PGlite) {
   const tables = `('admins'::regclass, 'admin_sessions'::regclass)`;
   return {
@@ -71,6 +78,7 @@ describe('migration 0013 on a database at 0012 with users and pods', () => {
     expect(await fails(c, `insert into provider_accounts (user_id, provider, provider_account_id, login, account_created_at) values (9919, 'bitbucket', '1', 'x', now())`)).toMatch(/check/);
     expect(await fails(c, `insert into provider_accounts (user_id, provider, provider_account_id, login, account_created_at) values (9919, 'gitlab', '12a', 'x', now())`)).toMatch(/check/);
     expect(await fails(c, `insert into provider_accounts (user_id, provider, provider_account_id, login, account_created_at) values (9919, 'gitlab', '${'1'.repeat(33)}', 'x', now())`)).toMatch(/check/);
+    // The same number at another provider is another account.
     await c.exec(`insert into provider_accounts (user_id, provider, provider_account_id, login, account_created_at) values (9919, 'gitlab', '583231', 'x', now())`);
     await c.exec(`delete from users where id = 9919`);
     expect(await rows(c, `select count(*)::int as n from provider_accounts where user_id = 9919`)).toEqual([{ n: 0 }]);
@@ -81,7 +89,7 @@ describe('migration 0013 on a database at 0012 with users and pods', () => {
   });
 });
 
-describe('migration 0013 seeds no admin', () => {
+describe('migration 0013 seeds the owner only where the owner user exists', () => {
   it('a fresh database (no users at all): migrates, admins empty', async () => {
     const at = await createTestDbAt(-1);
     await at.migrateRest();
@@ -89,12 +97,12 @@ describe('migration 0013 seeds no admin', () => {
     expect(await rows(at.client, 'select count(*)::int as n from provider_accounts')).toEqual([{ n: 0 }]);
   });
 
-  it('a database with users: no admin row is seeded, and the guard refuses writes afterwards', async () => {
+  it('a database with the owner user: seeded with the owner row, and the permission is off again afterwards', async () => {
     const at = await createTestDbAt(12);
     await addUser(at.client, OWNER, 'owner-login');
     await at.migrateRest();
-    expect(await adminRows(at.client)).toEqual([]);
-    expect(await fails(at.client, `insert into admins (provider, provider_account_id, user_id, note) values ('github', '${OWNER}', ${OWNER}, 'x')`)).toMatch(/only be changed by the owner/);
+    expect(await adminRows(at.client)).toEqual([{ provider: 'github', provider_account_id: String(OWNER), user_id: String(OWNER), note: 'Owner, seeded 2026-11-25' }]);
+    expect(await fails(at.client, `delete from admins`)).toMatch(/only be changed by the owner/);
   });
 });
 
@@ -137,7 +145,6 @@ describe('the admins guard trigger', () => {
     await addUser(c, OWNER, 'owner-login');
     await addUser(c, 4242, 'helper');
     await at.migrateRest();
-    await c.exec(`BEGIN; SET LOCAL podu.allow_admin_change = 'on'; INSERT INTO admins (provider, provider_account_id, user_id, note) VALUES ('github', '${OWNER}', ${OWNER}, 'Owner'); COMMIT;`);
   });
 
   it('refuses INSERT, UPDATE, DELETE and TRUNCATE without the setting', async () => {
@@ -146,9 +153,11 @@ describe('the admins guard trigger', () => {
       `update admins set note = 'changed'`,
       `delete from admins`,
       `truncate admins cascade`,
+      // A wrong value is not enough.
       `BEGIN; SET LOCAL podu.allow_admin_change = 'yes'; delete from admins; COMMIT;`,
     ])
       expect(await fails(c, q), q).toMatch(/only be changed by the owner/);
+    // Set on its own, outside a transaction block, it has no effect on the next statement.
     await c.exec(`SET LOCAL podu.allow_admin_change = 'on'`);
     expect(await fails(c, `delete from admins`)).toMatch(/only be changed by the owner/);
     expect(await adminRows(c)).toHaveLength(1);

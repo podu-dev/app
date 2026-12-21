@@ -13,7 +13,7 @@ vi.mock('@/auth', () => ({ auth: async () => h.session }));
 import { jwtCallback, signInCallback } from '@/lib/auth/config';
 import { sessionUser } from '@/lib/api/http';
 
-const OWNER_ID = 100000001;
+const OWNER_ID = 108043975;
 const GITLAB_ON = { AUTH_GITLAB_ID: 'id', AUTH_GITLAB_SECRET: 'secret' };
 let db: Db;
 const deps = () => ({ db, mailer: new RecordingMailer(), now: () => new Date('2027-03-01T00:00:00Z') });
@@ -21,6 +21,7 @@ const noEmails: FetchFn = async () => Response.json([]);
 const account = (provider: string, providerAccountId: string): Account => ({ provider, providerAccountId, type: 'oauth', access_token: 'tok' });
 const getDb = () => db;
 
+/** One whole sign-in the way Auth.js runs it: signIn, then jwt with the very same account object. */
 async function signInFlow(provider: string, profile: Record<string, unknown>, env: Record<string, string> = GITLAB_ON) {
   const acc = account(provider, String(profile.id));
   const ok = await signInCallback({ deps, fetchFn: noEmails, env }, acc, profile);
@@ -44,6 +45,7 @@ describe('the session user id always comes from the database', () => {
     expect(token?.uid).not.toBe(OWNER_ID);
     expect(Number(token?.uid)).toBeGreaterThanOrEqual(USER_LOCAL_ID_START);
     expect(token).toEqual({ uid: token?.uid, provider: 'gitlab', pid: String(OWNER_ID), login: 'fake-owner' });
+    // Nothing from the provider's default token (its `sub` is the profile id) is kept.
     expect(token).not.toHaveProperty('sub');
   });
 
@@ -55,6 +57,7 @@ describe('the session user id always comes from the database', () => {
   it('jwt at sign-in with an account signIn never resolved gives no session', async () => {
     const acc = account('github', String(OWNER_ID));
     expect(await jwtCallback(getDb, { sub: String(OWNER_ID), uid: OWNER_ID } as JWT, acc)).toBeNull();
+    // A resolved account is used once only.
     const other = account('github', String(OWNER_ID));
     expect(await signInCallback({ deps, fetchFn: noEmails, env: {} }, other, { id: OWNER_ID, login: 'owner', created_at: '2018-01-01T00:00:00Z' })).toBe(true);
     expect(await jwtCallback(getDb, {}, other)).not.toBeNull();
@@ -94,7 +97,7 @@ describe('sessions made before the sign-in account was stored', () => {
       { uid: 99999, login: 'ghost' },
       { login: 'x' },
       { uid: 'abc' },
-      { uid: OWNER_ID, provider: 'github' },
+      { uid: OWNER_ID, provider: 'github' }, // half the new fields: treated as old, still the owner GitHub row
       { uid: 6060, provider: 'github', pid: '0' },
       { uid: 6060, provider: 'evil', pid: '6060' },
     ] as JWT[]) {

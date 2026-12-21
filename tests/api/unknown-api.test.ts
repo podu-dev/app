@@ -20,6 +20,7 @@ describe('unknown /api/* paths', () => {
     const api = 'src/app/api';
     const dirs = readdirSync(api).filter((d) => statSync(join(api, d)).isDirectory());
     expect(dirs).toContain('[...rest]');
+    // Every real API area is a static folder name, so a request for it never reaches the catch-all.
     for (const d of dirs.filter((x) => x !== '[...rest]')) expect(d, d).toMatch(/^[a-z-]+$/);
     for (const real of ['auth', 'health', 'check', 'lookup', 'cron', 'pods', 'reports', 'admin']) expect(dirs).toContain(real);
   });
@@ -28,6 +29,7 @@ describe('unknown /api/* paths', () => {
     const cron = 'src/app/api/cron';
     const jobs = readdirSync(cron).filter((d) => statSync(join(cron, d)).isDirectory());
     expect(jobs).not.toContain('export');
+    // Only static job folders: nothing under /api/cron can match "export" except the /api catch-all.
     for (const d of jobs) expect(d, d).toMatch(/^[a-z-]+$/);
     for (const m of ['GET', 'POST'] as const) {
       const res = await route[m]();

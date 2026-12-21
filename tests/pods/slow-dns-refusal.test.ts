@@ -1,3 +1,7 @@
+/**
+ * A DNS refusal that comes back after a later write to the same pod has landed (an automatic update or an owner edit)
+ * never undoes that write: its records, its change time and its DNS stay.
+ */
 import { beforeAll, expect, it, vi } from 'vitest';
 vi.mock('@/lib/deps', () => ({ getDeps: () => null }));
 vi.mock('@/auth', () => ({ auth: async () => null }));
@@ -85,6 +89,7 @@ it('an owner edit refused late by DNS never undoes an owner edit that landed mea
 
   const [p] = await db.select().from(pods).where(eq(pods.name, 'slowown'));
   expect({ A: p.records['@'].A, dnsError: p.dnsError, status: p.status }).toEqual({ A: ['8.8.4.72'], dnsError: null, status: 'active' });
+  // DNS still holds the later edit: nothing was removed.
   expect(dns.sets.find((x) => x.relativeName === 'slowown' && x.type === 'A')?.values).toEqual(['8.8.4.72']);
   const trail = await db.select().from(auditLog).where(eq(auditLog.podName, 'slowown'));
   expect(trail.map((r) => r.action)).toContain('update_failed');

@@ -12,6 +12,7 @@ import { formValuesOf } from '../form-values';
 export const dynamic = 'force-dynamic';
 export const generateMetadata = adminMetadata('Edit announcement');
 
+/** Admin › Announcements › one message: the form filled in from the saved message. Unknown ids are a 404. */
 export default async function EditAnnouncementPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: raw } = await params;
   await requireAdminPage(`/admin/announcements/${encodeURIComponent(raw)}`);

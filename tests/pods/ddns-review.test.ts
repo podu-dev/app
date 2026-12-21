@@ -1,3 +1,7 @@
+/**
+ * Independent review probes for automatic IP updates: address and hostname parsing edge cases, an owner's edit racing
+ * an update, what a DNS refusal leaves behind, and two updates at once.
+ */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/deps', () => ({ getDeps: () => null }));
 vi.mock('@/auth', () => ({ auth: async () => null }));
@@ -117,6 +121,7 @@ describe('races and failures', () => {
     expect((await row(name)).records['@'].A).toEqual(['8.8.4.30']);
     dns.applyPod = orig;
     now = new Date(now.getTime() + MIN);
+    // The refused write gives the token's 5-minute slot back, so a retry a minute later goes through.
     const [t] = await db.select().from(podDdnsTokens).where(eq(podDdnsTokens.podId, (await row(name)).id));
     expect(t.lastIpChangeAt).toBeNull();
     expect(await ddnsUpdate(deps, { token, podName: name, sent: '8.8.4.31', caller: null })).toMatchObject({ code: 'good', ip: '8.8.4.31' });
@@ -139,6 +144,7 @@ describe('races and failures', () => {
     const [t] = await db.select().from(podDdnsTokens).where(eq(podDdnsTokens.podId, (await row(name)).id));
     expect(t.lastIpChangeAt?.getTime()).toBe(firstChange.getTime());
   });
+
 
   it('two calls at once with one token: at most one address change lands', async () => {
     const { deps } = mkDeps();

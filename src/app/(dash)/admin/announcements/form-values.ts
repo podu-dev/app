@@ -1,5 +1,6 @@
 import type { AnnouncementAudience, AnnouncementKind, AnnouncementTone, AnnouncementWhere } from '@/lib/announcements/rules';
 
+/** What the admin form holds while it is edited. Dates are `datetime-local` values read as UTC ('' for none). */
 export type FormValues = {
   kind: AnnouncementKind;
   tone: AnnouncementTone;
@@ -15,6 +16,7 @@ export type FormValues = {
   showOnce: boolean;
 };
 
+/** A new message: an info bar on the dashboard for everyone, switched off until it is ready. */
 export const EMPTY_FORM: FormValues = {
   kind: 'bar',
   tone: 'info',
@@ -30,8 +32,10 @@ export const EMPTY_FORM: FormValues = {
   showOnce: true,
 };
 
+/** A stored time as a `datetime-local` value in UTC ("2027-03-05T08:00"), or '' for none. */
 export const utcInput = (d: Date | string | null): string => (d ? new Date(d).toISOString().slice(0, 16) : '');
 
+/** The saved message's values, for the edit form. Dates arrive as ISO strings from the server page. */
 export function formValuesOf(a: {
   kind: AnnouncementKind;
   tone: AnnouncementTone;
@@ -58,12 +62,15 @@ export function formValuesOf(a: {
     enabled: a.enabled,
     startsAt: utcInput(a.startsAt),
     endsAt: utcInput(a.endsAt),
+    // A bar is stored with show once off; switching it to a popup starts from the usual choice.
     showOnce: a.kind === 'popup' ? a.showOnce : true,
   };
 }
 
+/** A `datetime-local` value sent as UTC: "2027-03-05T08:00" → "2027-03-05T08:00Z"; '' → null. */
 const asUtc = (v: string): string | null => (v.trim() ? `${v.trim()}Z` : null);
 
+/** The JSON the admin API takes. Show once is sent as false for a bar (the server stores it so anyway). */
 export function payloadOf(v: FormValues) {
   return {
     kind: v.kind,
@@ -81,6 +88,8 @@ export function payloadOf(v: FormValues) {
   };
 }
 
+/** Newlines (and the Unicode line separators) become one space: the text is one paragraph. */
 export const oneLine = (s: string): string => s.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ');
 
+/** Length in characters as the server counts them (code points). */
 export const charCount = (s: string): number => [...s].length;

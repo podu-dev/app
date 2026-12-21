@@ -12,6 +12,7 @@ const HTML = '<title>Bank login</title><form action="https://grab.example.net/">
 
 type Answer = { stop_reason?: string | null; parsed_output?: unknown; usage?: typeof USAGE } | Error;
 
+/** A fake model client: records each request and answers in order (parsed_output becomes the JSON text block). Never the real API. */
 function fakeAi(...answers: Answer[]) {
   const calls: AiRequest[] = [];
   const options: ({ signal?: AbortSignal } | undefined)[] = [];
@@ -31,6 +32,7 @@ function fakeAi(...answers: Answer[]) {
   return { client, calls, options };
 }
 
+/** A fake network: url → response maker, or 'fail'. Missing = fail. */
 function net(map: Record<string, (() => Response) | 'fail'>) {
   const seen: { url: string; init?: RequestInit }[] = [];
   const impl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -91,6 +93,7 @@ describe('checkPodPage', () => {
     await checkPodPage(deps(client, n.impl), 'demo');
     await checkPodPage(deps(client, n.impl), 'demo');
     expect(await db.select().from(aiUsage)).toMatchObject([{ month: '2027-03', calls: 2, inputTokens: 2000, outputTokens: 200, costMicroUsd: 2 * costMicroUsd(USAGE) }]);
+    // $0.10 per million input tokens and $0.50 per million output: 1000 in + 100 out = 100 + 50 micro-dollars.
     expect(costMicroUsd(USAGE)).toBe(150);
     expect(costMicroUsd({ input_tokens: 10, output_tokens: 0, cache_read_input_tokens: 5, cache_creation_input_tokens: 5 })).toBe(2);
   });
@@ -102,6 +105,7 @@ describe('checkPodPage', () => {
     expect(await checkPodPage(deps(client, n.impl), 'demo')).toBeNull();
     expect(calls).toHaveLength(0);
     expect(n.seen).toHaveLength(0);
+    // A higher cap from the environment lets it run again; last month's spend never counts.
     expect(await checkPodPage(deps(fakeAi({ parsed_output: { verdict: 'clean', brand: null, reason: 'ok' } }).client, n.impl, { AI_CHECK_MONTHLY_CAP_USD: '20' }), 'demo')).toMatchObject({ verdict: 'clean' });
   });
 

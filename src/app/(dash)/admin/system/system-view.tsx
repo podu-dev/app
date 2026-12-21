@@ -20,6 +20,7 @@ const MAIL: Record<string, string> = {
 };
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+/** "2027-03-01" → "1 Mar" (the full date is in the title). */
 function Day({ ymd }: { ymd: string }) {
   const d = new Date(`${ymd}T00:00:00Z`);
   return Number.isNaN(d.getTime()) ? <>{ymd}</> : <time dateTime={ymd} title={ymd}>{DAY.format(d)}</time>;
@@ -32,6 +33,7 @@ const AI_STATE: Record<AiCheckStatus['state'], { word: string; tone: 'ok' | 'out
   paused: { word: 'Paused (monthly cap reached)', tone: 'warn' },
 };
 
+/** The AI page check row: on, off or paused, and this month's spend against the cap. */
 function aiItem(ai: AiCheckStatus | null | undefined) {
   if (ai === undefined) return [];
   const value = !ai ? (
@@ -189,6 +191,10 @@ function JobsTable({ jobs, now }: { jobs: NonNullable<Health['cron']>; now: Date
   );
 }
 
+/**
+ * Admin › System, below its heading: current problems first (the same items Overview lists, without the button back
+ * to this page), then the health facts and the scheduled jobs. Anything not readable says so; the rest still draws.
+ */
 export function SystemView({ health, ai, now }: { health: Health; ai?: AiCheckStatus | null; now: Date }) {
   const problems = systemProblems(health, now).map(({ href, linkLabel, ...rest }) => (href === SYSTEM_HREF ? rest : { ...rest, href, linkLabel }));
   return (

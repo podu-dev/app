@@ -11,6 +11,7 @@ import { CNAME, spaceshipServer, TXT } from '../cron/spaceship-server';
 const V1 = 'vc-domain-verify=alice.podu.dev,4548a860cfcb9bfe65da';
 const V2 = 'vc-domain-verify=bob.podu.dev,8714de49a37072bf64ce';
 const HAND = 'vc-domain-verify=example.com,0d2cc53b3d3dfdcdaf4b';
+/** The caller still holds the lease. */
 const mine = () => true;
 
 afterEach(() => vi.restoreAllMocks());
@@ -21,6 +22,7 @@ describe('shared label guard', () => {
     for (const bad of ['_VERCEL', '_vercel.', 'x._vercel', '_vercel.alice', '_netlify', '@', '', 'alice', '_dmarc']) {
       expect(() => assertSharedLabel(bad), bad).toThrow('Not a shared verification name');
     }
+    // The pod guard still treats it as protected.
     expect(isProtectedName('_vercel')).toBe(true);
   });
 
@@ -40,6 +42,7 @@ describe('FakeDnsProvider.applyShared', () => {
     dns.handmade.set('_vercel', [HAND]);
     await dns.applyShared('_vercel', [{ value: V1, podId: 1 }, { value: V2, podId: 2 }, { value: HAND, podId: 3 }], mine);
     expect(dns.sharedValues('_vercel')).toEqual([HAND, V1, V2].sort());
+    // HAND was hand-made already: it is not adopted, so removing it from the wanted list leaves it.
     expect([...(dns.shared.get('_vercel')?.keys() ?? [])].sort()).toEqual([V1, V2].sort());
     await dns.applyShared('_vercel', [{ value: V2, podId: 2 }], mine);
     expect(dns.sharedValues('_vercel')).toEqual([HAND, V2].sort());
@@ -52,10 +55,13 @@ describe('FakeDnsProvider.applyShared', () => {
   });
 });
 
+// ---------------------------------------------------------------------------------------------------------------
+
 const azCfg: AzureConfig = { tenantId: 't', clientId: 'c', clientSecret: 'SECRET', subscriptionId: 's', resourceGroup: 'rg', zone: 'podu.dev', dryRun: false };
 const SET_URL = 'https://management.azure.com/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/dnsZones/podu.dev/TXT/_vercel?api-version=2018-05-01';
 type Call = { method: string; url: string; body?: string; headers: Record<string, string> };
 
+/** An Azure stub holding one TXT set at `_vercel` with an etag that changes on every write. */
 function azure(initial: { tag?: string; values: string[] } | null, opts: { conflicts?: number } = {}) {
   let set = initial ? { etag: 'e0', tag: initial.tag, values: [...initial.values] } : null;
   let version = 0;
@@ -75,6 +81,7 @@ function azure(initial: { tag?: string; values: string[] } | null, opts: { confl
     const ok = conflicts === 0 && (ifMatch ? set?.etag === ifMatch : ifNone === '*' ? set === null : true);
     if (conflicts > 0) {
       conflicts--;
+      // Someone else changed the set between our GET and our write.
       if (set) set.etag = `other-${++version}`;
     }
     if (!ok) return new Response('{}', { status: 412 });
@@ -155,6 +162,8 @@ describe('AzureDnsProvider.applyShared', () => {
     expect(m.calls).toHaveLength(calls);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
 
 const spCfg: SpaceshipConfig = { apiKey: 'k', apiSecret: 's', domain: 'podu.dev', baseUrl: 'https://spaceship.example/api/v1', dryRun: false };
 
@@ -250,7 +259,7 @@ describe('write fence (the caller lost its lease)', () => {
     let checks = 0;
     const fence = () => ++checks === 1;
     await expect(new AzureDnsProvider(azCfg, m.impl).applyShared('_vercel', [{ value: V2, podId: 2 }], fence)).rejects.toMatchObject({ message: SHARED_FENCE_LOST, retryable: true });
-    expect(m.writes()).toHaveLength(1);
+    expect(m.writes()).toHaveLength(1); // the first PUT (refused with 412); the retry never went out
     expect(m.current()?.values).toEqual([V1]);
     const del = azure({ tag: 'podu-shared', values: [V1] });
     await expect(new AzureDnsProvider(azCfg, del.impl).applyShared('_vercel', [], lost)).rejects.toMatchObject({ message: SHARED_FENCE_LOST });
@@ -265,6 +274,7 @@ describe('write fence (the caller lost its lease)', () => {
     await expect(p.applyShared('_vercel', [{ value: V2, podId: 2 }], lost)).rejects.toMatchObject({ message: SHARED_FENCE_LOST, retryable: true });
     expect(s.zone.map((z) => z.value)).toEqual([V1]);
     expect(journal.rows.map((r) => r.value)).toEqual([V1]);
+    // Passes for the DELETE, then runs out before the journal rows and PUT of the new value.
     let checks = 0;
     await expect(p.applyShared('_vercel', [{ value: V2, podId: 2 }], () => ++checks === 1)).rejects.toMatchObject({ message: SHARED_FENCE_LOST });
     expect(s.zone).toEqual([]);

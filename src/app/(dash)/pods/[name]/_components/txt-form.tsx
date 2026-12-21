@@ -24,23 +24,29 @@ import s from './pod.module.css';
 
 type Choice = { id: string; title: string; shared?: string };
 
+/** What the pod can hold: A records (own server), approved MX, not pointed yet (reserved). */
 function shapeOf(pod: PatchPod) {
   const pointing = pointingOf(pod);
   return { a: pointing?.host === 'server', mx: currentMx(pod.records).length > 0, unpointed: pointing === null };
 }
 
+/** The name help on a pod that can't hold TXT on its own name: only underscore names, then why. */
 export const CUSTOM_UNDERSCORE_HELP = 'Use a name that starts with an underscore, like _myservice.';
 
+/** The choices a pod offers: its own verification presets, then the shared sets (`_vercel.podu.dev`) unless `noShared`. */
 export function txtChoices(pod: PatchPod, noShared = false): Choice[] {
+  // GitHub Pages stays offered without a GitHub login: the form then says why it can't be added (GHPAGES_NEEDS_GITHUB).
   const own = presetsFor(shapeOf(pod), 'verify').map((p) => ({ id: p.id, title: p.title }));
   const shared = noShared ? [] : SHARED_VERIFY_PRESETS.map((p) => ({ id: p.id, title: `${p.title} (${p.name})`, shared: p.sharedId }));
   return [...own, ...shared];
 }
 
+/** Why a custom record can't use @ on this pod (the API's words), or null on an own-server pod. */
 const atUnavailable = (shape: ReturnType<typeof shapeOf>) => (shape.a ? null : shape.unpointed ? TXT_AT_NEEDS_POINT : TXT_AT_NEEDS_A);
 
 type Checked = { ok: true; entry: TxtItem } | { ok: false; error: string; field: 'name' | 'value' };
 
+/** A custom record from the typed name and value, with the API's rules and messages, or the field that is wrong. */
 function customEntry(pod: PatchPod, rawName: string, rawValue: string): Checked {
   const shape = shapeOf(pod);
   const name = parseCustomName(rawName, { mx: shape.mx });
@@ -52,9 +58,19 @@ function customEntry(pod: PatchPod, rawName: string, rawValue: string): Checked 
   return { ok: true, entry: { preset: 'custom', name: name.name, value: value.value } };
 }
 
+/**
+ * Adds one TXT record by what it is for: the user picks a preset, which sets the record name (shown read-only), and
+ * pastes the value. "Custom TXT record" is the one choice where the user types the name too: `@` (own-server pods only)
+ * or one `_x` label, shown as the full name while typing and checked with the API's rules before anything is sent.
+ * Offers what this pod can hold: `_x` names on any pod (reserved ones too), names on the pod itself only next to A
+ * records, and the shared `_vercel.podu.dev` set. SPF, DMARC and DKIM are in the Email section. The pod's other TXT and
+ * DKIM CNAME records go along unchanged (PATCH replaces the lists).
+ */
 export function TxtForm(props: {
   pod: PatchPod;
+  /** The user's GitHub login (GitHub Pages names its record after it); '' when no GitHub account is linked. */
   login: string;
+  /** The preset to start on (the host's own verification record, if it has one). */
   initial?: string;
   noShared?: boolean;
   onSave: Submit<PatchBody>;
@@ -77,6 +93,7 @@ export function TxtForm(props: {
   const shared = choice?.shared ? sharedPreset(choice.shared) : undefined;
   const sharedInfo = SHARED_VERIFY_PRESETS.find((p) => p.id === choiceId);
   const custom = preset?.where === 'custom';
+  // GitHub Pages without a linked GitHub account: no name to show, only why.
   const noGithub = preset?.id === 'ghpages' && !props.login;
   const recordName = shared ? (sharedInfo?.name ?? '') : preset && !custom ? fullTxtName(preset.name({ login: props.login }), props.pod.name) : '';
   const shape = shapeOf(props.pod);
@@ -87,6 +104,7 @@ export function TxtForm(props: {
     e.preventDefault();
     setBadField('value');
     if (shared) {
+      // The same check the API makes: the value must name this pod.
       const parsed = shared.parse(value, props.pod.name);
       if (!parsed.ok) return setError(parsed.error);
       return void run(() => props.onShared({ preset: shared.id, value: value.trim() }));

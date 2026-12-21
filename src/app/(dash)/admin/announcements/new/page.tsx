@@ -6,6 +6,7 @@ import { AnnouncementForm } from '../announcement-form';
 export const dynamic = 'force-dynamic';
 export const generateMetadata = adminMetadata('New announcement');
 
+/** Admin › Announcements › New: the form with its live preview. */
 export default async function NewAnnouncementPage() {
   await requireAdminPage('/admin/announcements/new');
   return (

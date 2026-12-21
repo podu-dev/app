@@ -10,6 +10,10 @@ import s from './announcements.module.css';
 
 const url = (id: number) => `/api/admin/announcements/${id}`;
 
+/**
+ * One row's on/off switch and Delete. The switch moves at once and goes back, with the error under it, if saving
+ * fails; Delete asks first. Both refresh the list after a change, so the status chip follows.
+ */
 export function AnnouncementRowActions({ id, title, enabled }: { id: number; title: string; enabled: boolean }) {
   const uid = useId();
   const router = useRouter();

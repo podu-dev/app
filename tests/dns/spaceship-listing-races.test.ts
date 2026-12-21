@@ -8,6 +8,7 @@ const custom = { group: { type: 'custom' } };
 const A = (name: string, address: string): Item => ({ type: 'A', name, address, ttl: 3600, ...custom });
 const CN = (name: string, cname: string): Item => ({ type: 'CNAME', name, cname, ttl: 3600, ...custom });
 const j = (podId: number, type: JournalRow['type'], name: string, value: string): JournalRow => ({ podId, type, name, value });
+/** Rows without `writtenAt`, for comparing contents. */
 const bare = (rows: JournalRow[]): JournalRow[] => rows.map(({ podId, type, name, value }) => ({ podId, type, name, value }));
 const same = (x: Item, y: Item) => x.type === y.type && x.name.toLowerCase() === y.name.toLowerCase() && ['address', 'cname', 'value'].every((f) => x[f] === y[f]);
 
@@ -45,7 +46,7 @@ describe('Spaceship listing under concurrent zone changes', () => {
     const err = await new SpaceshipDnsProvider(cfg, journal, s.impl).deletePod(7).then(() => null, (e) => e);
     const stillLive = s.zone.some((z) => z.name === 'zed');
     if (stillLive) expect(bare(await journal.all())).toEqual([j(7, 'CNAME', 'zed', 'old.vercel.app')]);
-    expect(err?.retryable).toBe(true);
+    expect(err?.retryable).toBe(true); // refused as "zone changed"
   });
 
   it('(a) delete-early + add-late keeps total equal: a hidden journaled record is NOT deleted and its row is kept', async () => {
@@ -55,8 +56,8 @@ describe('Spaceship listing under concurrent zone changes', () => {
     const journal = new MemoryJournal();
     await journal.record([j(7, 'CNAME', 'zed', 'old.vercel.app')]);
     await new SpaceshipDnsProvider(cfg, journal, s.impl).deletePod(7);
-    expect(s.zone.some((z) => z.name === 'zed')).toBe(true);
-    expect(bare(await journal.all())).toEqual([j(7, 'CNAME', 'zed', 'old.vercel.app')]);
+    expect(s.zone.some((z) => z.name === 'zed')).toBe(true); // hidden, so not deleted
+    expect(bare(await journal.all())).toEqual([j(7, 'CNAME', 'zed', 'old.vercel.app')]); // journal safety holds
   });
 
   it('(a) apply with a hidden foreign A at the needed name: the foreign record is never deleted (only a missed refusal)', async () => {

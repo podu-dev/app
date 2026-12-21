@@ -25,6 +25,7 @@ export const metadata: Metadata = { title: 'New request', robots: { index: false
 
 const KINDS: readonly RequestKind[] = ['mx', 'ns', 'name'];
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+/** A pod that can take a request: not taken down, not being released. */
 const open = (p: MyPod) => p.status !== 'suspended' && p.status !== 'deleting';
 
 function Aside({ kind, siteUrl }: { kind: RequestKind; siteUrl: string }) {
@@ -82,6 +83,11 @@ function Aside({ kind, siteUrl }: { kind: RequestKind; siteUrl: string }) {
   );
 }
 
+/**
+ * New request: pick the kind (Email (MX), Nameservers (NS), Reserved name) in tabs kept
+ * in the URL (?kind=), then its form. ?pod= preselects a pod, ?name= fills the name. During early access every form
+ * shows with sending disabled and its launch date (admins can test them). Signed in only.
+ */
 export default async function NewRequestPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
   const user = await requireUser(pathWithQuery('/requests/new', params));
@@ -93,11 +99,13 @@ export default async function NewRequestPage({ searchParams }: { searchParams: P
   const prelaunch = isPrelaunch();
   const banned = profile?.banned ?? false;
   const availability = requestAvailability({ type: kind, prelaunch, admin, banned });
+  // An admin testing a form that is still closed to everyone else (NS and name requests during early access).
   const adminTest = availability.kind === 'open' && requestAvailability({ type: kind, prelaunch, admin: false, banned }).kind === 'prelaunch';
   const initialPod = (first(params.pod) ?? '').slice(0, 63);
   const siteUrl = publicOrigin();
   const mxPods = pods.filter((p) => open(p) && onARecords(p)).map((p) => p.name);
   const nsPods = pods.filter(open).map((p) => p.name);
+  // Switching kind keeps the chosen pod (?pod=), so "Ask for email" then "Nameservers" stays on that pod.
   const tabs = KINDS.map((k) => ({ key: k, label: KIND_LABEL[k], href: `/requests/new?${new URLSearchParams(initialPod ? { kind: k, pod: initialPod } : { kind: k })}` }));
 
   const noPods = (list: string[], text: React.ReactNode) =>

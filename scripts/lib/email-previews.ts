@@ -1,9 +1,15 @@
+/**
+ * Sample renders of every app mail template and branch, for the preview script (scripts/email-previews.mts) and its
+ * smoke test. Pure apart from the origins: the dashboard and public site origins are set to production for the render
+ * only and restored afterwards, so links read as they will in a real mail. Nothing is sent.
+ */
 import * as t from '@/lib/mail/templates';
 
 export type Preview = { name: string; template: string; subject: string; text: string; html: string };
 
 const POD = 'alice-portfolio';
 const LOGIN = 'alice';
+/** The user as admin and account mails show them: "GitHub @alice". */
 const WHO = { provider: 'github', login: LOGIN } as const;
 const SINCE = new Date('2026-11-20T09:00:00Z');
 const UNTIL = new Date('2026-12-08T09:00:00Z');
@@ -11,6 +17,7 @@ const RELEASE = new Date('2026-12-09T09:00:00Z');
 
 export const PREVIEW_ORIGINS = { AUTH_URL: 'https://dash.podu.dev', PUBLIC_SITE_URL: 'https://www.podu.dev' } as const;
 
+/** [file name stem, template export name, render]. Stems are `app-<template>[-variant]`. */
 type Sample = [stem: string, template: keyof typeof t, render: () => t.MailContent];
 
 const SAMPLES: Sample[] = [
@@ -82,6 +89,7 @@ const SAMPLES: Sample[] = [
   ['mailTest', 'mailTest', () => t.mailTest()],
 ];
 
+/** Every sample, rendered with the production origins. */
 export function renderAppPreviews(): Preview[] {
   const saved = Object.fromEntries(Object.keys(PREVIEW_ORIGINS).map((k) => [k, process.env[k]]));
   Object.assign(process.env, PREVIEW_ORIGINS);
@@ -95,6 +103,7 @@ export function renderAppPreviews(): Preview[] {
   }
 }
 
+/** The files for one preview: `<name>.html` and `<name>.txt` (the subject on the first line, a blank line, the text). */
 export const previewFiles = (p: Preview): [file: string, content: string][] => [
   [`${p.name}.html`, p.html],
   [`${p.name}.txt`, `${p.subject}\n\n${p.text}\n`],

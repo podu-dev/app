@@ -28,6 +28,7 @@ const LIST = '/admin/announcements';
 type Errors = Partial<Record<AnnouncementField, string>>;
 const FIELD_NAMES = new Set<string>(Object.keys(EMPTY_FORM));
 
+/** The server's per-field messages, keeping only the form's own fields. */
 function fieldsOf(body: Record<string, unknown>): Errors {
   const raw = body.fields;
   if (!raw || typeof raw !== 'object') return {};
@@ -38,6 +39,7 @@ function fieldsOf(body: Record<string, unknown>): Errors {
 
 type ChoiceProps<T extends string> = { legend: string; name: string; options: readonly T[]; labels: Record<T, string>; value: T; onChange: (v: T) => void; disabled: boolean; hint?: string; hintId?: string };
 
+/** A row of radio cards in a fieldset. */
 function Choices<T extends string>({ legend, name, options, labels, value, onChange, disabled, hint, hintId }: ChoiceProps<T>) {
   return (
     <fieldset className={s.set} aria-describedby={hint ? hintId : undefined}>
@@ -59,6 +61,10 @@ function Choices<T extends string>({ legend, name, options, labels, value, onCha
   );
 }
 
+/**
+ * New and Edit announcement: the fields, a live preview, and Save. The same rules as the server run first in the
+ * browser; the server's per-field messages show next to their fields too. Dates are typed and sent in UTC.
+ */
 export function AnnouncementForm({ id: editId, initial = EMPTY_FORM }: { id?: number; initial?: FormValues }) {
   const id = useId();
   const router = useRouter();

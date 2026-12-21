@@ -31,6 +31,7 @@ let seq = 0;
 async function login(id = ++uid): Promise<number> {
   await db.insert(users).values({ id, login: `m${id}`, email: `m${id}@example.com`, ghCreatedAt: new Date(Date.now() - 400 * DAY) }).onConflictDoNothing();
   h.session = { user: { id, login: `m${id}` } };
+  // The browser of whoever signs in carries their own admin cookie (only an admin's matches a session row).
   setAdminCookie(testAdminToken(id));
   return id;
 }

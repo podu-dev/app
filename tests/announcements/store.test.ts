@@ -41,7 +41,7 @@ const audits = () => db.select().from(auditLog).orderBy(asc(auditLog.id));
 
 beforeEach(async () => {
   db = await createTestDb();
-  await db.delete(announcements);
+  await db.delete(announcements); // drop the migration's seed rows; the seed is tested in tests/db
   clock = T0;
   revalidate = vi.fn<(tag: string) => void>();
   deps = { db, now: () => clock, revalidate };
@@ -229,6 +229,7 @@ describe('cache refresh outside Next', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const r = await createAnnouncement({ db, now: () => clock }, ADMIN, form());
     expect(r.ok).toBe(true);
+    // Next's revalidateTag throws without a request around it; the write stands and one short line is logged.
     expect(warn.mock.calls).toEqual([['announcements: cache refresh failed']]);
     warn.mockRestore();
   });

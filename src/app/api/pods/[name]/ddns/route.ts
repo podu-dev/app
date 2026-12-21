@@ -8,6 +8,11 @@ import { limitByUser, USER_WRITES } from '@/lib/api/limit';
 type Ctx = { params: Promise<{ name: string }> };
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
+/**
+ * Turn on automatic IP updates, or regenerate the token (the old one stops working at once). Owner only, same origin,
+ * reCAPTCHA v3 with the v2 fallback. Answers {token} once with no-store; only its hash is kept. Another user's pod and
+ * no such pod both answer 404.
+ */
 export function POST(req: Request, ctx: Ctx) {
   return guarded(async () => {
     const blocked = csrfBlock(req, { json: true });
@@ -31,6 +36,7 @@ export function POST(req: Request, ctx: Ctx) {
   });
 }
 
+/** Turn off automatic IP updates: the token is deleted. Owner only, same origin. */
 export function DELETE(req: Request, ctx: Ctx) {
   return guarded(async () => {
     const blocked = csrfBlock(req, { json: false });

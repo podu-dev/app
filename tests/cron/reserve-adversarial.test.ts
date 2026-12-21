@@ -12,6 +12,7 @@ import { claimPod, updatePod, type Deps, type SessionUser } from '@/lib/pods/ser
 import { createTestDb } from '../helpers/db';
 import { DAY, mkUser, nm, NOW } from './helpers';
 
+// Adversarial cases for the reserve/release cron (stale reads, journal, restore, missing address).
 const ADMIN = { id: 1, login: 'boss' };
 const at = (ms: number) => new Date(NOW.getTime() + ms);
 
@@ -57,6 +58,7 @@ describe('reserve cron: adversarial', () => {
     await updatePod(deps, user, name, { txt: [{ preset: 'atproto', value: 'did=did:plc:v' }] });
     const id = (await row(name)).id;
     expect(dns.sets.filter((s) => s.podId === id)).toHaveLength(1);
+    // The owner removes the TXT but the provider fails retryably: records {} with dns_error, record still in DNS.
     dns.failNext(1);
     await updatePod(deps, user, name, { txt: [] });
     const r = await row(name);

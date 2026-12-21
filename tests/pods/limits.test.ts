@@ -171,6 +171,7 @@ describe('setPodLimit', () => {
 
   it('one transaction: a failing audit insert rolls back the users update', async () => {
     const u = await mkUser();
+    // A deps whose transaction runs the real body, then throws after it: everything inside must roll back.
     const failing: Deps = {
       ...mkDeps(),
       db: new Proxy(db, {

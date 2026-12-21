@@ -7,7 +7,9 @@ import { foldIntoCounts } from '@/lib/transparency/counts';
 import type { Deps } from '@/lib/pods/service';
 import { clockOf, daysBefore, monthsBefore, timeLeft, type TimeBudget } from './common';
 
+/** 5,000 rows per table per run. */
 export const PRUNE_BATCH = 5000;
+/** rate_limits grows fastest: it loops over batches for at most this long. */
 const RATE_LIMIT_BUDGET_MS = 20_000;
 const RATE_LIMIT_MAX_BATCHES = 50;
 export { AI_USAGE_MONTHS, KEEP_DAYS, RATE_LIMIT_HOURS, USER_IDLE_MONTHS };
@@ -28,15 +30,38 @@ export type PruneCounts = {
 
 const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`;
 
+/**
+ * Retention (the table in src/lib/retention.ts), in bounded batches. Deletes only rows past their retention:
+ * - audit_log after 30 days. There is no separate scan history: what a scan did (a takedown, a release) is an audit
+ *   row, and pods.last_scan holds only the latest result, overwritten by the next scan. The takedown and release rows
+ *   of each deleted batch are added to transparency_counts in the same transaction, so the public counts never change;
+ * - rate_limits after 48 hours;
+ * - closed abuse reports 30 days after closing, except an actioned report whose pod is still taken down (a pod with
+ *   that name is suspended): it stays while the takedown lasts. Reports link to pods by name only;
+ * - decided NS / MX / name requests 30 days after the decision;
+ * - Podu Desk outbox rows 30 days after they were sent or given up; a sent report row stays while a decision row for
+ *   the same report still waits (the decision is held until its report row is delivered);
+ * - users with no pods, no open request and no ban, 12 months after their last sign-in (never a user in the admins
+ *   table: only the owner removes an admin, by hand). Their linked sign-in accounts go with them (cascade).
+ *   NS and email requests belong to pods (cascade), so a user with no pods has none; name requests are the open kind.
+ * - admin sessions once they expired (12 hours) or went idle (2 hours); they no longer open Admin anyway. Admins rows
+ *   are never touched.
+ * - the monthly AI page check spend (ai_usage) after 13 months: counts and money only.
+ * Takedown and ban state lives on the pod and user rows and is never pruned here: a suspended pod is not touched, and
+ * a banned user is kept. Shared `_vercel` values expire after 14 days in expireSharedTxt (the sync cron), not here.
+ */
 export async function prune(deps: Pick<Deps, 'db' | 'now'>, opts: PruneOptions = {}): Promise<PruneCounts> {
   const { db } = deps;
   const batch = opts.batch ?? PRUNE_BATCH;
   const now = clockOf(deps);
   const keep = daysBefore(now, KEEP_DAYS);
 
+  // One bounded batch, picked by ctid (rate_limits has a composite key; one helper serves every table).
   const deleteBatch = async (table: PgTable, where: SQL | undefined) =>
     (await db.delete(table).where(sql`ctid in (select ctid from ${table} where ${where} limit ${batch})`).returning({ one: sql<number>`1` })).length;
 
+  // The audit batch and the fold of its takedown and release rows commit together or not at all: each event is counted
+  // once, in the log or in transparency_counts.
   const deleteAuditBatch = () =>
     db.transaction(async (tx) => {
       const gone = await tx
@@ -47,8 +72,10 @@ export async function prune(deps: Pick<Deps, 'db' | 'now'>, opts: PruneOptions =
       return gone.length;
     });
 
+  // Written out in full: inside the ctid subquery drizzle leaves single-table columns unqualified.
   const takedownInForce = sql`(${abuseReports.status} = 'actioned' and exists (select 1 from "pods" where "pods"."name" = "abuse_reports"."pod_name" and "pods"."status" = 'suspended'))`;
 
+  // A pending decision row for the same report (raw names: see above).
   const statusWaiting = sql`("desk_outbox"."kind" = 'report' and exists (select 1 from "desk_outbox" "s" where "s"."report_id" = "desk_outbox"."report_id" and "s"."kind" = 'status' and "s"."sent_at" is null and "s"."gave_up_at" is null))`;
 
   const counts: PruneCounts = {
@@ -61,6 +88,7 @@ export async function prune(deps: Pick<Deps, 'db' | 'now'>, opts: PruneOptions =
     deskOutbox: await deleteBatch(deskOutbox, or(and(lt(deskOutbox.sentAt, keep), not(statusWaiting)), lt(deskOutbox.gaveUpAt, keep))),
     users: 0,
     adminSessions: await deleteBatch(adminSessions, staleAdminSessions(now)),
+    // Month keys (YYYY-MM) sort as text in time order.
     aiUsage: await deleteBatch(aiUsage, lt(aiUsage.month, monthsBefore(now, AI_USAGE_MONTHS).toISOString().slice(0, 7))),
   };
 
@@ -79,6 +107,7 @@ export async function prune(deps: Pick<Deps, 'db' | 'now'>, opts: PruneOptions =
     notExists(db.select({ one: sql`1` }).from(nameRequests).where(and(eq(nameRequests.userId, users.id), eq(nameRequests.status, 'open')))),
     notExists(db.select({ one: sql`1` }).from(admins).where(eq(admins.userId, users.id))),
   );
+  // Decided name requests go with the user (on delete cascade); audit rows age out on their own.
   counts.users = await deleteBatch(users, stale);
   return counts;
 }

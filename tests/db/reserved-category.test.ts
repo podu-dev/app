@@ -1,3 +1,4 @@
+/** reserved_names.category (migration 0010): the column, its check, and the backfill from reasons that are exactly a category word. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { asc, sql } from 'drizzle-orm';
@@ -18,6 +19,9 @@ describe('reserved_names.category (migration 0010)', () => {
     await expect(db.insert(reservedNames).values({ name: 'allow-cat', action: 'allow', reason: 'x', category: 'brand' })).rejects.toThrow();
   });
 
+  // The backfill keeps every verdict as the policy before migration 0010 gave it (the old buildOverrides:
+  // an 'add' row's category was its reason only when the WHOLE reason was exactly a category word; anything else was
+  // platform). So only exact category-word reasons get a category, and no reason is rewritten.
   const ROWS: [string, string, string][] = [
     ['a-brand', 'add', 'brand: Phishing magnet'],
     ['a-word', 'add', 'generic'],
@@ -34,6 +38,7 @@ describe('reserved_names.category (migration 0010)', () => {
 
   async function migrated() {
     const db = await createTestDb();
+    // Back to the shape before 0010, with rows as the old admin form wrote them, then run 0010 again.
     await db.execute(sql`alter table reserved_names drop constraint reserved_names_category_check`);
     await db.execute(sql`alter table reserved_names drop column category`);
     for (const [name, action, reason] of ROWS) await db.execute(sql`insert into reserved_names (name, action, reason) values (${name}, ${action}, ${reason})`);
@@ -62,12 +67,14 @@ describe('reserved_names.category (migration 0010)', () => {
     const after = buildOverrides(await migrated());
     const before = baseOverrides(ROWS.map(([name, action, reason]) => ({ name, action, reason })));
     for (const [name] of ROWS) expect(classifyName(name, after), name).toEqual(classifyName(name, before));
+    // The check has teeth: an exact 'generic' row is request-only, 'generic: too common' stays blocked.
     expect(classifyName('a-word', after).kind).toBe('request');
     expect(classifyName('a-gen-colon', after).kind).toBe('blocked');
     expect(classifyName('a-allow', after).kind).toBe('ok');
   });
 });
 
+/** buildOverrides as it was before migration 0010 (the category read from the whole reason), the oracle for the backfill. */
 function baseOverrides(rows: { name: string; action?: string; reason: string; match?: string }[]): Overrides {
   const adds = new Map<string, ReservedEntry>();
   const allows = new Set<string>();

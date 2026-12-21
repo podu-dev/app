@@ -46,6 +46,7 @@ function fill({ pod = 'secure-login', reason = 'Phishing', text = 'Fake bank log
   if (mail) fireEvent.change(email(), { target: { value: mail } });
 }
 
+/** Types one key at a time onto whatever the field currently holds, the way a browser does. */
 function typeKeyByKey(field: () => HTMLInputElement, text: string) {
   for (const key of text) fireEvent.change(field(), { target: { value: field().value + key } });
 }
@@ -155,7 +156,7 @@ describe('ReportForm: client validation (mirrors the server rules)', () => {
     fireEvent.change(details(), { target: { value: 'short but now' } });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(details()).not.toHaveAttribute('aria-invalid');
-    expect(details()).toHaveAttribute('aria-describedby', 'r-details-hint');
+    expect(details()).toHaveAttribute('aria-describedby', 'r-details-hint'); // the hint only, no longer the error
   });
 
   it('clears the email error and its invalid state as soon as the email is edited', () => {
@@ -166,7 +167,7 @@ describe('ReportForm: client validation (mirrors the server rules)', () => {
     fireEvent.change(email(), { target: { value: 'not-an-email@' } });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(email()).not.toHaveAttribute('aria-invalid');
-    expect(email()).toHaveAttribute('aria-describedby', 'r-email-hint');
+    expect(email()).toHaveAttribute('aria-describedby', 'r-email-hint'); // the hint only, no longer the error
   });
 
   it('uses the same pod-name pattern as the server policy', () => {

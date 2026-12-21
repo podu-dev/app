@@ -8,6 +8,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
+/** The root layout module as a build with the current environment computes it (the layout is static). */
 const layout = async () => {
   vi.resetModules();
   return import('@/app/layout');

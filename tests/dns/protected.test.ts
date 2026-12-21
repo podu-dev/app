@@ -48,9 +48,11 @@ describe('assertNotProtected', () => {
   });
 
   it('refuses _domainkey except in a pod DKIM name <selector>._domainkey.<pod>', () => {
+    // podu.dev's own DKIM keys: _domainkey as the last label.
     refused('selector1._domainkey');
     refused('x._domainkey');
     refused('_domainkey');
+    // Not the DKIM shape under a pod.
     refused('_domainkey.alice');
     refused('a.x._domainkey.alice');
     refused('_x._domainkey.alice');

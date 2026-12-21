@@ -14,12 +14,15 @@ import { KIND_LABEL, STATE_CHIP, WHERE_LABEL, WHO_LABEL } from './labels';
 import s from './announcements.module.css';
 import ops from '../ops.module.css';
 
+
+/** Where it shows, as words for "Bar on the dashboard and website, for everyone". */
 const WHERE_PHRASE: Record<keyof typeof WHERE_LABEL, string> = { dash: 'the dashboard', www: 'the website', both: 'the dashboard and website' };
 export const dynamic = 'force-dynamic';
 export const generateMetadata = adminMetadata('Announcements');
 
 const NEW = '/admin/announcements/new';
 
+/** The dates under a status chip: when a scheduled one starts, when an ended one ended, or the window of a showing one. */
 function dates(a: Pick<Announcement, 'startsAt' | 'endsAt'>, state: ReturnType<typeof announcementState>): string[] {
   const from = a.startsAt ? `From ${stamp(a.startsAt.toISOString())}` : null;
   const until = a.endsAt ? `Until ${stamp(a.endsAt.toISOString())}` : null;
@@ -28,6 +31,7 @@ function dates(a: Pick<Announcement, 'startsAt' | 'endsAt'>, state: ReturnType<t
   return [from, until].filter((x): x is string => x !== null);
 }
 
+/** Admin › Announcements: every bar and popup, newest first, with its status and an on/off switch. */
 export default async function AdminAnnouncementsPage({ searchParams }: { searchParams: SearchParams }) {
   await searchParams;
   await requireAdminPage('/admin/announcements');
@@ -68,6 +72,7 @@ export default async function AdminAnnouncementsPage({ searchParams }: { searchP
                         <Link href={`/admin/announcements/${a.id}`} className={ops.cellLink}>
                           {a.title}
                         </Link>
+                        {/* Kind, place and audience in one quiet line instead of three columns. */}
                         <span className={ops.cellSub}>
                           {KIND_LABEL[a.kind]} on {WHERE_PHRASE[a.where]}, for {WHO_LABEL[a.audience].toLowerCase()}
                         </span>

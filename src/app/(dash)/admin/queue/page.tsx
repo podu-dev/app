@@ -15,6 +15,7 @@ import { QueueDecision } from './decision';
 import s from '../ops.module.css';
 
 export const dynamic = 'force-dynamic';
+// Each open NS request's nameservers are looked up over DNS-over-HTTPS (5 s timeout each, in parallel).
 export const maxDuration = 30;
 export const generateMetadata = adminMetadata('Requests');
 
@@ -103,6 +104,7 @@ function Request({ i, because, now }: { i: QueueItem; because: Map<string, strin
       <div className={s.panelBody}>
         <KvList items={f.kv} className={s.kvRows} />
         {f.code && (
+          // Scrolls sideways on a phone: focusable so a keyboard can scroll it (axe scrollable-region-focusable).
           <pre className={s.code} tabIndex={0} role="region" aria-label={`Requested ${i.kind === 'mx' ? 'MX' : 'NS'} records for ${i.pod}.podu.dev`}>
             {f.code}
           </pre>
@@ -141,6 +143,7 @@ const SUB: Record<QueueView, string> = {
   decided: 'Recent decisions, newest first. Decided requests are deleted after 30 days.',
 };
 
+/** Admin › Requests: open NS, MX and name requests in one queue. */
 export default async function AdminQueuePage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   await requireAdminPage(pathWithQuery('/admin/queue', sp));

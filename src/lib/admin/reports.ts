@@ -4,6 +4,11 @@ import { podState, type PodState } from '@/lib/pods/lifecycle';
 import type { Deps } from '@/lib/pods/service';
 import type { AdminReport } from './moderation';
 
+/**
+ * Admin › Reports: the list with a status filter, sort and pages, and one report with its pod and its
+ * Podu Desk delivery rows. Decisions go through the existing APIs (moderation.ts), which audit and queue the desk call.
+ */
+
 export const REPORT_STATUSES = ['open', 'actioned', 'dismissed', 'all'] as const;
 export type ReportFilter = (typeof REPORT_STATUSES)[number];
 export const REPORT_SORTS = ['received', 'pod'] as const;
@@ -15,6 +20,7 @@ export type ReportQuery = { status: ReportFilter; sort: ReportSort; dir: SortDir
 
 const pick = <T extends string>(v: string | undefined, all: readonly T[], fallback: T): T => (all.includes(v as T) ? (v as T) : fallback);
 
+/** The list's query from the URL; anything unknown falls back to open reports, newest first, page 1. */
 export function reportQuery(raw: { status?: string; sort?: string; dir?: string; page?: string }): ReportQuery {
   const page = /^[1-9][0-9]{0,5}$/.test(raw.page ?? '') ? Number(raw.page) : 1;
   return { status: pick(raw.status, REPORT_STATUSES, 'open'), sort: pick(raw.sort, REPORT_SORTS, 'received'), dir: pick(raw.dir, ['asc', 'desc'] as const, 'desc'), page };
@@ -37,6 +43,7 @@ const toReport = ({ r, podStatus, owner }: { r: typeof abuseReports.$inferSelect
 
 export type ReportPage = { rows: AdminReport[]; total: number; page: number; pageSize: number; counts: Record<'open' | 'actioned' | 'dismissed', number> };
 
+/** One page of reports, with the total for the filter and the count per status (for the tabs). */
 export async function listReportsPage(deps: Pick<Deps, 'db'>, q: ReportQuery, pageSize = REPORTS_PAGE): Promise<ReportPage> {
   const where: SQL | undefined = q.status === 'all' ? undefined : eq(abuseReports.status, q.status);
   const dirFn = q.dir === 'asc' ? asc : desc;
@@ -59,9 +66,11 @@ export async function listReportsPage(deps: Pick<Deps, 'db'>, q: ReportQuery, pa
   return { rows: rows.map(toReport), total, page: q.page, pageSize, counts };
 }
 
+/** sent: the desk has it. queued: waiting for its next try (lastError says why). gave_up: retries ended (admin alerted). */
 export type DeskDelivery = 'sent' | 'queued' | 'gave_up';
 export type DeskRow = {
   kind: 'report' | 'status';
+  /** For a status row: the decision it carries. */
   decision: string | null;
   delivery: DeskDelivery;
   attempts: number;
@@ -69,6 +78,7 @@ export type DeskRow = {
   sentAt: string | null;
   gaveUpAt: string | null;
   nextAttemptAt: string | null;
+  /** A short code only (http_503, timeout, not_configured). */
   lastError: string | null;
 };
 
@@ -80,10 +90,12 @@ export function deskDelivery(row: { sentAt: Date | null; gaveUpAt: Date | null }
 export type ReportDetail = {
   report: AdminReport;
   pod: { name: string; status: string; state: PodState; owner: string; ownerBanned: boolean; host: string | null } | null;
+  /** Other reports for the same pod name (any status). */
   others: { open: number; total: number };
   desk: DeskRow[];
 };
 
+/** One report with its pod (if a pod has that name now), the other reports for it and its desk rows. */
 export async function getReportDetail(deps: Pick<Deps, 'db'>, id: number, now: Date): Promise<ReportDetail | null> {
   const [row] = await deps.db
     .select({ r: abuseReports, pod: pods, owner: users.login, bannedAt: users.bannedAt })

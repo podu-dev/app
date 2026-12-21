@@ -39,6 +39,7 @@ async function claimed(): Promise<{ user: SessionUser; email: string; name: stri
 }
 const row = async (name: string) => (await db.select().from(pods).where(eq(pods.name, name)))[0];
 const auditRows = (name: string, action: string) => db.select().from(auditLog).where(eq(auditLog.podName, name)).then((r) => r.filter((a) => a.action === action));
+/** Runs the cron at `ms` after day 0 and returns the summary and the mails it sent. */
 async function runAt(ms: number) {
   clock = at(ms);
   const before = mailer.sent.length;
@@ -50,14 +51,17 @@ const NONE = { released: 0, deferred: 0, reminded7: 0, reminded1: 0, skipped: 0 
 describe('runReserveCron: the 14-day pointing clock', () => {
   it('day 0 claim → reminders at 7 and 1 days left → released at 14 days, each once', async () => {
     const { user, email, name } = await claimed();
+    // The claim mail itself.
     expect(mailer.sent).toHaveLength(1);
     expect(mailer.sent[0]).toMatchObject({ to: email, subject: `${name}.podu.dev is yours` });
     const id = (await row(name)).id;
     await updatePod(deps, user, name, { txt: [{ preset: 'atproto', value: 'did=did:plc:abc' }] });
     expect(dns.sets.filter((s) => s.podId === id)).toHaveLength(1);
 
+    // 7 days and 1 hour left: nothing yet.
     expect(await runAt(6 * DAY + 23 * HOUR)).toEqual({ summary: { ok: true, ...NONE }, mails: [] });
 
+    // Exactly 7 days left (reserved_until - now = 7 days): the 7-day reminder.
     const r7 = await runAt(7 * DAY);
     expect(r7.summary).toEqual({ ok: true, ...NONE, reminded7: 1 });
     expect(r7.mails).toHaveLength(1);
@@ -67,16 +71,20 @@ describe('runReserveCron: the 14-day pointing clock', () => {
     const [a7] = await auditRows(name, 'reserve_reminder');
     expect(a7).toMatchObject({ actor: 'system', userId: null, before: null, after: { daysLeft: 7 } });
 
+    // Rerun the same day: nothing new.
     expect(await runAt(7 * DAY)).toEqual({ summary: { ok: true, ...NONE }, mails: [] });
 
+    // 1 day left: the 1-day reminder only.
     const r1 = await runAt(13 * DAY);
     expect(r1.summary).toEqual({ ok: true, ...NONE, reminded1: 1 });
     expect(r1.mails).toHaveLength(1);
     expect(r1.mails[0].subject).toBe(`1 day left to point ${name}.podu.dev`);
     expect(await row(name)).toMatchObject({ reminder7At: at(7 * DAY), reminder1At: at(13 * DAY) });
 
+    // Half a day left: nothing.
     expect(await runAt(13 * DAY + 12 * HOUR)).toEqual({ summary: { ok: true, ...NONE }, mails: [] });
 
+    // The clock ran out: released, mailed, audited, TXT gone from DNS, name free for anyone.
     const rel = await runAt(14 * DAY);
     expect(rel.summary).toEqual({ ok: true, ...NONE, released: 1 });
     expect(rel.mails).toHaveLength(1);
@@ -94,6 +102,7 @@ describe('runReserveCron: the 14-day pointing clock', () => {
     expect((await row(name)).userId).toBe(other.id);
     await db.delete(pods).where(eq(pods.name, name));
 
+    // A day later: nothing left to do.
     expect(await runAt(15 * DAY)).toEqual({ summary: { ok: true, ...NONE }, mails: [] });
   });
 
@@ -145,6 +154,7 @@ describe('runReserveCron: the 14-day pointing clock', () => {
   it('two concurrent runs send each mail once', async () => {
     const a = await claimed();
     const b = await claimed();
+    // a: 7 days left; b: clock ran out.
     clock = at(7 * DAY);
     await db.update(pods).set({ reservedUntil: at(7 * DAY) }).where(eq(pods.name, b.name));
     const before = mailer.sent.length;
@@ -191,6 +201,7 @@ describe('runReserveCron: the 14-day pointing clock', () => {
   it('a pod whose clock was moved forward meanwhile is not released on the stale read', async () => {
     const u = await mkUser(db);
     const p = await mkPod(db, u.id, { host: null, records: {}, status: 'reserved', reservedUntil: at(-DAY), createdAt: at(-15 * DAY) });
+    // Simulate a restore that gave a fresh clock between the read and the release: the guard re-checks reserved_until.
     const { releasePod } = await import('@/lib/cron/release');
     await db.update(pods).set({ reservedUntil: at(10 * DAY) }).where(eq(pods.id, p.id));
     expect(await releasePod(deps, p, 'unpointed')).toBe('skipped');

@@ -35,7 +35,7 @@ const settle = () => new Promise((r) => setTimeout(r, 400));
 describe('AnnouncementPopup', () => {
   it('opens once the page has loaded and is idle, with the seed words, a kicker and one Close button', async () => {
     popup();
-    expect(showModal).not.toHaveBeenCalled();
+    expect(showModal).not.toHaveBeenCalled(); // not in the same stretch as the first paint and hydration
     await waitFor(() => expect(showModal).toHaveBeenCalledTimes(1));
     const dialog = screen.getByRole('dialog', { name: 'Podu opens on 9 February 2027' });
     expect(dialog.querySelector('h2')).toHaveTextContent('Podu opens on 9 February 2027');
@@ -49,6 +49,8 @@ describe('AnnouncementPopup', () => {
   });
 
   it('focus lands on Close even when the popup has a link, as in a browser (showModal focuses the first focusable)', async () => {
+    // A browser's showModal moves focus to the first focusable element unless one carries the autofocus attribute;
+    // React's autoFocus is a focus() call at mount, while the dialog is still closed, so it does not count.
     showModal.mockImplementationOnce(function (this: HTMLDialogElement) {
       this.setAttribute('open', '');
       (this.querySelector('[autofocus], a[href], button') as HTMLElement | null)?.focus();

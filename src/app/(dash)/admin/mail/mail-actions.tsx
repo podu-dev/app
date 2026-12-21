@@ -7,6 +7,10 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { call } from '@/app/(dash)/pods/[name]/_components/pod-api';
 import s from '../ops.module.css';
 
+/**
+ * Send test email and Disconnect: the test posts once and refreshes the page
+ * either way (a failed send changes the status shown); Disconnect asks first, then drops the stored sign-in.
+ */
 export function MailActions({ canTest, canDisconnect, testTo }: { canTest: boolean; canDisconnect: boolean; testTo: string | null }) {
   const router = useRouter();
   const [busy, setBusy] = useState<'test' | 'disconnect' | null>(null);

@@ -27,6 +27,7 @@ describe('Requests rows', () => {
     expect(m).toMatchObject({ detail: 'Microsoft 365', sent: '22 Nov 2026', decided: null, anchor: 'mx-alice', note: null, action: { href: '/pods/alice', label: 'Open pod' } });
     expect(n).toMatchObject({ detail: '2 nameservers', decided: '19 Nov 2026', anchor: null, note: 'Use a CNAME for GitHub Pages instead.', status: 'rejected' });
     expect(ali).toMatchObject({ detail: null, status: 'approved', action: { href: '/pods/ali', label: 'Point it' } });
+    // An open name request has no pod yet; a released pod gets no link.
     expect(ab.action).toBeNull();
     expect(requestRows(ns, mx, names, new Map())[0].action).toBeNull();
   });

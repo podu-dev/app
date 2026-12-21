@@ -35,6 +35,7 @@ beforeEach(() => {
   h.dns = dns;
   h.deps = { db, dns, mailer: new RecordingMailer() };
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  // No route test may reach the network.
   vi.stubGlobal('fetch', netGuard);
 });
 afterEach(() => {
@@ -67,6 +68,7 @@ describe('cron routes', () => {
 
   it('authorised: 200 JSON count summaries, no-store, no personal data', async () => {
     const u = await mkUser(db);
+    // Deleting: the sync finishes it; nothing is left for the scan, so no network is needed.
     await mkPod(db, u.id, { status: 'deleting' });
     for (const name of ['sync', 'scan', 'inactive', 'release'] as const) {
       for (const method of ['GET', 'POST'] as const) {

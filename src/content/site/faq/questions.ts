@@ -10,8 +10,14 @@ import { SHARED_TXT_TTL_DAYS } from '@/lib/pods/shared-presets';
 import { USER_IDLE_MONTHS } from '@/lib/retention';
 import { SITE_URL } from '@/lib/seo';
 
+/**
+ * The questions on /faq. Each answer is one or more paragraphs in the policy markup ([text](url) is a link), so the
+ * page renders links and the structured data gets the same answer as plain text. Numbers come from the constants
+ * the code enforces.
+ */
 export type FaqItem = { id: string; topic: FaqTopicId; q: string; a: readonly string[] };
 
+/** The topics the questions are grouped under, in page order. Every question names one (`topic`). */
 export const FAQ_TOPICS = [
   { id: 'start', title: 'Getting started' },
   { id: 'records', title: 'Records and hosts' },
@@ -22,12 +28,14 @@ export const FAQ_TOPICS = [
 ] as const;
 export type FaqTopicId = (typeof FAQ_TOPICS)[number]['id'];
 
+/** The words around the questions. `lead` uses the policy markup; `more` is a sentence with one mail link. */
 export const FAQ_PAGE = {
   title: 'Questions and answers',
   description:
     'Answers to common questions about podu.dev pods: CNAME problems, email (MX), HTTPS, how long changes take, nameservers, deleting a pod or your account, limits and what is public.',
   lead: 'The questions people ask most. For step-by-step setup, see the [host guides](/guides); for limits and what is allowed, see the [rules](/rules).',
   more: { before: 'Still stuck? Write to', link: { text: CONTACTS.support, href: `mailto:${CONTACTS.support}` }, after: '.' },
+  /** The redesign's words: the topic filter, the search field, the no-match line (`{query}` is what was typed) and the answer link. */
   topicsLabel: 'Topics',
   allTopics: 'All questions',
   search: { label: 'Search questions', placeholder: 'Search questions' },
@@ -42,6 +50,7 @@ export const FAQ_PAGE = {
 const support = `[${CONTACTS.support}](mailto:${CONTACTS.support})`;
 const abuse = `[${CONTACTS.abuse}](mailto:${CONTACTS.abuse})`;
 const privacy = `[${CONTACTS.privacy}](mailto:${CONTACTS.privacy})`;
+/** The DKIM selectors a pod can use, as words: `a, b and c`. */
 const selectors = `${DKIM_SELECTORS.slice(0, -1).join(', ')} and ${DKIM_SELECTORS[DKIM_SELECTORS.length - 1]}`;
 
 export const FAQ: readonly FaqItem[] = [
@@ -223,6 +232,7 @@ export const FAQ: readonly FaqItem[] = [
   },
 ];
 
+/** The FAQPage structured data (schema.org): each question with its answer as plain text. */
 export function faqJsonLd(items: readonly FaqItem[] = FAQ) {
   return {
     '@context': 'https://schema.org',

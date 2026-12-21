@@ -107,6 +107,7 @@ describe('Stats', () => {
   });
 
   it('the sub-line <dd> has no browser indent (margin 0), like the number', () => {
+    // The UA style gives every <dd> margin-inline-start: 40px; both dd classes must reset it.
     expect(css('stat.module.css')).toMatch(/\.v \{[^}]*margin: 0/);
     expect(css('stat.module.css')).toMatch(/\.s \{[^}]*margin: 0/);
   });

@@ -1,12 +1,22 @@
 const VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const TIMEOUT_MS = 5000;
+/** A token whose challenge was solved longer ago than this is refused (Cloudflare's own token lifetime is 300 s). */
 const MAX_AGE_S = 300;
+/** Some leeway for a challenge time slightly ahead of our clock; anything further ahead is refused. */
 const MAX_SKEW_S = 60;
+/** Cloudflare documents tokens of up to 2048 characters. */
 const TOKEN_MAX = 2048;
 const DEFAULT_HOSTNAME = 'www.podu.dev';
 
+/** The two www calls that carry a token; the widget sets the same `action` when it renders. */
 export type TurnstileAction = 'check' | 'lookup';
 
+/**
+ * - ok: Cloudflare confirmed the token for our hostname and this action, solved in the last 300 s
+ * - fail: no token, or Cloudflare (or our hostname / action / age checks) refused it
+ * - unavailable: Cloudflare couldn't be asked or gave no usable answer, or refused our secret; callers fail closed (503)
+ * - off: TURNSTILE_SECRET is not set, so there is nothing to verify against (callers rely on rate limits + Origin)
+ */
 export type TurnstileResult = 'ok' | 'fail' | 'unavailable' | 'off';
 
 type Reply = { success?: unknown; hostname?: unknown; action?: unknown; challenge_ts?: unknown; 'error-codes'?: unknown };
@@ -17,6 +27,7 @@ const expectedHostname = (): string => (process.env.TURNSTILE_HOSTNAME || DEFAUL
 
 const errorCodes = (data: Reply): string[] => (Array.isArray(data['error-codes']) ? data['error-codes'].filter((c): c is string => typeof c === 'string') : []);
 
+/** Whether `ts` (Cloudflare's ISO challenge time) is a real time no older than MAX_AGE_S and not far in the future. */
 function fresh(ts: unknown, now: Date): boolean {
   if (typeof ts !== 'string') return false;
   const at = Date.parse(ts);
@@ -25,6 +36,7 @@ function fresh(ts: unknown, now: Date): boolean {
   return age <= MAX_AGE_S && age >= -MAX_SKEW_S;
 }
 
+/** Posts the token to siteverify; the parsed reply, or null when Cloudflare gave no usable answer (logged, class only). */
 async function siteVerify(secret: string, token: string, ip: string | null, fetchImpl: typeof fetch): Promise<Reply | null> {
   const form = new URLSearchParams({ secret, response: token });
   if (ip) form.set('remoteip', ip);
@@ -39,11 +51,18 @@ async function siteVerify(secret: string, token: string, ip: string | null, fetc
     console.error('Turnstile verification failed', 'unreadable reply');
     return null;
   } catch (e) {
+    // Only the error class: messages from fetch can echo request details.
     console.error('Turnstile verification failed', e instanceof Error ? e.name : 'unknown error');
     return null;
   }
 }
 
+/**
+ * Verifies an invisible Cloudflare Turnstile token from the public site (www name check and Look up) server-side: it
+ * must succeed, be solved on TURNSTILE_HOSTNAME (default www.podu.dev), carry `opts.action`, and be at most 300 s old.
+ * Never logs the secret or the token. With TURNSTILE_SECRET unset it answers 'off' and warns once per process, so the
+ * APIs keep working on rate limits and the Origin check alone until the secret is configured.
+ */
 export async function verifyTurnstile(
   token: string | undefined,
   ip: string | null,

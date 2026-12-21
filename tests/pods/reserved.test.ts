@@ -67,6 +67,7 @@ describe('claimPod: name only, reserved', () => {
     const noMail = await mkUser();
     expect((await claimPod({ ...deps, mailer }, noMail, { name: nm() })).ok).toBe(true);
     expect(mailer.sent).toHaveLength(1);
+    // A refused claim sends nothing.
     expect((await claimPod({ ...deps, mailer }, u, { name })).ok).toBe(false);
     expect(mailer.sent).toHaveLength(1);
   });
@@ -132,6 +133,7 @@ describe('pointing a reserved pod (updatePod)', () => {
     const p = await row(name);
     expect(p).toMatchObject({ status: 'reserved', host: null, reservedUntil: UNTIL, pointedAt: null, dnsError: null, dnsSyncedAt: null, records: { _atproto: { TXT: ['did=did:plc:abc'] } } });
     expect(dns.sets).toEqual([{ relativeName: `_atproto.${name}`, type: 'TXT', values: ['did=did:plc:abc'], podId: p.id }]);
+    // Removing it again (an empty list) removes the DNS set.
     expect(await updatePod(deps, u, name, { txt: [] })).toEqual({ ok: true, status: 'reserved' });
     expect((await row(name)).records).toEqual({});
     expect(dns.sets).toEqual([]);
@@ -203,6 +205,8 @@ describe('deletePod on a reserved pod', () => {
     expect(dns.sets).toEqual([]);
   });
 
+  // The "nothing in DNS" decision is made on the row as locked in the delete's own transaction, not
+  // on the row read before it. A pointing that lands between the read and the transaction must not be orphaned.
   it('a pointing that lands just before the delete transaction is removed from DNS, not orphaned', async () => {
     const u = await mkUser();
     const { dns, deps } = mkDeps();
@@ -272,6 +276,7 @@ describe('readers', () => {
     const { deps } = mkDeps();
     const name = nm();
     await claimPod(deps, u, { name });
+    // GitHub shows the login with its capitals; DNS names are lower case.
     const shown = { ...u, login: u.login.toUpperCase() };
     const ghName = `_github-pages-challenge-${u.login.toLowerCase()}`;
     expect(await updatePod(deps, shown, name, { txt: [{ preset: 'atproto', value: 'did=did:plc:v' }, { preset: 'ghpages', value: 'abc123' }] })).toEqual({ ok: true, status: 'reserved' });
@@ -312,6 +317,7 @@ describe('readers', () => {
     await claimPod(deps, u, { name });
     await db.update(pods).set({ records: { _legacy: { TXT: ['x'] }, _psl: { TXT: ['y'] } } }).where(eq(pods.name, name));
     const [p] = await listMyPods(deps, u);
+    // JSONB keeps its own key order, so the rows are compared as a set.
     expect(p.txt).toHaveLength(2);
     expect(p.txt).toEqual(
       expect.arrayContaining([

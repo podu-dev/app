@@ -9,6 +9,7 @@ import { createTestDb } from '../helpers/db';
 import { NOW } from './helpers';
 import { spaceshipServer } from './spaceship-server';
 
+// The drift plans against the provider's own configured domain, not the default zone name.
 const planSync = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/dns/plan', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/dns/plan')>();

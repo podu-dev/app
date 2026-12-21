@@ -1,3 +1,7 @@
+/**
+ * The real admin cookie module (every other test reads the jar instead): names, attributes and what goes on the wire.
+ * Next's request cookies are stood in for by Next's own cookie classes, so the Set-Cookie lines are the real ones.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RequestCookies, ResponseCookies } from 'next/dist/compiled/@edge-runtime/cookies';
 
@@ -77,6 +81,7 @@ describe('admin session cookie over https', () => {
     expect(hintCookieName()).toBe('__Secure-podu.admin-2fa');
     await writeHintCookie('v');
     const [set] = lines();
+    // One response keeps one Set-Cookie per name (the last), so the clearing is checked on its own response.
     h.response = new Headers();
     await clearHintCookie();
     const [cleared] = lines();

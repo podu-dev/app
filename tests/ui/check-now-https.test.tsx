@@ -16,6 +16,7 @@ const checked = (httpsProblem: HttpsProblem | null, over: Record<string, unknown
   ({ resolves: true, reaches: true, https: httpsProblem === null, httpsProblem, at: NOW.toISOString(), ...over }) as const;
 
 let fetchMock: ReturnType<typeof vi.fn>;
+/** PATCH answers `patch`; the check route answers `check`. */
 function routes(patch: () => Promise<Response>, check: () => Promise<Response>) {
   fetchMock.mockImplementation((url: string) => (url === CHECK_URL ? check() : patch()));
 }
@@ -64,6 +65,7 @@ describe('checkLines: why HTTPS failed, in plain words, with the host’s next s
       HTTPS_PROBLEM_TEXT.refused,
       'Check the domain settings at your host.',
     ]);
+    // An answer from an older server without the reason still reads as a problem.
     expect(checkLines({ resolves: true, reaches: true, https: false })).toContain('Turn on HTTPS at your host.');
   });
 
@@ -101,10 +103,12 @@ describe('Check now on the pod page: the reason and the host step', () => {
     renderPod(pod());
     click('Check now');
     expect(await screen.findByText('Checked just now.')).toBeInTheDocument();
+    // Overview holds two live regions now: Point it's (inside) and Check now's (the foot, last).
     const live = within(section('overview')).getAllByRole('status').at(-1)!;
     expect(live).toHaveAttribute('aria-live', 'polite');
     expect(live).toHaveTextContent(HTTPS_PROBLEM_TEXT['name-mismatch']);
     expect(live).toHaveTextContent('Open your project, go to Settings › Domains and add this address.');
+    // Not pointed in this session: no "few minutes".
     expect(live).not.toHaveTextContent(HTTPS_SETTLING);
   });
 
@@ -140,10 +144,12 @@ describe('Check now runs once by itself after Point it saves', () => {
     await repoint('alice.netlify.app');
     expect(await screen.findByText('Checked just now.')).toBeInTheDocument();
     expect(checkCalls()).toEqual([[CHECK_URL, { method: 'POST' }]]);
+    // Overview holds two live regions now: Point it's (inside) and Check now's (the foot, last).
     const live = within(section('overview')).getAllByRole('status').at(-1)!;
     expect(live).toHaveTextContent(HTTPS_PROBLEM_TEXT['name-mismatch']);
     expect(live).toHaveTextContent('In Domain management, add this address as a custom domain');
     expect(live).toHaveTextContent(HTTPS_SETTLING);
+    // Re-renders (the refresh landing) never check again.
     const next = pod({ host: 'netlify', records: { '@': { CNAME: 'alice.netlify.app' } } });
     rerender(<PodDetailView detail={detailOf(next)} login="alice" now={NOW} siteUrl="https://www.podu.dev" availability={OPEN_REQUESTS} />);
     rerender(<PodDetailView detail={detailOf(next)} login="alice" now={NOW} siteUrl="https://www.podu.dev" availability={OPEN_REQUESTS} />);

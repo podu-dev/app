@@ -1,3 +1,28 @@
+/**
+ * Reviewed 2026-11-18. Brand "-clone" names, login-form / signin-demo, glued trust pairs
+ * (banklogin), seed-recovery, outlookweb, chanel-official, glued brand+online and the split-join and update-rule
+ * collateral stay blocked; an admin lifts single exceptions with an 'allow' override. parcel stays as-is. robux is
+ * a substring entry so free-rob-ux is caught. Profanity split stems, glued trust pairs, seed phrases and Outlook Web
+ * are rules in policy.ts; 'official' is a combo trust word in reserved.ts.
+ *
+ * The curated reserved-name list. Code is the source of truth: this file is read in memory, with
+ * indexes built once at module load, and a name check makes no database read for it. After launch, change the
+ * list by pull request. For quick changes use owner overrides (the reserved_names table, edited in Admin):
+ * 'add' reserves one more name, 'allow' lifts a block for one name.
+ *
+ * Offensive words are NOT listed here. They come from the MIT-licensed `obscenity` package (see policy.ts).
+ * TECHNICAL names (the TECHNICAL_NAMES set and every entry with reason 'technical') can never be allowed or replaced by an override.
+ *
+ * Each entry has a match mode (default token): exact = the whole name equals it; token = also any hyphen token;
+ * substring = also anywhere inside the name. Look-alike folding (0/o, 1/i/l, rn/m, repeated letters, trailing
+ * digits) applies to every mode. Substring is used only for top phishing targets.
+ *
+ *   platform, technical, trust, brand, country   never claimable
+ *   generic                                      request-only (an admin approves a request)
+ *
+ * Brands marked dev (software people install, run or build plugins for) combine with fewer trust words, so
+ * python-update and linux-support stay free while docker-login and python-billing are blocked.
+ */
 import type { ReservedMatch, ReservedReason } from './reserved';
 
 export type ReservedListEntry = { name: string; reason: ReservedReason; match: ReservedMatch; dev?: true };
@@ -6,11 +31,14 @@ const words = (text: string) => text.split(/\s+/).filter(Boolean);
 const group = (reason: ReservedReason, text: string): Array<{ name: string; reason: ReservedReason }> =>
   words(text).map((name) => ({ name, reason }));
 
+// Top phishing-target brands (none is a common English word). tiktok is token, not substring: tiktoken is a library.
 const SUBSTRING = new Set(words(`paypal microsoft coinbase binance metamask netflix facebook instagram whatsapp appleid
   linkedin dropbox docusign wellsfargo chasebank bankofamerica americanexpress mastercard steamcommunity roblox
   twitter trustwallet ledgerlive trezor onedrive office365 walletconnect discordnitro steamgift google tiktokshop
   robux`));
 
+// Whole-name only: developer/OSS brands, dev-ish trust words, and brands that are given names or English words.
+// github is exact so github-stats and my-github-portfolio stay free; github + a trust word is caught by the combo rule.
 const EXACT = new Set(words(`linux docker postgres postgresql mysql mongodb nginx ubuntu debian npm redis terraform
   kubernetes node nodejs python rust password passwords reset security invoice invoices crypto bitcoin ethereum
   authentication authenticate otp mfa 2fa credential credentials pay payment payments banking wallet support official
@@ -21,6 +49,10 @@ const EXACT = new Set(words(`linux docker postgres postgresql mysql mongodb ngin
   intel nike bloomberg forbes lloyds chanel dell chase gcp ibm sap cnn edx bbc dhl asus acer figma shopify cloudflare
   twilio jira telegram twitch reddit desk`));
 
+// Developer software people install, run or build for: only login, signin, verify, billing, wallet, account and bank
+// combine with these (see DEV_COMBO_TRUST_WORDS). Hosted-account platforms (github, aws, azure, gcp, ibm, vercel,
+// cloudflare, twilio, jira, figma...) and consumer apps (telegram, discord, slack...) are NOT dev: github-update,
+// aws-support and cloudflare-support read as phishing.
 const DEV = new Set(words(`linux docker postgres postgresql mysql mongodb nginx ubuntu debian fedora npm npmjs redis
   terraform kubernetes ansible jenkins elasticsearch node nodejs python rust chrome chromium firefox safari mozilla
   wordpress jetpack`));
@@ -46,6 +78,8 @@ const TRUST = `
   credential credentials authenticate authentication 2fa mfa otp crypto bitcoin ethereum invoice invoices
   refund refunds billing-support airdrop giveaway`;
 
+// Reviewed 2026-11-18: popular "-clone" portfolio names stay blocked (netflix-clone, spotify-clone, youtube-clone,
+// airbnb-clone, chatgpt-clone) because clone pages often copy login screens. Lift one with an 'allow' override.
 const BRAND = `
   apple google microsoft amazon facebook meta instagram whatsapp twitter tiktok youtube linkedin snapchat
   pinterest reddit tumblr twitch discord telegram skype zoom slack outlook office365 gmail hotmail yahoo
@@ -89,6 +123,7 @@ const GENERIC = `
   framework library lib sdk cli bot bots game games play music video videos photo photos news media social
   community forum stats statistics`;
 
+// Ordinary words that are kept off-limits for DNS/mail reasons.
 const TECHNICAL_REVIEW = `exchange turn relay bounce`;
 
 const ORDER: Array<[ReservedReason, string]> = [
@@ -102,6 +137,7 @@ const ORDER: Array<[ReservedReason, string]> = [
   ['generic', GENERIC],
 ];
 
+// The first group that lists a name wins, so a name is never duplicated across reasons.
 export const RESERVED_LIST: ReadonlyArray<ReservedListEntry> = (() => {
   const seen = new Set<string>();
   const out: ReservedListEntry[] = [];

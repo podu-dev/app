@@ -15,6 +15,7 @@ type Props = {
   signOutAction: () => void | Promise<void>;
 };
 
+/** Initials, not the GitHub avatar: loading it would send every visitor's IP to GitHub. */
 export function Avatar({ login }: { login: string }) {
   return (
     <span className={s.avatar} data-avatar aria-hidden="true">
@@ -23,13 +24,23 @@ export function Avatar({ login }: { login: string }) {
   );
 }
 
+/**
+ * The account button and its menu. A disclosure, not an ARIA menu: a button with
+ * aria-expanded/aria-controls over a list of ordinary links, so Tab moves through the items. Escape closes it and puts
+ * focus back on the button; a press outside closes it, and so does tabbing out or going to another page.
+ * Sign out is a POST (a server action form), never a GET link. It sits at the foot of the sidebar: the initials badge,
+ * the login and the account signed in with; the menu opens upwards. Collapsed, and on phones (the sidebar is then the
+ * top band), only the badge shows and on phones the menu opens downwards.
+ */
 export function AccountMenu({ viewer, guidesUrl, signOutAction }: Props) {
   const pathname = usePathname() ?? '';
+  // Open for the page it was opened on: navigating away closes it without an effect.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
+  // The account signed in with: its login there and its provider's mark ("GitLab @alice"). Older callers pass none.
   const signIn = viewer.signIn?.provider ? viewer.signIn : null;
   const shown = signIn?.login ?? viewer.login;
   const via = signIn?.provider ? PROVIDER_NAMES[signIn.provider] : null;

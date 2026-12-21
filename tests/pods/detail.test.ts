@@ -10,7 +10,7 @@ const NOW = new Date('2026-11-23T10:00:00.000Z');
 const DAY = 86_400_000;
 const ALICE = { id: 601, login: 'alice' };
 const BOB = { id: 602, login: 'bob' };
-const CAROL = { id: 1_000_000_000_000_603, login: 'carol' };
+const CAROL = { id: 1_000_000_000_000_603, login: 'carol' }; // first signed in with GitLab
 let db: Db;
 const deps = () => ({ db, dns: new FakeDnsProvider(), now: () => NOW });
 
@@ -92,11 +92,12 @@ describe('getMyPodDetail: everything the pod page shows, loaded with the ownersh
   it('the owner as the account they first signed in with: a GitLab-first user is keyed gitlab, an older user github', async () => {
     await pod('labpod', CAROL.id);
     const c = (await getMyPodDetail(deps(), CAROL, 'labpod'))!;
+    // The owner's page shows exactly what is public, so the username is masked there too.
     expect(c.owner).toEqual({ provider: 'gitlab', login: 'ca****l' });
     expect(c.publicRecord).toMatchObject({ owner: { gitlab: 'ca****l' } });
     expect(c.publicPod).toMatchObject({ owner: 'ca****l', ownerProvider: 'gitlab' });
     const a = (await getMyPodDetail(deps(), ALICE, 'public'))!;
-    expect(a.owner).toEqual({ provider: 'github', login: 'al****e' });
+    expect(a.owner).toEqual({ provider: 'github', login: 'al****e' }); // no sign-in rows: from before them, so GitHub
     expect(a.publicRecord).toMatchObject({ owner: { github: 'al****e' } });
   });
 

@@ -11,10 +11,16 @@ import { OFFICIAL_NAMES, OFFICIAL_NAMES_TEXT } from '@/content/policies/official
 import { SHARED_TXT_TTL_DAYS } from '@/lib/pods/shared-presets';
 
 const PROVIDERS = /Vercel|Supabase|Turso|Spaceship|Microsoft|Azure|cron-job|Cloudflare|Anthropic|Claude/i;
+// Vercel may appear only as a user's host, through the shared verification name its users need (_vercel.podu.dev,
+// or the bare label _vercel among the official names).
 const withoutUserHostNames = (t: string) => t.replace(/\b_vercel(\.podu\.dev)?\b/g, '');
+// Cloudflare may appear only as the maker of Turnstile, the bot check on www's name check and Look up: like
+// Google reCAPTCHA, it runs in the visitor's browser and Cloudflare also acts for itself, so Privacy names it.
 const withoutTurnstile = (t: string) =>
   t.replace(/Cloudflare(’s)? Turnstile|Cloudflare: Turnstile|With Turnstile, Cloudflare receives|www\.cloudflare\.com\/turnstile-privacy-policy/g, '');
 
+// Ties the numbers the policies promise to the constants the code enforces, so a limit change can't silently
+// leave the policy text behind.
 const text = (p: (typeof POLICIES)[number]) =>
   plainText([p.summary, ...p.sections.flatMap((s) => s.blocks.flatMap((b) => (typeof b === 'string' ? [b] : b.list)))].join('\n'));
 const section = (p: (typeof POLICIES)[number], id: string) => {
@@ -29,6 +35,7 @@ describe('policy facts match the code', () => {
     expect(t).toContain(`up to ${LIMITS.podsPerUser} pods`);
     expect(t).toContain(`up to ${LIMITS.changesPerHour} pod changes per hour`);
     expect(t).toContain(`at least ${LIMITS.minAccountAgeDays} days old`);
+    // Either provider; one account and one pod limit per person.
     expect(t).toContain('You sign in with GitHub or GitLab. The account you sign in with must be at least 30 days old.');
     expect(t).toContain('signing in with a second provider gives you no extra pods');
     expect(t).not.toMatch(/GitHub account/);
@@ -66,6 +73,7 @@ describe('legal compliance points', () => {
     expect(t).toContain('not involved in the first decision');
     expect(t).toContain('reply within 30 days with the outcome and the reason');
     for (const p of POLICIES) expect(text(p), p.slug).not.toMatch(/reply(ing)? to our email/i);
+    // The owner mails send appeals to the same address with the same deadline.
     for (const m of [podTakenDown('x', 'y'), accountBanned('x', 'y', [])]) {
       expect(m.text).toContain(CONTACTS.abuse);
       expect(m.text).toContain('within 30 days');
@@ -114,12 +122,14 @@ describe('legal compliance points', () => {
     expect(section(privacy, 'what-we-collect')).toContain('which come from that account each time you sign in:');
     expect(section(privacy, 'security')).toContain('where the law requires');
     expect(section(privacy, 'cookies')).toContain('only after you start filling in');
+    // Split hosting: sign-in cookies are host-only on dash; www sets none.
     expect(section(privacy, 'cookies')).toContain('They are set only on dash.podu.dev, where you sign in and manage your pods, and are never sent to www.podu.dev or to any pod.');
     expect(section(privacy, 'cookies')).toContain('The public site at www.podu.dev sets no cookies at all.');
     expect(section(privacy, 'cookies')).not.toContain('set only on www.podu.dev');
   });
 
   it('privacy matches what the code stores, looks up, removes and publishes', () => {
+    // Sign-in stores only a verified (GitHub) or confirmed (GitLab) primary email, and links accounts by it.
     const collect = section(privacy, 'what-we-collect');
     expect(collect).toContain('You sign in with GitHub or GitLab.');
     expect(collect).toContain('its primary email address, only if the provider says the address is verified (GitHub) or confirmed (GitLab);');
@@ -131,11 +141,14 @@ describe('legal compliance points', () => {
     expect(section(privacy, 'sharing')).toContain(
       'A public DNS-over-HTTPS resolver looks up pod names during scans and the nameservers you ask for in an NS request.',
     );
+    // Podu's own infrastructure providers are described by type, not named.
+    // GitHub (sign-in) and Google (reCAPTCHA terms require it, Safe Browsing) stay named.
     expect(withoutTurnstile(section(privacy, 'sharing'))).not.toMatch(PROVIDERS);
     expect(section(security, 'out-of-scope')).not.toMatch(PROVIDERS);
     expect(section(privacy, 'retention')).toContain(
       'we remove its row at once, or within minutes if removing its DNS records has to be retried',
     );
+    // The email may come from GitHub's account emails (the primary one), not only the public profile.
     expect(privacy.summary).toContain('You sign in with GitHub or GitLab');
     expect(privacy.summary).not.toContain('GitHub profile');
     expect(section(privacy, 'what-we-collect')).not.toContain('come from your GitHub profile');
@@ -192,6 +205,7 @@ describe('email (MX) and nameservers are on request, checked by a person', () =>
     expect(collect).toContain('email (MX) records: the pod, the mail servers with their priorities, the name of your email provider and your reason;');
     expect(collect).toContain('NS delegation: the pod, the nameservers you asked for and your reason;');
     const retention = section(privacy, 'retention');
+    // NS and MX requests cascade-delete with their pod; name requests belong to the account (src/db/schema.ts).
     expect(retention).toContain(`NS and email (MX) requests: ${KEEP_DAYS} days after the decision, or sooner if you delete the pod.`);
     expect(retention).toContain(`Special name requests: ${KEEP_DAYS} days after the decision, or sooner if your account is deleted.`);
     expect(section(privacy, 'public')).toContain('the email provider you name are never published');
@@ -202,16 +216,20 @@ describe('email (MX) and nameservers are on request, checked by a person', () =>
     const t = section(abuse, 'official-names');
     expect(t).toBe(plainText(OFFICIAL_NAMES_TEXT));
     expect(t).toContain('The only websites Podu runs are www.podu.dev, dash.podu.dev, where you sign in and manage your pods, and podu.dev');
+    // Podu also keeps technical names for its own email (PLATFORM_LABELS), so the text must not say "only" those two names.
     expect(t).toContain(
       'Apart from a few technical names that Podu keeps for its own email and services and for domain checks (like _psl, and _vercel, where users publish their own host checks), every other name under podu.dev is a pod run by one of our users',
     );
     expect(t).not.toMatch(/runs only/i);
+    // No other podu.dev host is named, and no provider behind Podu's email.
     const hosts = new Set(t.match(/\b[a-z0-9.-]*podu\.dev\b/g));
     expect([...hosts].sort()).toEqual(['dash.podu.dev', 'podu.dev', 'www.podu.dev']);
     expect(t).not.toMatch(/Microsoft|Outlook|Office|Exchange|Azure|autodiscover|mta-sts/i);
   });
 
   it('no policy names a provider Podu itself runs on', () => {
+    // Vercel is also a host users pick. It appears only inside the name _vercel.podu.dev, where its users publish
+    // their verification value.
     for (const p of POLICIES) expect(withoutTurnstile(withoutUserHostNames(text(p))), p.slug).not.toMatch(PROVIDERS);
     for (const p of POLICIES.filter((x) => x !== privacy)) expect(text(p), p.slug).not.toContain('Turnstile');
     expect(text(terms)).toContain('_vercel.podu.dev');
@@ -284,6 +302,7 @@ describe('retention, self-service deletion and backups', () => {
     expect(r).toContain(`we delete it ${USER_IDLE_MONTHS} months after your last sign-in`);
     expect(r).toContain(`Its history stays in the audit log for ${KEEP_DAYS} days.`);
     expect(r).toContain('Takedown and ban details are kept on the pod and the account for as long as the takedown or ban lasts.');
+    // A deleted pod leaves Look up at once; nothing keeps an older public copy.
     expect(r).toContain('It leaves Look up at once, and its DNS records go within minutes.');
     expect(r).not.toMatch(/git history|nightly export/);
     expect(plainText(privacy.summary)).toContain(`deleted after ${KEEP_DAYS} days`);
@@ -294,9 +313,11 @@ describe('retention, self-service deletion and backups', () => {
     const r = retention();
     expect(r).toContain('Backups: backup providers keep a copy of accounts, pods with their records, open and approved requests, takedown and ban details, and a record of the DNS entries Podu created, made every night.');
     expect(r).toContain(`We keep the last ${BACKUP_DAYS} nightly copies; older copies are deleted, so deleted data leaves the backups once ${BACKUP_DAYS} newer copies exist.`);
+    // Retention is by count, so no promise of a fixed number of days.
     for (const p of POLICIES) expect(text(p), p.slug).not.toMatch(/leaves the backups within|daily copies/);
     expect(r).toContain('Backups hold no logs and no IP addresses of visitors or of people signing in.');
     expect(r).toContain('They do include the IPv4 addresses you put in your pods’ records, because those are part of the pods’ public DNS records.');
+    // Never the old blanket claim: pod A records are IPv4 addresses and are backed up.
     for (const p of POLICIES) expect(text(p), p.slug).not.toMatch(/no logs and no IP addresses\./);
     const sharing = section(privacy, 'sharing');
     expect(sharing).toContain('Backup providers store the nightly copies of our database');

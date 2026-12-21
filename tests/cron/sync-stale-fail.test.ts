@@ -22,6 +22,7 @@ const POINT = { host: 'server' as const, target: '8.8.8.8' };
 const UNTIL = new Date(NOW.getTime() + 10 * 86_400_000);
 const RESERVED = { host: null, records: { _x: { TXT: ['b'] } }, status: 'reserved', reservedUntil: UNTIL, createdAt: daysAgo(4), dnsError: 'timeout' };
 
+/** The owner's pointing lands just before the retry's provider call; that stale call removes the new A record, then fails. */
 function staleApplyFails(podId: number, edit: () => Promise<unknown>) {
   const orig = dns.applyPod.bind(dns);
   let fired = false;
@@ -36,6 +37,8 @@ function staleApplyFails(podId: number, edit: () => Promise<unknown>) {
   return () => fired;
 }
 
+// A stale retry that loses to an owner's edit and then FAILS part-way may already have removed the
+// owner's new records; the repair must run for a failed stale apply too, not only a successful one.
 describe('a stale retry that fails part-way after an owner edit is repaired', () => {
   it('pending', async () => {
     const u = await mkUser(db);

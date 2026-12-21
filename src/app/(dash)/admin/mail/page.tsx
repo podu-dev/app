@@ -40,6 +40,7 @@ const STATE: Record<MailStatus['state'], { word: string; tone: BadgeTone }> = {
   needs_reconnect: { word: 'Needs reconnect', tone: 'bad' },
 };
 
+/** `expected` = GRAPH_MAILBOX, the account every instruction names; st.mailbox is only the stored connection's. */
 function stateText(st: MailStatus, expected: string): string {
   switch (st.state) {
     case 'off_config':
@@ -61,6 +62,7 @@ function stateText(st: MailStatus, expected: string): string {
 
 const dash = <span className={s.muted}>None</span>;
 
+/** Admin › Email: the Outlook connection that sends every Podu email. */
 export default async function AdminMailPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   await requireAdminPage(pathWithQuery('/admin/mail', sp));
@@ -73,6 +75,7 @@ export default async function AdminMailPage({ searchParams }: { searchParams: Se
   const testTo = process.env.MAIL_ADMIN_TO?.trim() || null;
   const showSince = st?.state === 'connected' || st?.state === 'needs_reconnect';
   const canConnect = st !== null && !st.authUrlMissing && (st.state === 'not_connected' || st.state === 'connected' || st.state === 'needs_reconnect');
+  // Disconnect needs no key or settings: stale sealed tokens can always be cleared.
   const linked = st?.linked ?? false;
   const canTest = st?.state === 'connected';
   return (

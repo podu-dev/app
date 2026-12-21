@@ -8,6 +8,12 @@ import type { Db } from '@/db/client';
 import { ADMIN, makeDeps, mkLivePod, mkPod, mkUser, podByName } from '../admin/helpers';
 import { cleanText } from '@/lib/text';
 
+/**
+ * A NUL (or another C0 control) in free text reached a text/jsonb column and Postgres
+ * answered 22021 → 500. Free text now drops C0 controls other than tab, newline and CR (as abuse report details do)
+ * before the length rules; names, hosts and provider names keep refusing them with a 400.
+ */
+
 const h = vi.hoisted(() => ({ session: null as null | { user: { id: number; login: string } }, deps: null as unknown }));
 vi.mock('@/auth', () => ({ auth: async () => (await import('../helpers/session')).withSignIn(h.session) }));
 vi.mock('@/lib/deps', () => ({ getDeps: () => h.deps }));

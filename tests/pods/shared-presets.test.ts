@@ -29,21 +29,21 @@ describe('Vercel value', () => {
 
   it('refuses malformed values', () => {
     const bad = [
-      `vc-domain-verify=alice.podu.dev.,${TOKEN}`,
-      `vc-domain-verify=.alice.podu.dev,${TOKEN}`,
+      `vc-domain-verify=alice.podu.dev.,${TOKEN}`, // trailing dot
+      `vc-domain-verify=.alice.podu.dev,${TOKEN}`, // empty label
       `vc-domain-verify=a..alice.podu.dev,${TOKEN}`,
       `vc-domain-verify=-x.alice.podu.dev,${TOKEN}`,
-      `vc-domain-verify=alice.podu.dev ,${TOKEN}`,
+      `vc-domain-verify=alice.podu.dev ,${TOKEN}`, // inner space
       `vc-domain-verify= alice.podu.dev,${TOKEN}`,
       `vc-domain-verify=alice.podu.dev, ${TOKEN}`,
-      `"vc-domain-verify=alice.podu.dev,${TOKEN}"`,
+      `"vc-domain-verify=alice.podu.dev,${TOKEN}"`, // quotes
       `vc-domain-verify="alice.podu.dev",${TOKEN}`,
-      `vc-domain-verify=alice.podu.dev,bob.podu.dev,${TOKEN}`,
-      `vc-domain-verify=alice.podu.dev,${TOKEN}\nvc-domain-verify=bob.podu.dev,${TOKEN}`,
+      `vc-domain-verify=alice.podu.dev,bob.podu.dev,${TOKEN}`, // two domains
+      `vc-domain-verify=alice.podu.dev,${TOKEN}\nvc-domain-verify=bob.podu.dev,${TOKEN}`, // newline
       `vc-domain-verify=alice.podu.dev,${TOKEN}\n`.repeat(2),
       `vc-domain-verify=alice.podu.dev,${TOKEN}-x`,
       `vc-domain-verify=alice.podu.dev,`,
-      `vc-domain-verify=${TOKEN}`,
+      `vc-domain-verify=${TOKEN}`, // token only: can't be tied to a pod
       `vc-domain-verify=alice.podu.dev`,
       `google-site-verification=alice.podu.dev,${TOKEN}`,
       `vc-domain-verify:alice.podu.dev,${TOKEN}`,
@@ -52,6 +52,7 @@ describe('Vercel value', () => {
       `vc-domain-verify=alice.podu.dev,${TOKEN}​`,
     ];
     for (const v of bad) expect(vercel.parse(v, 'alice'), JSON.stringify(v)).toMatchObject({ ok: false });
+    // A value with no domain is a paste error, not a support case: the message shows the whole value to copy.
     const noDomain = vercel.parse(`vc-domain-verify=${TOKEN}`, 'alice');
     expect(noDomain).toMatchObject({ ok: false, error: expect.stringContaining('Copy the whole value Vercel shows; it names your pod, like vc-domain-verify=alice.podu.dev,') });
     expect(noDomain).not.toMatchObject({ error: expect.stringContaining('support@') });

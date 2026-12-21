@@ -1,3 +1,7 @@
+/**
+ * Migration 0018: the pod_ddns_tokens table. Additive: existing pods are untouched, a token row goes with its pod, only
+ * 64-character lower-case hex digests are stored, one token per pod and per digest, and running it again changes nothing.
+ */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';

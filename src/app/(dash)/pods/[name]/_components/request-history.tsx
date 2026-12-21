@@ -10,6 +10,7 @@ const CHIP: Record<RequestStatus, { label: string; tone: BadgeTone }> = {
   rejected: { label: 'Rejected', tone: 'bad' },
 };
 
+/** A request's status as a Badge: the word is always shown, the dot is decoration. */
 export function RequestChip({ status }: { status: RequestStatus }) {
   const c = CHIP[status];
   return (
@@ -23,6 +24,7 @@ export type RequestEntry = { status: RequestStatus; createdAt: string; decidedAt
 
 export const mxDetail = (r: { provider: string; mailServers: MxEntry[] }) => `${r.provider}: ${r.mailServers.map(mxValue).join(', ')}`;
 
+/** A pod's requests of one kind (email or nameservers): what was asked, the decision and its note. Newest first. */
 export function RequestHistory({ title, items }: { title: string; items: RequestEntry[] }) {
   if (items.length === 0) return null;
   return (

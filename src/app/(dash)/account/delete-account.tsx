@@ -8,10 +8,16 @@ import { sendJson } from '@/lib/client-api';
 import { KEEP_DAYS } from '@/lib/retention';
 
 const PRIVACY = 'privacy@podu.dev';
+/** Where the browser goes once the account is gone and the session cookie cleared: the public home. */
 export const AFTER_DELETE = '/';
 
 const mailto = <a href={`mailto:${PRIVACY}`}>{PRIVACY}</a>;
 
+/**
+ * Account › Delete my account. Open only with no pods left, in any
+ * status; a banned account writes to privacy@ (deleting could get around the ban). The dialog unlocks when the GitHub
+ * username is typed; POST /api/account/delete checks everything again. `go` is injectable for tests.
+ */
 export function DeleteAccount({ login, pods, banned, go }: { login: string; pods: number; banned: boolean; go?: (url: string) => void }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);

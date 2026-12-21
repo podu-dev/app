@@ -6,6 +6,12 @@ import type { Deps } from '@/lib/pods/service';
 import { containsPattern } from './common';
 import { cleanSearch } from '@/lib/text';
 
+/**
+ * Admin › DNS and journal: pods whose last DNS write failed, the write journal (the only proof that
+ * Podu wrote a record), and the shared verification sets. Read-only; the one action is the existing Re-sync API.
+ */
+
+/** Statuses the Re-sync API accepts (src/lib/admin/pods.ts). */
 const RESYNCABLE = ['active', 'pending', 'broken', 'reserved'];
 const ERROR_MAX = 300;
 
@@ -14,12 +20,15 @@ export type DnsProblem = {
   name: string;
   owner: string;
   state: PodState;
+  /** permanent: the provider refused the records for good (sync leaves it; Re-sync retries). retrying: the sync retries it. */
   kind: 'permanent' | 'retrying';
+  /** The stored error text, without the "permanent: " prefix, capped. */
   error: string;
   updatedAt: string;
   canResync: boolean;
 };
 
+/** Pods with a DNS error: permanent ones first, then newest change first (100 at most). */
 export async function dnsProblems(deps: Pick<Deps, 'db'>, now: Date, limit = 100): Promise<DnsProblem[]> {
   const rows = await deps.db
     .select({ p: pods, owner: users.login })
@@ -49,12 +58,14 @@ export const JOURNAL_PAGE = 50;
 export type JournalQuery = { q: string; type: (typeof JOURNAL_TYPES)[number] | ''; page: number };
 export type JournalRow = { id: number; type: string; name: string; value: string; podId: number; podName: string | null; writtenAt: string };
 
+/** The journal query from the URL: search text (100 characters at most), a record type, a page. */
 export function journalQuery(raw: { q?: string; type?: string; page?: string }): JournalQuery {
   const type = (JOURNAL_TYPES as readonly string[]).includes(raw.type ?? '') ? (raw.type as JournalQuery['type']) : '';
   const page = /^[1-9][0-9]{0,5}$/.test(raw.page ?? '') ? Number(raw.page) : 1;
   return { q: cleanSearch(raw.q), type, page };
 }
 
+/** One page of the write journal, newest first. The search matches the record name, its value or the pod's name. */
 export async function listJournal(deps: Pick<Deps, 'db'>, q: JournalQuery, pageSize = JOURNAL_PAGE): Promise<{ rows: JournalRow[]; total: number }> {
   const filters: SQL[] = [];
   if (q.type) filters.push(eq(dnsRecords.type, q.type));
@@ -80,9 +91,11 @@ export async function listJournal(deps: Pick<Deps, 'db'>, q: JournalQuery, pageS
   };
 }
 
+/** in_sync: DNS has the latest version. waiting: a change is not written yet (the sync picks it up). writing: a writer holds the lease. */
 export type SharedSetState = 'in_sync' | 'waiting' | 'writing';
 export type SharedSet = { label: string; values: number; version: number; appliedVersion: number; state: SharedSetState; leaseUntil: string | null; alertedAt: string | null };
 
+/** Every shared verification set (`_vercel`) with its live value count. */
 export async function sharedSets(deps: Pick<Deps, 'db'>, now: Date): Promise<SharedSet[]> {
   const [syncs, values] = await Promise.all([
     deps.db.select().from(sharedTxtSync).orderBy(sharedTxtSync.label),
@@ -114,12 +127,14 @@ export type SyncFacts = {
   shared: { synced: number; failed: number; removed: number } | null;
   requests: number | null;
   budget: number | null;
+  /** drift: 'not-due', 'skipped', 'budget', 'error', or the counts as words. */
   drift: string | null;
 };
 
 const rec = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
+/** The counts of the last sync run's summary (SyncSummary in src/lib/cron/sync.ts), read defensively. */
 export function syncFacts(summary: unknown): SyncFacts | null {
   const s = rec(summary);
   if (!s || s.ok !== true) return null;

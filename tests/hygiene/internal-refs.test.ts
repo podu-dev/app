@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { PATTERNS, scanInternalRefs } from '../../scripts/lib/internal-refs.mjs';
 
+/** Every finding in tracked files as `path:line: kind` (the patterns and skip rules live in the shared module). */
 function findings(): string[] {
   const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
   const out: string[] = [];

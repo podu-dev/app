@@ -11,6 +11,7 @@ async function fresh(): Promise<Mod> {
   return import('@/lib/recaptcha-client');
 }
 
+/** Pretends Google's script arrived: defines grecaptcha and fires the load event. */
 function loadScript(): Grecaptcha {
   const g: Grecaptcha = { ready: (cb) => cb(), execute: vi.fn(async () => 'v3-token'), render: vi.fn(() => 0) };
   win.grecaptcha = g;

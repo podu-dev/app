@@ -13,6 +13,7 @@ describe('signBody (contract: lower-hex HMAC-SHA256 of `timestamp + "." + rawBod
   });
 
   it('matches a fixed published vector', () => {
+    // HMAC-SHA256(key "secret", "1.{}") computed once with openssl; pins the exact message layout.
     expect(signBody('secret', 1, '{}')).toBe('1122767b193110cfec322b6f199b599edbf608ed087f2d27afb0b97d99523908');
     expect(signBody('secret', 1, '{}')).not.toBe(signBody('secret', 1, '{ }'));
     expect(signBody('secret', 2, '{}')).not.toBe(signBody('secret', 1, '{}'));

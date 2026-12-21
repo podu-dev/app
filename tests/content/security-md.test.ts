@@ -41,7 +41,7 @@ describe('inline markup', () => {
 describe('toMarkdown', () => {
   it.each(POLICIES.map((p) => [p.slug, p] as const))('%s: title, date, summary, every heading and the licence line', (_slug, p) => {
     const md = toMarkdown(p);
-    expect(md.startsWith(`# ${p.title}\n\nLast updated: 11 December 2026\n\n> `)).toBe(true);
+    expect(md.startsWith(`# ${p.title}\n\nLast updated: 21 December 2026\n\n> `)).toBe(true);
     for (const s of p.sections) expect(md).toContain(`\n## ${s.heading}\n`);
     const source = '[github.com/podu-dev/app](https://github.com/podu-dev/app)' + (p.slug === 'security' ? ' (SECURITY.md)' : '');
     expect(md).toContain(`This policy is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Source: ${source}.`);
@@ -58,12 +58,13 @@ describe('toMarkdown', () => {
         .join('');
       expect(md).toContain(converted);
     }
+    // No relative links survive.
     expect(md).not.toMatch(/\]\((\/|#)/);
   });
 
   it('turns list blocks into Markdown bullets and relative links into absolute ones', () => {
     const md = toMarkdown(terms);
-    expect(md).toContain('- You must be at least 16 years old.');
+    expect(md).toContain('- You must be at least 13 years old. If you are under 18, you need a parent’s or guardian’s permission to use Podu.');
     expect(md).toContain('[Acceptable Use Policy](https://www.podu.dev/acceptable-use)');
     expect(md).toContain('[Abuse, takedowns and appeals](https://www.podu.dev/abuse#appeals)');
   });

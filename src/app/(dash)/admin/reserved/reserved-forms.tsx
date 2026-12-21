@@ -16,11 +16,17 @@ const MATCHES = [
 ] as const;
 const NAME_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])$/;
 const REASON_MIN = 3;
+/** The service's limit for the stored reason (addOverride). */
 const REASON_MAX = 200;
+/** Removing needs a reason like the other admin actions (requiredNote, 3–500). */
 const REMOVE_REASON: ReasonField = { label: 'Reason (kept in the audit log)', hint: 'Required, 3 to 500 characters.', min: 3, max: 500, required: true };
 
 type Field = 'name' | 'reason' | null;
 
+/**
+ * Add an override: Reserve (with a category and match mode) or
+ * Allow (lifts a built-in block for one exact name). Posts to the existing admin API, which audits it.
+ */
 export function AddOverride() {
   const id = useId();
   const router = useRouter();
@@ -158,6 +164,7 @@ export function AddOverride() {
   );
 }
 
+/** Remove one override, after a confirm with a reason (it changes what anyone can claim). */
 export function RemoveOverride({ name, action }: { name: string; action: 'add' | 'allow' }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);

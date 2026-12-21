@@ -12,11 +12,16 @@ import { describedBy, Field, FormFoot, invalid, ReasonField, reasonProblem, RECO
 import { parseMxLines } from './parse';
 import s from './new-request.module.css';
 
+/** The providers offered; "Other" asks for the name. */
 export const MX_PROVIDERS = ['Microsoft 365', 'Google Workspace', 'Zoho Mail', 'Amazon SES (send only)'] as const;
 const OTHER = 'other';
 
 export type RequestFormProps = { pods: string[]; initialPod: string; availability: RequestAvailability; adminTest: boolean };
 
+/**
+ * New request › Email (MX): a pod on A records, the provider, the MX records it gives
+ * you and a reason, checked here with the API's rules and messages, then POST /api/mx-requests.
+ */
 export function MxRequestForm({ pods, initialPod, availability, adminTest }: RequestFormProps) {
   const router = useRouter();
   const [pod, setPod] = useState(pods.includes(initialPod) ? initialPod : (pods[0] ?? ''));

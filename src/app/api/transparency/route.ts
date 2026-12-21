@@ -4,6 +4,12 @@ import { transparencyCounts } from '@/lib/transparency/counts';
 
 export const dynamic = 'force-dynamic';
 
+/**
+ * GET /api/transparency: pods taken down and released per month (UTC), by reason code. Counts only. Fetched by the
+ * www transparency page; CORS, caching and errors: src/lib/api/public-get.ts.
+ *   200 { months: MonthCounts, generatedAt }  cached at the edge for an hour
+ *   503 { error }                             the database can't be read (not cached)
+ */
 const api = publicGet({
   name: 'transparency',
   cache: 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',

@@ -9,6 +9,7 @@ import { SearchField, SelectField, Toolbar } from '@/components/ui/toolbar';
 import { PodRow } from './pod-row';
 import s from './my-pods.module.css';
 
+/** The status strip over the list: a count per kind, each a toggle for the status filter. */
 const STRIP: readonly { key: StatusFilter; label: string; sub: string; dot: string }[] = [
   { key: 'live', label: 'Live', sub: 'reaching your site', dot: 'var(--pea)' },
   { key: 'setting-up', label: 'Setting up', sub: 'waiting for your host', dot: 'var(--bridge)' },
@@ -16,6 +17,10 @@ const STRIP: readonly { key: StatusFilter; label: string; sub: string; dot: stri
   { key: 'reserved', label: 'Reserved', sub: 'not pointed yet', dot: 'var(--control)' },
 ];
 
+/**
+ * The status strip, then the list with its search, status filter and sort. Filtering is client-side (at most 100 pods per user); the state
+ * is mirrored into the URL with history.replaceState (no server round trip), so a reload or a shared link keeps it.
+ */
 export function PodList({ pods, initial }: { pods: PodSummary[]; initial: ListQuery }) {
   const [query, setQuery] = useState<ListQuery>(initial);
   const shown = useMemo(() => applyListQuery(pods, query), [pods, query]);
@@ -83,6 +88,7 @@ export function PodList({ pods, initial }: { pods: PodSummary[]; initial: ListQu
         </Toolbar>
       </div>
 
+      {/* Always in the page, so a screen reader announces the count when a filter changes it. */}
       <div className={s.resultLine} data-empty={!filtered || undefined}>
         <p role="status" className={s.small}>
           {filtered ? `Showing ${shown.length} of ${pods.length} ${pods.length === 1 ? 'pod' : 'pods'}` : ''}
