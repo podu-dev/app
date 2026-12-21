@@ -1,27 +1,28 @@
 /* Admin registry operations pages (.page, .page-head, .panel, .list, .tabs, .addr, .code). Podu tokens only. */
 
 .page {
-  display: flex; flex-direction: column; gap: 24px; min-width: 0;
-  width: 100%; max-width: 1120px; padding: 20px 16px 48px;
+  display: flex; flex-direction: column; gap: 20px; min-width: 0;
+  width: 100%; max-width: 1200px; margin: 0 auto; padding: 20px 16px 40px;
 }
 .page > * { min-width: 0; max-width: 100%; }
-@media (min-width: 820px) { .page { padding: 28px 32px 64px; } }
+@media (min-width: 521px) { .page { padding: 24px 20px 48px; gap: 24px; } }
+@media (min-width: 900px) { .page { padding: 32px 32px 56px; } }
 
 .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; }
 .headText { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.h1 { margin: 0; font: 500 28px/34px var(--display); letter-spacing: -0.4px; color: var(--ink); overflow-wrap: anywhere; }
-@media (max-width: 819px) { .h1 { font-size: 24px; line-height: 30px; } }
+.h1 { margin: 0; font: 500 36px/1.1 var(--display); letter-spacing: -1.1px; color: var(--ink); overflow-wrap: anywhere; }
+@media (max-width: 819px) { .h1 { font-size: 28px; letter-spacing: -0.7px; } }
 .sub { margin: 0; font-size: 15px; line-height: 22px; color: var(--muted); max-width: 68ch; }
 
 .section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .sectionHead { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
-.h2 { margin: 0; font: 500 20px/26px var(--display); letter-spacing: -0.2px; color: var(--ink); }
+.h2 { margin: 0; font: 500 21px/1.3 var(--display); letter-spacing: -0.3px; color: var(--ink); }
 .h3 { margin: 0; font: 600 16px/24px var(--body); color: var(--ink); }
 
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.panel { background: var(--surface); border: 1px solid var(--panel-line); border-radius: 16px; min-width: 0; box-shadow: var(--panel-shadow); }
 .panelHead {
   display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
-  padding: 12px 20px; min-height: 56px; border-bottom: 1px solid var(--line);
+  padding: 14px 20px; min-height: 60px; border-bottom: 1px solid var(--panel-line);
 }
 .panelBody { padding: 20px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .noTop { padding-top: 0; }
@@ -34,7 +35,7 @@
 .list { list-style: none; margin: 0; padding: 0; }
 .list > li {
   display: flex; gap: 4px 12px; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
-  padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 20px; min-width: 0;
+  padding: 14px 20px; border-bottom: 1px solid var(--panel-line); font-size: 14px; line-height: 20px; min-width: 0;
 }
 .list > li:last-child { border-bottom: 0; }
 .list .grow { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
@@ -43,10 +44,21 @@
 
 /* Needs-you rows: a tone bar, the words, then the link. */
 .need { align-items: center !important; }
-.need::before { content: ''; flex: none; align-self: stretch; width: 3px; border-radius: 2px; background: var(--dot-warn); }
-.needBad::before { background: var(--danger); }
+.needIcon {
+  flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--warn-bg); color: var(--amber); align-self: center;
+}
+.needBad .needIcon { background: var(--bad-bg); color: var(--danger); }
+.need { gap: 4px 14px !important; }
 .needText { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .needTitle { font-weight: 600; color: var(--ink); }
+.needGoIcon { display: none; }
+@media (max-width: 519px) {
+  .needText { flex-basis: 0; }
+  .needGo { width: 44px; min-width: 44px; padding: 0; justify-content: center; flex: none; }
+  .needGoText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .needGoIcon { display: inline-flex; }
+}
 .detail { color: var(--muted); font-size: 13.5px; line-height: 20px; }
 
 /* Tabs (design .tabs) as links; 44 px targets. */
@@ -67,9 +79,10 @@
 
 .mono { font-family: var(--mono); font-size: 13.5px; overflow-wrap: anywhere; }
 .code {
-  margin: 0; font: 400 13px/20px var(--mono); background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px;
-  padding: 10px 12px; color: var(--ink); overflow-x: auto; white-space: pre;
+  margin: 0; font: 400 13px/22px var(--mono); background: var(--night); border: 1px solid #1E2B25; border-radius: 10px;
+  padding: 10px 14px; color: var(--on-night); overflow-x: auto; white-space: pre;
 }
+.code:focus-visible { outline: 2px solid var(--bridge); outline-offset: 2px; }
 .details {
   margin: 0; font: 400 14px/21px var(--body); background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px;
   padding: 10px 12px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere;
@@ -130,3 +143,26 @@
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .nameList { margin: 8px 0 0; font: 400 13px/20px var(--mono); color: var(--ink); overflow-wrap: anywhere; white-space: normal; }
 .disclosure summary { cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; color: var(--bridge); font-size: 14px; }
+
+/* A row's main link (the pod name in a table): opens the row's page, a 44 px tall target, underline on hover only. */
+.rowLink { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; border-radius: 6px; }
+.rowLink:hover .addrN, .rowLink:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rowLink:focus-visible { outline: 2px solid var(--bridge); outline-offset: 2px; }
+/* A monospace value as the quiet line under a cell's main text. */
+.monoSub { font-family: var(--mono); font-size: 12.5px; margin-top: -8px; }
+
+/* Admin › System health (design): one row per check, label left, state right. */
+.healthRows { margin: 0; }
+.healthRow { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; min-height: 48px; padding: 10px 20px; border-top: 1px solid var(--line); }
+.healthRow dt { font-size: 14.5px; color: var(--muted); }
+.healthRow dd { margin: 0; display: flex; justify-content: flex-end; text-align: right; font-size: 14.5px; min-width: 0; }
+.healthRow dd .badges { justify-content: flex-end; }
+@media (max-width: 419px) { .healthRow { padding-left: 16px; padding-right: 16px; } }
+
+/* Queue request facts (design): label and value on one row. */
+dl.kvRows { display: flex; flex-direction: column; gap: 6px; }
+dl.kvRows > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 2px 16px; align-items: baseline; }
+@media (max-width: 519px) { dl.kvRows > div { grid-template-columns: 1fr; } }
+/* The decision bar under a queued request: tinted, buttons at the right, Reject before Approve. */
+.decisionFoot { justify-content: flex-end; background: var(--paper-2); border-radius: 0 0 16px 16px; }
+.decisionFoot .ok { margin-right: auto; order: -1; }

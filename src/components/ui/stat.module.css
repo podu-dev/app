@@ -1,12 +1,19 @@
-/* Stats: a row of numbers in a panel, two per row below 1080 px, one below 420. */
+/* Stats: a row of numbers in a panel, two per row below 1080 px (tighter below 420). */
 .stats {
   display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); margin: 0;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--panel-line); border-radius: 16px; overflow: hidden;
+  box-shadow: var(--panel-shadow);
 }
-.stat { padding: 16px 20px; display: flex; flex-direction: column; gap: 2px; min-width: 0; box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); }
+.stat { padding: 18px 22px; display: flex; flex-direction: column; gap: 2px; min-width: 0; box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); }
 .k { font-size: 13px; line-height: 18px; color: var(--muted); }
-.v { margin: 0; font: 500 22px/30px var(--display); font-variant-numeric: tabular-nums; color: var(--ink); overflow-wrap: anywhere; }
+.v { margin: 0; font: 500 32px/38px var(--display); letter-spacing: -1px; font-variant-numeric: tabular-nums; color: var(--ink); overflow-wrap: anywhere; }
 .ph { font: 500 15px/30px var(--mono); color: var(--muted); }
 .s { margin: 0; font-size: 12.5px; line-height: 18px; color: var(--faint); }
 @media (max-width: 1080px) { .stats { grid-template-columns: repeat(min(var(--cols, 4), 2), minmax(0, 1fr)); } }
-@media (max-width: 419px) { .stats { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 419px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat { padding: 12px 14px; } }
+/* Cards: each number in its own panel, with gaps between. */
+.cards { gap: 16px; background: none; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+.cards .stat {
+  background: var(--surface); border: 1px solid var(--panel-line); border-radius: 16px; box-shadow: var(--panel-shadow); padding: 20px;
+}
+.cards .v { font-size: 34px; line-height: 44px; }

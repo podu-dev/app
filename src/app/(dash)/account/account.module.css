@@ -1,7 +1,10 @@
 /* Account and data: setting rows in panels. */
 .section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .h2 { font: 500 20px/26px var(--display); letter-spacing: -0.2px; }
-.kv { margin-top: 8px; }
+dl.kv { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+/* Facts as rows (design): label column, then the value. */
+dl.kv > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 2px 16px; align-items: baseline; }
+@media (max-width: 519px) { dl.kv > div { grid-template-columns: 1fr; } }
 .meter { max-width: 420px; margin-top: 6px; }
 .small { font-size: 14px; line-height: 21px; color: var(--muted); }
 .small a, .foot a { display: inline-block; padding: 12px 0; margin: -12px 0; }

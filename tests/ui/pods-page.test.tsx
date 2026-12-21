@@ -83,11 +83,11 @@ describe('My Pods: access and metadata', () => {
 });
 
 describe('My Pods: empty state', () => {
-  it('no pods: the empty state (States "My Pods, empty") links to Claim a pod; the meter reads 0 of 5', async () => {
+  it('no pods: the empty state (States "My Pods, empty") links to Claim a pod; no used line (the sidebar meter has it)', async () => {
     await renderPage();
     expect(screen.getByRole('heading', { level: 1, name: 'My Pods' })).toBeInTheDocument();
-    expect(screen.getByText('0 of 5 pods')).toBeInTheDocument();
-    expect(screen.getByRole('meter', { name: 'Pods used' })).toHaveAttribute('aria-valuetext', '0 of 5 pods');
+    expect(document.body).not.toHaveTextContent(/pods used/);
+    expect(screen.queryByRole('meter')).toBeNull();
     expect(screen.getByRole('heading', { level: 2, name: 'No pods yet' })).toBeInTheDocument();
     const claims = screen.getAllByRole('link', { name: /Claim a pod/ });
     expect(claims).toHaveLength(1);
@@ -138,14 +138,14 @@ describe('My Pods: limits', () => {
     listMyPods.mockResolvedValue([pod()]);
     podLimitInfo.mockResolvedValue({ limit: 8, personal: true });
     await renderPage();
-    expect(screen.getByText('1 of 8 pods')).toBeInTheDocument();
+    expect(document.body).toHaveTextContent('1 of 8 pods used · always free');
     expect(screen.getByText('Your account has a personal limit of 8 pods.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Claim a pod' })).toHaveAttribute('href', '/claim');
   });
   it('no personal note on the default limit; at the limit, no claim link but the reason', async () => {
     listMyPods.mockResolvedValue(['a1', 'a2', 'a3', 'a4', 'a5'].map((name) => pod({ name })));
     await renderPage();
-    expect(screen.getByText('5 of 5 pods')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/pods used/);
     expect(screen.queryByText(/personal limit/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Claim a pod' })).toBeNull();
     expect(screen.getByText("You've used all 5 pods. Delete one to claim another.")).toBeInTheDocument();
@@ -153,26 +153,33 @@ describe('My Pods: limits', () => {
   it('a limit of 1 reads "1 pod"', async () => {
     podLimitInfo.mockResolvedValue({ limit: 1, personal: true });
     await renderPage();
-    expect(screen.getByText('0 of 1 pod')).toBeInTheDocument();
     expect(screen.getByText('Your account has a personal limit of 1 pod.')).toBeInTheDocument();
   });
 });
 
 describe('My Pods: the meter and the toolbar', () => {
-  it('the meter reads pods used against the limit, full at the limit', async () => {
-    listMyPods.mockResolvedValue(['a1', 'a2', 'a3', 'a4', 'a5'].map((name) => pod({ name })));
+  it('the status strip counts each group and toggles its filter', async () => {
+    listMyPods.mockResolvedValue([pod({ name: 'a1' }), pod({ name: 'a2' }), reserved('r1', 3), attention('att')]);
     await renderPage();
-    const m = screen.getByRole('meter', { name: 'Pods used' });
-    expect(m).toHaveAttribute('aria-valuenow', '5');
-    expect(m).toHaveAttribute('aria-valuemax', '5');
-    expect(m).toHaveAttribute('aria-valuetext', '5 of 5 pods');
+    const strip = screen.getByRole('list', { name: 'Pods by status' });
+    const live = within(strip).getByRole('button', { name: /^Live/ });
+    expect(live).toHaveTextContent('2');
+    expect(live).toHaveAttribute('aria-pressed', 'false');
+    expect(within(strip).getByRole('button', { name: /^Needs you/ })).toHaveTextContent('1');
+    expect(within(strip).getByRole('button', { name: /^Reserved/ })).toHaveTextContent('1');
+    fireEvent.click(live);
+    expect(live).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('article', { name: 'r1.podu.dev' })).toBeNull();
+    expect(screen.getByRole('article', { name: 'a1.podu.dev' })).toBeInTheDocument();
+    fireEvent.click(live);
+    expect(screen.getByRole('article', { name: 'r1.podu.dev' })).toBeInTheDocument();
   });
 
-  it('a personal limit of 8 with 3 pods: 3 of 8', async () => {
+  it('a personal limit of 8 with 3 pods: 3 of 8 used', async () => {
     listMyPods.mockResolvedValue(['a1', 'a2', 'a3'].map((name) => pod({ name })));
     podLimitInfo.mockResolvedValue({ limit: 8, personal: true });
     await renderPage();
-    expect(screen.getByRole('meter', { name: 'Pods used' })).toHaveAttribute('aria-valuetext', '3 of 8 pods');
+    expect(document.body).toHaveTextContent('3 of 8 pods used');
   });
 
   it('search, status and sort sit in one labelled search landmark; each control has a name', async () => {
@@ -203,7 +210,7 @@ describe('My Pods: the meter and the toolbar', () => {
 });
 
 describe('My Pods: rows (health summary)', () => {
-  it('a live pod: address links to its page, where it points, state, claimed, records, last check', async () => {
+  it('a live pod: address links to its page, where it points, host, state, last check', async () => {
     listMyPods.mockResolvedValue([pod({ records: { '@': { CNAME: 'alice-portfolio.vercel.app' }, _discord: { TXT: ['dh=1'] } } })]);
     await renderPage();
     const row = screen.getByRole('article', { name: 'alice.podu.dev' });
@@ -211,26 +218,22 @@ describe('My Pods: rows (health summary)', () => {
     expect(links.every((l) => l.getAttribute('href') === '/pods/alice')).toBe(true);
     expect(within(row).getByRole('heading', { level: 2 })).toHaveTextContent(/^alice\.podu\.dev$/);
     expect(within(row).getByRole('link', { name: 'Manage alice.podu.dev' })).toBeInTheDocument();
-    expect(row).toHaveTextContent('alice.podu.devpoints toalice-portfolio.vercel.app');
+    expect(row).toHaveTextContent('alice.podu.devpoints to alice-portfolio.vercel.app');
     expect(row).toHaveTextContent('Host: Vercel');
     expect(within(row).getByText('Live')).toHaveAttribute('data-tone', 'ok');
-    expect(row).toHaveTextContent('1 CNAME · 1 TXT · claimed 12 Nov 2026');
-    expect(row).toHaveTextContent('Last check: 4 min agoReachable');
+    expect(row).not.toHaveTextContent('1 CNAME');
+    expect(row).toHaveTextContent('Last check: 4 min ago, reachable');
   });
 
   it('a reserved pod: not pointed yet with the days left, the date, and Point it now', async () => {
     listMyPods.mockResolvedValue([reserved('alice-blog', 13)]);
     await renderPage();
     const row = screen.getByRole('article', { name: 'alice-blog.podu.dev' });
-    expect(row).toHaveTextContent('Not pointed yet');
-    expect(row).toHaveTextContent('Claimed 20 Nov 2026');
-    expect(row).toHaveTextContent('Host: None yet');
+    expect(row).toHaveTextContent('Not pointed yet · 13 days left');
+    expect(row).toHaveTextContent('Host: —None yet');
     expect(within(row).getByText('Reserved')).toHaveAttribute('data-tone', 'outline');
-    expect(within(row).getByText('13 days left')).toBeInTheDocument();
-    expect(row).toHaveTextContent('Last check: Not checked yet');
-    expect(row).toHaveTextContent('Point it by 6 Dec 2026 or the name is released');
-    const noteIcon = within(row).getByText(/^Point it by/).closest('p')!.querySelector('svg')!;
-    expect(noteIcon.innerHTML).toContain('<rect width="18" height="18" x="3" y="4"');
+    expect(row).toHaveTextContent('Last check: —Not checked yet');
+    expect(row).toHaveTextContent('Point it by 6 Dec 2026 or the name is released.');
     expect(within(row).getByRole('link', { name: 'Point it alice-blog.podu.dev' })).toHaveAttribute('href', '/pods/alice-blog');
   });
 
@@ -249,14 +252,14 @@ describe('My Pods: rows (health summary)', () => {
       pod({ name: 'rel', status: 'deleting', state: { key: 'deleting', label: 'Releasing…', tone: 'muted' } }),
     ]);
     await renderPage();
-    expect(screen.getByRole('article', { name: 'att.podu.dev' })).toHaveTextContent("couldn't apply this pod's DNS records");
+    expect(screen.getByRole('article', { name: 'att.podu.dev' })).toHaveTextContent("We couldn't apply its DNS records");
     expect(screen.getByRole('article', { name: 'nr.podu.dev' })).toHaveTextContent("Your host isn't answering");
     const td = screen.getByRole('article', { name: 'td.podu.dev' });
     expect(td).toHaveTextContent('Taken down');
     expect(within(td).getByRole('link', { name: 'abuse@podu.dev' })).toHaveAttribute('href', 'mailto:abuse@podu.dev');
     expect(within(td).getByRole('link', { name: 'View td.podu.dev' })).toHaveAttribute('href', '/pods/td');
     expect(within(td).queryByRole('link', { name: /Manage/ })).toBeNull();
-    expect(screen.getByRole('article', { name: 'rel.podu.dev' })).toHaveTextContent("We're removing its DNS records.");
+    expect(screen.getByRole('article', { name: 'rel.podu.dev' })).toHaveTextContent('Releasing: removing its DNS records');
   });
 
   it('a pod never checked says so', async () => {
@@ -337,11 +340,11 @@ describe('My Pods: search, filter, sort and the URL', () => {
 });
 
 describe('My Pods: notes and no dead controls', () => {
-  it('open requests: a callout with the count and See requests (Account and Host guides live in the chrome)', async () => {
+  it('open requests: a line with the count and See requests (Account and Host guides live in the chrome)', async () => {
     listMyPods.mockResolvedValue([pod()]);
     userChromeCounts.mockResolvedValue({ pods: 1, openRequests: 2 });
     await renderPage();
-    expect(screen.getByText('2 open requests, waiting for review.')).toBeInTheDocument();
+    expect(screen.getByText('You have 2 open requests waiting for review.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See requests' })).toHaveAttribute('href', '/requests');
   });
 
@@ -349,7 +352,7 @@ describe('My Pods: notes and no dead controls', () => {
     listMyPods.mockResolvedValue([pod()]);
     userChromeCounts.mockResolvedValue({ pods: 1, openRequests: 1 });
     const { unmount } = await renderPage();
-    expect(screen.getByText('1 open request, waiting for review.')).toBeInTheDocument();
+    expect(screen.getByText('You have 1 open request waiting for review.')).toBeInTheDocument();
     unmount();
     userChromeCounts.mockResolvedValue({ pods: 1, openRequests: 0 });
     await renderPage();

@@ -1,7 +1,8 @@
 import { PageCrumb } from '@/components/dash/page-crumb';
 import { StateChip } from '@/components/dash/state-chip';
+import { MoreDetails } from '@/components/ui/more-details';
 import { Callout } from '@/components/ui/callout';
-import { Page, PageHead, pageCss, Split } from '@/components/ui/page';
+import { Page, PageHead, Split } from '@/components/ui/page';
 import { Addr } from '@/components/ui/rec-line';
 import { daysLeftShort } from '@/lib/pods/lifecycle';
 import type { PodDetail } from '@/lib/pods/detail';
@@ -16,7 +17,9 @@ import { CLAIM_HOSTS } from './hosts';
 import { NsSection } from './ns-section';
 import { Overview } from './overview';
 import { PanelBody, PodPanel } from './pod-panel';
-import { claimedOn, fullTxtName } from './pod-view';
+import { claimedOn, fullTxtName, HOST_LABEL } from './pod-view';
+import btn from '@/components/button.module.css';
+import { Icon } from '@/components/ui/icon';
 import { PointSection } from './point-section';
 import { PublicRecord } from './public-record';
 import { RecordsSection, type RecordItem } from './records-section';
@@ -24,6 +27,7 @@ import { ReleasePod } from './release-pod';
 import { mxDetail, type RequestEntry } from './request-history';
 import { SharedVerification } from './shared-verification';
 import { TxtAdder } from './txt-adder';
+import { LAUNCH_DATE_TEXT } from '@/lib/launch';
 import s from './pod.module.css';
 
 export type SectionId = 'overview' | 'point' | 'records' | 'email' | 'nameservers' | 'verification' | 'activity' | 'public' | 'danger';
@@ -52,20 +56,11 @@ const requestEntries = <T extends { status: RequestEntry['status']; createdAt: s
 
 const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-function SideSection({ id, panel, children }: { id: SectionId; panel: boolean; children: React.ReactNode }) {
-  if (panel)
-    return (
-      <PodPanel id={id} title={SECTION_TITLE[id]}>
-        {children}
-      </PodPanel>
-    );
+function SideSection({ id, children }: { id: SectionId; panel?: boolean; children: React.ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className={`${pageCss.section} ${s.anchor}`}>
-      <h2 id={`${id}-title`} className={pageCss.sectionTitle}>
-        {SECTION_TITLE[id]}
-      </h2>
+    <PodPanel id={id} title={SECTION_TITLE[id]}>
       {children}
-    </section>
+    </PodPanel>
   );
 }
 
@@ -98,9 +93,12 @@ export function PodDetailView({
   const vercelUpFront = pod.host === 'vercel' || reserved || pod.sharedTxt.length > 0;
   const at = pod.records['@'] ?? {};
   const address = `${pod.name}.podu.dev`;
+  const mxLater = availability.mx.kind === 'prelaunch' && detail.mx.length === 0 && !at.MX?.length;
+  const nsLater = availability.ns.kind === 'prelaunch' && detail.ns.length === 0 && !delegated;
   const clock = reserved
     ? `${capital(daysLeftShort(pod.state.daysLeft ?? 0))} · Point it by ${pod.reservedUntil ? claimedOn(pod.reservedUntil) : 'soon'}. Claimed ${claimedOn(pod.createdAt)}.`
-    : `Claimed ${claimedOn(pod.createdAt)}.`;
+    : [`Claimed ${claimedOn(pod.createdAt)}`, pod.host ? (HOST_LABEL[pod.host] ?? null) : null].filter(Boolean).join(' · ');
+  const target = at.CNAME ?? at.A?.[0] ?? at.NS?.[0] ?? null;
 
   const activity = (
     <SideSection id="activity" panel={readOnly}>
@@ -116,7 +114,21 @@ export function PodDetailView({
   return (
     <Page>
       <PageCrumb label={address} />
-      <PageHead title={<Addr name={pod.name} size="lg" />} actions={<CopyButton text={address} label="Copy address" />}>
+      <PageHead
+        title={<Addr name={pod.name} size="lg" />}
+        actions={
+          <>
+            <CopyButton text={address} label="Copy address" />
+            {!reserved && !readOnly && target && (
+              <a href={`https://${address}`} target="_blank" rel="noopener noreferrer" className={btn.secondary}>
+                <Icon name="openSite" small />
+                Open site
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            )}
+          </>
+        }
+      >
         <div className={s.headLine}>
           <StateChip state={pod.state} short />
           <span className={s.small}>{clock}</span>
@@ -139,48 +151,41 @@ export function PodDetailView({
         </div>
       )}
 
-      <nav aria-label="Sections of this page" className={s.jump}>
-        <ul className={s.jumpList}>
-          {sections.map((id) => (
-            <li key={id}>
-              <a href={`#${id}`} className={id === 'danger' ? `${s.jumpLink} ${s.jumpDanger}` : s.jumpLink}>
-                {SECTION_TITLE[id]}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      <Overview pod={pod} now={now} readOnly={readOnly} />
-
       {readOnly ? (
         <>
+          <Overview pod={pod} now={now} readOnly />
           {activity}
           {publicRecord}
         </>
       ) : (
         <>
-          <PodPanel
-            id="point"
-            title="Point it"
-            intro={reserved ? 'Pick where your project lives. We create the record; it goes live in about a minute.' : 'Where this pod points, and how to change it.'}
-            strong={reserved}
-            raw
-          >
-            <PointSection pod={patchPod} login={login} siteUrl={siteUrl} reserved={reserved} />
-            {pod.host === 'server' && !reserved && (
-              <PanelBody>
-                <DdnsSection name={pod.name} aCount={at.A?.length ?? 0} status={detail.ddns} dashHost={dashHost} />
-              </PanelBody>
-            )}
-          </PodPanel>
+          {reserved ? (
+            <PodPanel id="point" title="Point it" intro="Pick where your project lives. We create the record; it goes live in about a minute." strong raw>
+              <PointSection pod={patchPod} login={login} siteUrl={siteUrl} reserved />
+            </PodPanel>
+          ) : (
+            <Overview
+              pod={pod}
+              now={now}
+              readOnly={false}
+              point={
+                <>
+                  <PointSection pod={patchPod} login={login} siteUrl={siteUrl} reserved={false} />
+                  {pod.host === 'server' && (
+                    <PanelBody>
+                      <DdnsSection name={pod.name} aCount={at.A?.length ?? 0} status={detail.ddns} dashHost={dashHost} />
+                    </PanelBody>
+                  )}
+                </>
+              }
+            />
+          )}
 
           <Split
             asideLabel="Activity and public record"
             aside={
               <>
                 {activity}
-                <hr className={pageCss.rule} />
                 {publicRecord}
               </>
             }
@@ -194,18 +199,49 @@ export function PodDetailView({
               unpointed={reserved}
               initialPreset={hostVerify}
             />
-            <PodPanel id="email" title="Email">
-              <EmailSection pod={patchPod} login={login} requests={requestEntries(detail.mx, mxDetail)} availability={availability.mx} />
-            </PodPanel>
-            <PodPanel id="nameservers" title="Nameservers">
-              <NsSection name={pod.name} delegated={delegated} nameservers={at.NS ?? []} requests={requestEntries(detail.ns, (r) => r.nameservers.join(', '))}
-                availability={availability.ns}
-              />
-            </PodPanel>
+            {mxLater && nsLater ? (
+              <PodPanel
+                id="email"
+                title="Email and nameservers"
+                intro={
+                  <span id="nameservers" className={s.anchor}>
+                    Email (MX) and nameserver (NS) requests open on {LAUNCH_DATE_TEXT}.
+                  </span>
+                }
+              >
+                <MoreDetails summary="Read more">
+                  <EmailSection pod={patchPod} login={login} requests={[]} availability={availability.mx} />
+                  <NsSection name={pod.name} delegated={false} nameservers={[]} requests={[]} availability={availability.ns} />
+                </MoreDetails>
+              </PodPanel>
+            ) : (
+              <>
+                <PodPanel id="email" title="Email" intro={mxLater ? availability.mx.kind !== 'open' && availability.mx.reason : undefined}>
+                  {mxLater ? (
+                    <MoreDetails summary="Read more">
+                      <EmailSection pod={patchPod} login={login} requests={[]} availability={availability.mx} />
+                    </MoreDetails>
+                  ) : (
+                    <EmailSection pod={patchPod} login={login} requests={requestEntries(detail.mx, mxDetail)} availability={availability.mx} />
+                  )}
+                </PodPanel>
+                <PodPanel id="nameservers" title="Nameservers" intro={nsLater ? availability.ns.kind !== 'open' && availability.ns.reason : undefined}>
+                  {nsLater ? (
+                    <MoreDetails summary="Read more">
+                      <NsSection name={pod.name} delegated={false} nameservers={[]} requests={[]} availability={availability.ns} />
+                    </MoreDetails>
+                  ) : (
+                    <NsSection name={pod.name} delegated={delegated} nameservers={at.NS ?? []} requests={requestEntries(detail.ns, (r) => r.nameservers.join(', '))}
+                      availability={availability.ns}
+                    />
+                  )}
+                </PodPanel>
+              </>
+            )}
             <PodPanel
               id="verification"
               title="Verification"
-              intro="Hosts check a TXT record before they serve your site on this address. Pick what it is for and paste the value they show."
+              intro="Some hosts ask for a TXT record to prove this address is yours."
             >
               {delegated ? (
                 <Callout>This pod uses its own nameservers: add verification records at your DNS provider.</Callout>
@@ -239,7 +275,6 @@ export function PodDetailView({
             </PodPanel>
           </Split>
 
-          <hr className={pageCss.rule} />
           <ReleasePod name={pod.name} />
         </>
       )}

@@ -41,7 +41,7 @@ export function ReleasePod({ name }: { name: string }) {
   return (
     <section id="danger" aria-labelledby="danger-title" className={s.danger}>
       <div className={s.dangerText}>
-        <h2 id="danger-title" className={s.h2}>
+        <h2 id="danger-title" className={s.dangerTitle}>
           Danger zone
         </h2>
         <p className={s.small}>Releasing removes its records and frees {name}.podu.dev for anyone to claim. This can&apos;t be undone.</p>

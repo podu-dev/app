@@ -215,12 +215,13 @@ describe('Pods list', () => {
     expect(within(table).getByText('3 days left')).toHaveAttribute('title', expect.stringMatching(/^Releases /));
     expect(within(table).queryByText(/not pointed yet/)).toBeNull();
     expect(within(table).getByText('Reserved')).toBeInTheDocument();
-    expect(within(table).getByText('Records removed')).toBeInTheDocument();
+    expect(within(table).queryByText('Records removed')).toBeNull();
     expect(within(table).getByTitle('ns1.example-dns.com, ns2.example-dns.com')).toHaveTextContent(/^Nameservers: ns1\.…/);
     expect(within(table).getByText('e4cc…vercel-dns-017.com')).toHaveAttribute('title', 'e4cc5786ce828de3.vercel-dns-017.com');
-    expect(within(table).getByText('Not pointed')).toBeInTheDocument();
-    expect(within(table).getByText('Owner banned')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'View alice.podu.dev' })).toHaveAttribute('href', '/admin/pods/alice');
+    expect(within(table).queryByText('Not pointed')).toBeNull();
+    expect(within(table).queryByText('Owner banned')).toBeNull();
+    const open = within(table).getAllByRole('link').find((l) => l.getAttribute('href') === '/admin/pods/alice');
+    expect(open).toHaveTextContent(/^alice\.podu\.dev$/);
     expect(screen.getByRole('link', { name: 'Next page' })).toHaveAttribute('href', '/admin/pods?q=al&state=reserved&page=2');
     expect(screen.getByText('1–25 of 30')).toBeInTheDocument();
   });
@@ -259,12 +260,14 @@ describe('AI page check in Admin', () => {
     render(await PodPage(pod()));
     expect(screen.getByText('AI page check')).toBeInTheDocument();
     expect(screen.getByText('Not checked')).toBeInTheDocument();
+    expect(screen.getByText('AI page check').closest('details')).not.toBeNull();
     const aiCheck = { at: NOW_ISO, verdict: 'phishing' as const, brand: 'Example Bank', reason: 'A bank sign-in form posting to another host.', url: 'https://alice.podu.dev/' };
     vi.mocked(getAdminPodDetail).mockResolvedValueOnce(detail({ pod: { ...detail().pod, aiCheck } }));
     render(await PodPage(pod()));
     expect(screen.getByText('Phishing')).toBeInTheDocument();
     expect(screen.getByText('Brand: Example Bank')).toBeInTheDocument();
-    expect(screen.getByText('A bank sign-in form posting to another host.')).toBeInTheDocument();    expect(screen.queryByText('Still flagged')).not.toBeInTheDocument();
+    expect(screen.getByText('A bank sign-in form posting to another host.')).toBeInTheDocument();
+    expect(screen.getByText('The AI page check flagged this pod.')).toBeInTheDocument();    expect(screen.queryByText('Still flagged')).not.toBeInTheDocument();
   });
 
   it('Pod page: an unreadable result after a flag says "Still flagged"; a plain unreadable does not', async () => {
@@ -378,7 +381,7 @@ describe('Users', () => {
     expect(screen.getByRole('group', { name: 'Actions for @quiet' }).parentElement).not.toHaveTextContent('lift the ban first');
   });
 
-  it('sign-ins: every linked provider side by side, each with its mark and a name like "GitHub @octo"', async () => {
+  it('sign-ins: linked providers side by side when they add something; one sign-in with the same name is not repeated', async () => {
     admin();
     render(await UsersPage(sp()));
     const octo = within(screen.getByRole('list', { name: 'Sign-ins of @octo' })).getAllByRole('listitem');
@@ -387,7 +390,7 @@ describe('Users', () => {
     expect(long.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(long.querySelector('svg')).toHaveAttribute('data-provider', 'gitlab');
     expect(within(octo[0]).getByTitle('GitHub @octo').querySelector('svg')).toHaveAttribute('data-provider', 'github');
-    expect(within(screen.getByRole('list', { name: 'Sign-ins of @quiet' })).getByRole('listitem')).toHaveTextContent('GitLab @quiet');
+    expect(screen.queryByRole('list', { name: 'Sign-ins of @quiet' })).toBeNull();
     expect(screen.getByText(/^Account · \d+ years$/)).toBeInTheDocument();
     expect(document.querySelector('img, link[rel="stylesheet"], i[class]')).toBeNull();
   });

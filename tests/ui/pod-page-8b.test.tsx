@@ -114,7 +114,7 @@ describe('Point it: record type', () => {
     unmount();
     renderPod(pod({ host: 'other', records: { '@': { CNAME: 'my.example.com' } } }));
     expect(section('overview')).toHaveTextContent('CNAME · Other host');
-    expect(section('overview')).toHaveTextContent('Your host provides the certificate. Podu never issues or stores certificates.');
+    expect(section('overview')).not.toHaveTextContent('provides the certificate');
     click('Change where it points');
     expect(screen.getByRole('radio', { name: 'CNAME' })).toBeChecked();
     expect(screen.getByLabelText('CNAME target')).toHaveValue('my.example.com');
@@ -141,33 +141,33 @@ describe('Shared _vercel tick', () => {
   });
 });
 
-describe('Head, jump list and panels per lifecycle state', () => {
+describe('Head and panels per lifecycle state', () => {
   const ALL = ['Overview', 'Point it', 'DNS records', 'Email', 'Nameservers', 'Verification', 'Activity', 'Public record', 'Danger zone'];
-  const jump = () => within(screen.getByRole('navigation', { name: 'Sections of this page' })).getAllByRole('link').map((a) => a.textContent);
+  const noJump = () => expect(screen.queryByRole('navigation', { name: 'Sections of this page' })).toBeNull();
   const head = () => screen.getByRole('heading', { level: 1 }).parentElement!;
   const h2s = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
 
   it.each([
     ['reserved', pod({ status: 'reserved' }), 'Reserved', '13 days left · Point it by 6 Dec 2026. Claimed 1 Nov 2026.'],
-    ['setting-up', pod({ status: 'pending' }), 'Setting up', 'Claimed 1 Nov 2026.'],
-    ['live', pod({ lastCheck: { at: '2026-11-23T09:00:00.000Z', reaches: true, resolves: true } }), 'Live', 'Claimed 1 Nov 2026.'],
-    ['not-reaching', pod({ status: 'broken' }), 'Not reaching site', 'Claimed 1 Nov 2026.'],
-    ['needs-attention', pod({ status: 'pending', rawDnsError: 'permanent: Protected name' }), 'Needs attention', 'Claimed 1 Nov 2026.'],
-  ])('%s: the address is the h1, then the state word and the line; every section in the jump list and as an h2', (key, p, badge, line) => {
+    ['setting-up', pod({ status: 'pending' }), 'Setting up', /^Claimed 1 Nov 2026( · .+)?$/],
+    ['live', pod({ lastCheck: { at: '2026-11-23T09:00:00.000Z', reaches: true, resolves: true } }), 'Live', /^Claimed 1 Nov 2026( · .+)?$/],
+    ['not-reaching', pod({ status: 'broken' }), 'Not reaching site', /^Claimed 1 Nov 2026( · .+)?$/],
+    ['needs-attention', pod({ status: 'pending', rawDnsError: 'permanent: Protected name' }), 'Needs attention', /^Claimed 1 Nov 2026( · .+)?$/],
+  ])('%s: the address is the h1, then the state word and the line; every section as an h2 (Point it inside Overview once pointed)', (key, p, badge, line) => {
     expect(p.state.key).toBe(key);
     renderPod(p);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^alice\.podu\.dev$/);
     expect(within(head()).getByText(badge, { exact: true })).toBeInTheDocument();
     expect(within(head()).getByText(line)).toBeInTheDocument();
-    expect(jump()).toEqual(ALL);
-    expect(h2s()).toEqual(ALL);
+    noJump();
+    expect(h2s()).toEqual(ALL.filter((t) => t !== (key === 'reserved' ? 'Overview' : 'Point it')));
     expect(screen.getByRole('complementary', { name: 'Activity and public record' })).toContainElement(section('activity'));
     expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
   });
 
   it('suspended: overview, activity and public record as panels; no forms, no danger zone', () => {
     renderPod(pod({ status: 'suspended' }));
-    expect(jump()).toEqual(['Overview', 'Activity', 'Public record']);
+    noJump();
     expect(h2s()).toEqual(['Overview', 'Activity', 'Public record']);
     expect(within(head()).getByText('Taken down', { exact: true })).toBeInTheDocument();
     expect(screen.queryByRole('form')).toBeNull();
@@ -176,7 +176,7 @@ describe('Head, jump list and panels per lifecycle state', () => {
 
   it('deleting: overview and activity only', () => {
     renderPod(pod({ status: 'deleting' }));
-    expect(jump()).toEqual(['Overview', 'Activity']);
+    noJump();
     expect(h2s()).toEqual(['Overview', 'Activity']);
     expect(within(head()).getByText('Releasing…', { exact: true })).toBeInTheDocument();
   });

@@ -1,7 +1,7 @@
 /* Callouts: an icon, a message, an optional action on the right. */
 .callout {
-  display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px;
-  background: var(--neutral-bg); font-size: 14px; line-height: 21px; color: var(--ink);
+  display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 12px;
+  background: var(--neutral-bg); box-shadow: inset 0 0 0 1px rgba(15, 27, 22, 0.05); font-size: 14px; line-height: 21px; color: var(--ink);
 }
 .icon { margin-top: 2px; color: var(--muted); display: inline-flex; }
 .warn { background: var(--warn-bg); }

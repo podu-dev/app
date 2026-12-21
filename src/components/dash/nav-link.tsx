@@ -14,7 +14,7 @@ type Props = {
 
 export function NavLink({ item, current, count, unit = 'open', hot, className }: Props) {
   return (
-    <Link href={item.href} className={className} aria-current={current ? 'page' : undefined}>
+    <Link href={item.href} className={className} aria-current={current ? 'page' : undefined} data-tip={item.label}>
       <Icon name={item.icon} />
       <span className={s.navLabel}>{item.label}</span>
       {count !== undefined && (

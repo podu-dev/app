@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { errorFacts } from '@/lib/api/http';
+import { effectivePodLimit } from '@/lib/pods/service';
 
-export type ChromeCounts = { pods: number; openRequests: number };
+export type ChromeCounts = { pods: number; openRequests: number; limit: number };
 export type AdminNavCounts = { openReports: number; openQueue: number };
 export type DashCounts = ChromeCounts & { admin: AdminNavCounts | null };
 
@@ -15,6 +16,7 @@ const int = (v: unknown): number => {
 
 const userColumns = (userId: number) => sql`
       (select count(*) from pods where user_id = ${userId})::int as pods,
+      (select pod_limit from users where id = ${userId}) as pod_limit,
       ((select count(*) from ns_requests r join pods p on p.id = r.pod_id where p.user_id = ${userId} and r.status = 'open')
       + (select count(*) from mx_requests r join pods p on p.id = r.pod_id where p.user_id = ${userId} and r.status = 'open')
       + (select count(*) from name_requests where user_id = ${userId} and status = 'open'))::int as open_requests`;
@@ -25,7 +27,8 @@ const adminColumns = sql`
       + (select count(*) from mx_requests where status = 'open')
       + (select count(*) from name_requests where status = 'open'))::int as open_queue`;
 
-const userOf = (row: Row | undefined): ChromeCounts => ({ pods: int(row?.pods), openRequests: int(row?.open_requests) });
+const limitOf = (v: unknown): number => (v === null || v === undefined ? effectivePodLimit({ podLimit: null }) : effectivePodLimit({ podLimit: int(v) }));
+const userOf = (row: Row | undefined): ChromeCounts => ({ pods: int(row?.pods), openRequests: int(row?.open_requests), limit: limitOf(row?.pod_limit) });
 const adminOf = (row: Row | undefined): AdminNavCounts => ({ openReports: int(row?.open_reports), openQueue: int(row?.open_queue) });
 
 export async function userChromeCounts(db: Db, userId: number): Promise<ChromeCounts> {

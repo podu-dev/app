@@ -130,29 +130,25 @@ describe('the list', () => {
   const table = () => screen.getByRole('region', { name: 'Announcements table' });
   const rowOf = (title: string) => screen.getByRole('link', { name: title }).closest('tr')!;
 
-  it('a row per message with kind, where, who and a status chip for each state; titles link to the edit page', async () => {
+  it('a row per message with kind, where and who in one line, and a status chip for each state; titles link to the edit page', async () => {
     admin();
     render(await ListPage(sp()));
     expect(screen.getByText('Only the newest bar and the newest popup show at a time.')).toBeInTheDocument();
     expect(within(table()).getAllByRole('row')).toHaveLength(5);
     expect(screen.getByRole('link', { name: 'Launch bar' })).toHaveAttribute('href', '/admin/announcements/1');
     const launch = within(rowOf('Launch bar'));
-    expect(launch.getByText('Bar')).toBeInTheDocument();
-    expect(launch.getByText('Both')).toBeInTheDocument();
-    expect(launch.getByText('Everyone')).toBeInTheDocument();
+    expect(launch.getByText('Bar on the dashboard and website, for everyone')).toBeInTheDocument();
     expect(launch.getByText('Showing')).toBeInTheDocument();
     const maint = within(rowOf('Maintenance'));
-    expect(maint.getByText('Popup')).toBeInTheDocument();
-    expect(maint.getByText('Dashboard')).toBeInTheDocument();
-    expect(maint.getByText('Signed-in users')).toBeInTheDocument();
+    expect(maint.getByText('Popup on the dashboard, for signed-in users')).toBeInTheDocument();
     expect(maint.getByText('Scheduled')).toBeInTheDocument();
     expect(maint.getByText('From 5 Mar 2099, 08:00 UTC')).toBeInTheDocument();
     const old = within(rowOf('Old news'));
-    expect(old.getByText('Website')).toBeInTheDocument();
+    expect(old.getByText(/on the website,/)).toBeInTheDocument();
     expect(old.getByText('Ended')).toBeInTheDocument();
     expect(old.getByText('Until 1 Jan 2020, 10:30 UTC')).toBeInTheDocument();
     const hidden = within(rowOf('Hidden one'));
-    expect(hidden.getByText('Admins only')).toBeInTheDocument();
+    expect(hidden.getByText(/for admins only$/)).toBeInTheDocument();
     expect(hidden.getByText('Off', { selector: '[data-tone]' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'New announcement' })).toHaveAttribute('href', '/admin/announcements/new');
   });

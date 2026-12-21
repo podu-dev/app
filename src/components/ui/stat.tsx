@@ -26,10 +26,10 @@ export function Stat({ label, value, sub }: StatProps) {
   );
 }
 
-export function Stats({ label, children, columns = 4 }: { label: string; children: React.ReactNode; columns?: 2 | 3 | 4 }) {
+export function Stats({ label, children, columns = 4, cards }: { label: string; children: React.ReactNode; columns?: 2 | 3 | 4;  cards?: boolean }) {
   return (
     <div role="group" aria-label={label}>
-      <dl className={s.stats} style={{ '--cols': columns } as React.CSSProperties}>
+      <dl className={cards ? `${s.stats} ${s.cards}` : s.stats} style={{ '--cols': columns } as React.CSSProperties}>
         {children}
       </dl>
     </div>

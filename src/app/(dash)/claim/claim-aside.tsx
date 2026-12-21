@@ -7,7 +7,7 @@ const plural = (n: number) => (n === 1 ? 'pod' : 'pods');
 export function ClaimAside({ limit, siteUrl }: { limit: number; siteUrl: string }) {
   return (
     <>
-      <section className={pageCss.section} aria-labelledby="claim-how">
+      <section className={`${pageCss.panel} ${s.asidePanel}`} aria-labelledby="claim-how">
         <h2 id="claim-how" className={pageCss.sectionTitle}>
           How it works
         </h2>
@@ -29,8 +29,7 @@ export function ClaimAside({ limit, siteUrl }: { limit: number; siteUrl: string 
           </li>
         </ol>
       </section>
-      <hr className={pageCss.rule} />
-      <section className={pageCss.section} aria-labelledby="claim-rules">
+      <section className={`${pageCss.panel} ${s.asidePanel}`} aria-labelledby="claim-rules">
         <h2 id="claim-rules" className={pageCss.sectionTitle}>
           Name rules
         </h2>

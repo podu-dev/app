@@ -1,12 +1,13 @@
 import type { PodStateKey } from '@/lib/pods/lifecycle';
 import type { PodSummary } from './pod-summary';
 
-export type StatusFilter = 'all' | Exclude<PodStateKey, 'deleting'>;
+export type StatusFilter = 'all' | 'needs-you' | Exclude<PodStateKey, 'deleting'>;
 export type SortKey = 'action' | 'name' | 'newest' | 'oldest';
 export type ListQuery = { q: string; status: StatusFilter; sort: SortKey };
 
 export const STATUS_FILTERS: readonly { key: StatusFilter; label: string }[] = [
   { key: 'all', label: 'All' },
+  { key: 'needs-you', label: 'Needs you' },
   { key: 'reserved', label: 'Reserved' },
   { key: 'setting-up', label: 'Setting up' },
   { key: 'live', label: 'Live' },
@@ -64,8 +65,13 @@ const COMPARE: Record<SortKey, (a: PodSummary, b: PodSummary) => number> = {
   oldest: (a, b) => age(a) - age(b) || byName(a, b),
 };
 
+export const NEEDS_YOU: readonly PodStateKey[] = ['not-reaching', 'needs-attention'];
+
+export const matchesStatus = (key: PodStateKey, f: StatusFilter): boolean =>
+  f === 'all' || (f === 'needs-you' ? NEEDS_YOU.includes(key) : key === f);
+
 export function applyListQuery(pods: readonly PodSummary[], q: ListQuery): PodSummary[] {
   return pods
-    .filter((p) => (q.status === 'all' || p.state.key === q.status) && (!q.q || p.name.includes(q.q)))
+    .filter((p) => matchesStatus(p.state.key, q.status) && (!q.q || p.name.includes(q.q)))
     .sort(COMPARE[q.sort]);
 }

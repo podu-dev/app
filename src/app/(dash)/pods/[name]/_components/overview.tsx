@@ -1,10 +1,8 @@
 import { Callout, type CalloutTone } from '@/components/ui/callout';
-import { KvList, type KvItem } from '@/components/ui/kv-list';
 import type { MyPod } from '@/lib/pods/queries';
-import { daysLeftShort } from '@/lib/pods/lifecycle';
 import { agoText } from '../../pod-summary';
 import { CheckNow } from './check-now';
-import { PodPanel } from './pod-panel';
+import { PanelBody, PodPanel } from './pod-panel';
 import { claimedOn, HOST_LABEL } from './pod-view';
 import s from './pod.module.css';
 
@@ -28,15 +26,15 @@ function target(pod: MyPod): string | null {
   return at.CNAME ?? (at.A?.length ? at.A.join(', ') : at.NS?.length ? at.NS.join(', ') : null);
 }
 
-function lastCheck(pod: MyPod, now: Date): string {
+function lastCheck(pod: MyPod, now: Date): { head: string; tone: 'ok' | 'warn' | 'none'; sub: string } {
   const c = pod.lastCheck;
-  if (!c) return 'Not checked yet. We check every pod about once a week.';
+  if (!c) return { head: 'Not checked yet', tone: 'none', sub: 'We check every pod about once a week.' };
   const parts = [agoText(c.at, now)];
   if (c.resolves === true) parts.push('resolves');
   if (c.resolves === false) parts.push("doesn't resolve");
-  if (c.reaches === true) parts.push('reaches your site');
-  if (c.reaches === false) parts.push('not reaching your site');
-  return parts.join(' · ');
+  if (c.reaches === true) return { head: 'Reaches your site', tone: 'ok', sub: parts.join(' · ') };
+  if (c.reaches === false) return { head: 'Not reaching your site', tone: 'warn', sub: parts.join(' · ') };
+  return { head: 'Checked', tone: 'none', sub: parts.join(' · ') };
 }
 
 function httpsText(pod: MyPod): string {
@@ -47,44 +45,73 @@ function httpsText(pod: MyPod): string {
   return 'Your host provides it once the pod points there. Podu never issues or stores certificates.';
 }
 
-export function Overview({ pod, now, readOnly }: { pod: MyPod; now: Date; readOnly: boolean }) {
-  const reserved = pod.state.key === 'reserved';
-  const to = reserved ? null : target(pod);
+export function Overview({ pod, now, readOnly, point }: { pod: MyPod; now: Date; readOnly: boolean; point?: React.ReactNode }) {
+  const to = target(pod);
   const note = STATE_NOTE[pod.state.key];
-  const items: KvItem[] = [
-    { key: 'to', label: 'Points to', value: to ? <span className={s.mono}>{to}</span> : <span className={s.muted}>Not pointed yet</span> },
-    { key: 'host', label: 'Record and host', value: reserved ? 'Not picked yet' : hostText(pod) },
-    reserved
-      ? { key: 'by', label: 'Point it by', value: `${pod.reservedUntil ? claimedOn(pod.reservedUntil) : 'soon'} (${daysLeftShort(pod.state.daysLeft ?? 0)})` }
-      : { key: 'check', label: 'Last check', value: lastCheck(pod, now) },
-    { key: 'https', label: 'HTTPS', value: httpsText(pod) },
-    { key: 'claimed', label: 'Claimed', value: claimedOn(pod.createdAt) },
-  ];
-  const checkable = !reserved && !readOnly && to !== null;
+  const check = lastCheck(pod, now);
+  const flagged = pod.lastCheck?.flagged;
+  const checkable = !readOnly && to !== null;
   return (
     <PodPanel
       id="overview"
       title="Overview"
+      raw
       foot={
         checkable ? (
           <>
             <a className={s.extLink} href={`https://${pod.name}.podu.dev`} target="_blank" rel="noopener noreferrer">
-              Open https://{pod.name}.podu.dev<span aria-hidden="true"> ↗</span>
+              Open {pod.name}.podu.dev<span aria-hidden="true"> ↗</span>
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
+            <span className={s.footFill} />
             <CheckNow name={pod.name} host={pod.host} />
           </>
         ) : undefined
       }
     >
-      <KvList items={items} />
-      {reserved && (
-        <p className={s.small}>
-          Point it by then or the name is released and anyone can claim it. We&apos;ll email you when 7 days and 1 day are left. Checks start once it
-          points somewhere.
-        </p>
+      <PanelBody>
+        <dl className={s.facts}>
+          <div className={s.fact}>
+            <dt className={s.factLabel}>Points to</dt>
+            {to ? (
+              <>
+                <dd className={`${s.mono} ${s.factMain}`}>{to}</dd>
+                <dd className={s.factSub}>{hostText(pod)}</dd>
+              </>
+            ) : (
+              <dd className={`${s.factMain} ${s.muted}`}>Not pointed yet</dd>
+            )}
+          </div>
+          <div className={s.fact}>
+            <dt className={s.factLabel}>Last check</dt>
+            <dd className={s.factMain}>
+              {check.tone !== 'none' && <span className={check.tone === 'ok' ? s.dotOk : s.dotWarn} aria-hidden="true" />}
+              <b>{check.head}</b>
+            </dd>
+            <dd className={s.factSub}>{check.sub}</dd>
+          </div>
+          {pod.host === 'server' ? (
+            <div className={s.fact}>
+              <dt className={s.factLabel}>HTTPS</dt>
+              <dd className={s.factSub}>{httpsText(pod)}</dd>
+            </div>
+          ) : (
+            <div className={s.fact}>
+              <dt className={s.factLabel}>Safety scan</dt>
+              <dd className={s.factMain}>
+                <b>{flagged === false ? 'Clean' : flagged === true ? 'Flagged' : 'Not scanned yet'}</b>
+              </dd>
+              <dd className={s.factSub}>{pod.lastCheck && flagged !== null && flagged !== undefined ? `Google Safe Browsing · ${claimedOn(pod.lastCheck.at)}` : 'Google Safe Browsing, at each check'}</dd>
+            </div>
+          )}
+        </dl>
+        {note && <Callout tone={note.tone}>{note.text}</Callout>}
+      </PanelBody>
+      {point && (
+        <div id="point" className={`${s.anchor} ${s.pointSlot}`}>
+          {point}
+        </div>
       )}
-      {note && <Callout tone={note.tone}>{note.text}</Callout>}
     </PodPanel>
   );
 }

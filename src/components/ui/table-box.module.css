@@ -1,15 +1,18 @@
 /* Table box: a panel whose table scrolls sideways inside it. */
-.box { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.box {
+  position: relative; background: var(--surface); border: 1px solid var(--panel-line); border-radius: 16px; overflow: hidden;
+  box-shadow: var(--panel-shadow);
+}
 .scroll { position: relative; overflow-x: auto; }
 .box table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
 .box caption { text-align: left; }
 .box th {
-  font: 600 11.5px/16px var(--body); letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted);
-  text-align: left; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--paper-2); white-space: nowrap;
+  font: 500 12.5px/18px var(--body); color: var(--faint); background: color-mix(in srgb, var(--paper) 55%, var(--surface));
+  text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--panel-line); white-space: nowrap;
 }
-.box td { padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+.box td { padding: 15px 16px; border-bottom: 1px solid var(--panel-line); vertical-align: middle; white-space: nowrap; transition: background-color 120ms ease; }
 .box tbody tr:last-child td { border-bottom: 0; }
-.box tbody tr:hover td { background: color-mix(in srgb, var(--paper-2) 55%, transparent); }
+.box tbody tr:hover td { background: color-mix(in srgb, var(--paper) 60%, var(--surface)); }
 .box :is(td, th).r { text-align: right; }
 .box :is(td, th).wrap { white-space: normal; min-width: 220px; }
 .sortable { padding-top: 0; padding-bottom: 0; }
@@ -34,3 +37,37 @@
 }
 .pageBtn:hover { border-color: var(--control); }
 .pageBtn:disabled { background: var(--paper-2); color: var(--faint); border-color: var(--line); cursor: not-allowed; }
+
+/* Phones: every row is two lines, like an Android list. Line one: the first cell (the row's name) and its status on
+   the right. Line two: the other cells, each with its column name in small text, joined by dots; the row's actions
+   at the end. Roles come from CardLabels (data-cell). The header row is hidden: pages that sort have a Sort control
+   in the toolbar. */
+@media (max-width: 639px) {
+  .box table, .box tbody, .box td { display: block; width: 100%; }
+  .box thead { display: none; }
+  .box tbody tr {
+    display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 4px;
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+  }
+  .box tbody tr:last-child { border-bottom: 0; }
+  .box tbody tr:hover td { background: none; }
+  .box td {
+    width: auto; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere;
+    min-width: 0 !important; max-width: none !important; order: 3; flex: 0 1 auto;
+    font-size: 13.5px; line-height: 20px; color: var(--muted);
+  }
+  .box td:empty { display: none; }
+  .box td:first-child { order: 0; flex: 1 1 0; color: var(--muted); font-size: 13.5px; }
+  .box td:first-child > :first-child { color: var(--ink); font-size: 15px; font-weight: 600; }
+  .box td[data-cell='status'] { order: 1; flex: 0 1 auto; max-width: 55% !important; text-align: right; color: var(--ink); }
+  /* The break between line one and line two. */
+  .box tbody tr::after { content: ''; order: 2; flex-basis: 100%; height: 0; }
+  .box td[data-cell='meta']:not([data-label=''])::before {
+    content: attr(data-label) ' '; color: var(--faint); font-size: 12.5px;
+  }
+  .box td[data-cell='meta']:not([data-first])::before { content: '\00B7\00A0\00A0' attr(data-label) ' '; }
+  .box td[data-cell='meta'][data-label='']:not([data-first])::before { content: '\00B7\00A0\00A0'; color: var(--faint); }
+  .box td[data-cell='action'] {
+    order: 4; margin-left: auto; display: flex; gap: 4px; align-items: center; justify-content: flex-end; color: var(--ink);
+  }
+}

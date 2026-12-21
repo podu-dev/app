@@ -113,18 +113,14 @@ describe('Account and data page', () => {
     expect(screen.queryByText(/download/i)).toBeNull();
   });
 
-  it('notifications: health alerts as a switch in its current state; reminders and decisions always on and disabled', async () => {
+  it('notifications: health alerts as a switch in its current state; the always-sent emails are one sentence, no locked switches', async () => {
     accountProfile.mockResolvedValue({ ...PROFILE, notifyHealth: false });
     render(await AccountPage());
     const health = screen.getByRole('switch', { name: 'Health alerts' });
     expect(health).toHaveAttribute('aria-checked', 'false');
     expect(health).toBeEnabled();
-    for (const name of ['Reminders before a release', 'Decisions and takedowns']) {
-      const sw = screen.getByRole('switch', { name });
-      expect(sw).toHaveAttribute('aria-checked', 'true');
-      expect(sw).toBeDisabled();
-      expect(sw).toHaveAccessibleDescription(/^Always on\./);
-    }
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    expect(screen.getByText(/Reminders before a pod is released, answers to your requests and any action we take on your pods or account are\s+always sent\./)).toBeInTheDocument();
   });
 
   it('the delete row counts every pod: disabled while any remain', async () => {

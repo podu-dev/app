@@ -50,8 +50,8 @@ describe('listMyPods', () => {
     await mk('lm-badscan', 3, 'active', 11, { lastScan: { at: 'nope', safe_browsing: false, resolves: true } });
     const r = await listMyPods(deps, { id: 3, login: 'carol' });
     const by = (n: string) => r.find((p) => p.name === n)!;
-    expect(by('lm-scan').lastCheck).toEqual({ at: '2026-11-20T08:00:00.000Z', reaches: false, resolves: true });
-    expect(by('lm-scan-old').lastCheck).toEqual({ at: '2026-11-20T09:00:00.000Z', reaches: null, resolves: true });
+    expect(by('lm-scan').lastCheck).toEqual({ at: '2026-11-20T08:00:00.000Z', reaches: false, resolves: true, flagged: false });
+    expect(by('lm-scan-old').lastCheck).toEqual({ at: '2026-11-20T09:00:00.000Z', reaches: null, resolves: true, flagged: false });
     expect(by('lm-noscan').lastCheck).toBeNull();
     expect(by('lm-badscan').lastCheck).toBeNull();
     expect(JSON.stringify(r)).not.toContain('safe_browsing');

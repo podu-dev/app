@@ -4,7 +4,9 @@ import { PageCrumb } from '@/components/dash/page-crumb';
 import { StateChip } from '@/components/dash/state-chip';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Callout } from '@/components/ui/callout';
+import { Clamp } from '@/components/ui/clamp';
 import { KvList } from '@/components/ui/kv-list';
+import { MoreDetails } from '@/components/ui/more-details';
 import { EmptyState } from '@/components/ui/states';
 import { TableBox, tableCell } from '@/components/ui/table-box';
 import { agoText } from '@/app/(dash)/pods/pod-summary';
@@ -72,7 +74,9 @@ function aiCheckText(d: AdminPodDetail, now: Date) {
         {c.brand && <span>Brand: {c.brand}</span>}
         <When iso={c.at} text={agoText(c.at, now)} />
       </span>
-      <span className={s.cellSub}>{c.reason}</span>
+      <Clamp lines={2} className={s.cellSub}>
+        {c.reason}
+      </Clamp>
     </>
   );
 }
@@ -86,7 +90,6 @@ function pointsTo(d: AdminPodDetail): React.ReactNode {
 
 function Facts({ d, now }: { d: AdminPodDetail; now: Date }) {
   const p = d.pod;
-  const reserved = p.state.key === 'reserved' && p.reservedUntil;
   return (
     <KvList
       items={[
@@ -103,40 +106,42 @@ function Facts({ d, now }: { d: AdminPodDetail; now: Date }) {
           ),
         },
         { key: 'state', label: 'State', value: <StateChip state={p.state} /> },
-        { key: 'host', label: 'Host', value: p.host ? (HOST_LABEL[p.host] ?? p.host) : <span className={s.muted}>Not chosen yet</span> },
-        { key: 'points', label: 'Points to', value: pointsTo(d) },
-        { key: 'claimed', label: 'Claimed', value: <When iso={p.createdAt} /> },
-        { key: 'pointed', label: 'First pointed', value: p.pointedAt ? <When iso={p.pointedAt} /> : <span className={s.muted}>Not yet</span> },
         {
-          key: 'reserved',
-          label: 'Reserved until',
-          value: reserved ? (
+          key: 'points',
+          label: 'Points to',
+          value: (
             <>
-              <When iso={p.reservedUntil} text={fullDay(p.reservedUntil!)} />
-              <span className={s.cellSub}>{daysLeftText(p.state.daysLeft ?? 0)}</span>
+              {pointsTo(d)}
+              {p.host && d.pod.records['@'] && <span className={s.cellSub}>{HOST_LABEL[p.host] ?? p.host}</span>}
             </>
-          ) : (
-            <span className={s.muted}>–</span>
           ),
         },
-        { key: 'synced', label: 'Last DNS sync', value: p.dnsSyncedAt ? <When iso={p.dnsSyncedAt} text={agoText(p.dnsSyncedAt, now)} /> : <span className={s.muted}>Not yet</span> },
-        { key: 'scan', label: 'Last scan', value: scanText(d, now) },
-        { key: 'ai', label: 'AI page check', value: aiCheckText(d, now) },
-        {
-          key: 'error',
-          label: 'DNS error',
-          value: p.dnsError ? (
-            <span className={s.mono}>
-              {p.dnsError.permanent ? 'Refused: ' : 'Retrying: '}
-              {p.dnsError.text}
-            </span>
-          ) : (
-            <span className={s.muted}>None</span>
-          ),
-        },
+        { key: 'claimed', label: 'Claimed', value: <When iso={p.createdAt} text={agoText(p.createdAt, now)} /> },
       ]}
     />
   );
+}
+
+function MoreFacts({ d, now }: { d: AdminPodDetail; now: Date }) {
+  const p = d.pod;
+  const reserved = p.state.key === 'reserved' && p.reservedUntil;
+  const items = [
+    p.pointedAt && { key: 'pointed', label: 'First pointed', value: <When iso={p.pointedAt} /> },
+    reserved && {
+      key: 'reserved',
+      label: 'Reserved until',
+      value: (
+        <>
+          <When iso={p.reservedUntil} text={fullDay(p.reservedUntil!)} />
+          <span className={s.cellSub}>{daysLeftText(p.state.daysLeft ?? 0)}</span>
+        </>
+      ),
+    },
+    { key: 'synced', label: 'Last DNS sync', value: p.dnsSyncedAt ? <When iso={p.dnsSyncedAt} text={agoText(p.dnsSyncedAt, now)} /> : <span className={s.muted}>Not yet</span> },
+    { key: 'scan', label: 'Last scan', value: scanText(d, now) },
+    !(p.aiCheck && aiFlagged(p.aiCheck)) && { key: 'ai', label: 'AI page check', value: aiCheckText(d, now) },
+  ].filter(Boolean) as { key: string; label: string; value: React.ReactNode }[];
+  return <KvList items={items} />;
 }
 
 function RecordsTable({ d }: { d: AdminPodDetail }) {
@@ -275,9 +280,23 @@ export default async function AdminPodPage({ params }: { params: Promise<{ name:
         </Callout>
       )}
 
+      {p.aiCheck && aiFlagged(p.aiCheck) && (
+        <Callout tone={p.aiCheck.verdict === 'phishing' ? 'bad' : 'warn'} title="The AI page check flagged this pod.">
+          {aiCheckText(d, now)}
+        </Callout>
+      )}
+      {p.dnsError && !p.dnsError.permanent && p.status !== 'suspended' && (
+        <Callout tone="warn" title="DNS is retrying.">
+          <span className={s.mono}>{p.dnsError.text}</span>
+        </Callout>
+      )}
+
       <Panel id="facts" title="The pod">
         <div className={s.panelBody}>
           <Facts d={d} now={now} />
+          <MoreDetails>
+            <MoreFacts d={d} now={now} />
+          </MoreDetails>
         </div>
       </Panel>
 
@@ -316,57 +335,65 @@ export default async function AdminPodPage({ params }: { params: Promise<{ name:
         </Section>
       )}
 
-      <Section id="journal" title="DNS journal" aside={<Link href={`/admin/dns?q=${encodeURIComponent(p.name)}#journal`} className={s.tapLink}>Whole journal</Link>}>
-        <JournalTable d={d} now={now} />
-      </Section>
+      {d.journal.length > 0 && (
+        <Section id="journal" title="DNS journal" aside={<Link href={`/admin/dns?q=${encodeURIComponent(p.name)}#journal`} className={s.tapLink}>Whole journal</Link>}>
+          <MoreDetails summary={`Show ${d.journal.length} journal ${d.journal.length === 1 ? 'row' : 'rows'}`}>
+            <JournalTable d={d} now={now} />
+          </MoreDetails>
+        </Section>
+      )}
 
-      <div className={s.grid}>
-        <Panel id="reports" title="Reports">
-          {d.reports.length === 0 ? (
-            <div className={s.panelBody}>
-              <p className={s.note}>No abuse reports about this name.</p>
-            </div>
-          ) : (
-            <ul className={s.list}>
-              {d.reports.map((r) => (
-                <li key={r.id}>
-                  <span className={s.grow}>
-                    <Link href={`/admin/reports/${r.id}`} className={s.cellLink}>
-                      Report {r.id}
-                    </Link>
-                    : {REASON_LABEL[r.reason] ?? r.reason} <Badge tone={REPORT_STATUS[r.status].tone}>{REPORT_STATUS[r.status].word}</Badge>
-                  </span>
-                  <span className={s.when}>
-                    <When iso={r.createdAt} text={agoText(r.createdAt, now)} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-        <Panel id="requests" title="Requests">
-          {d.requests.length === 0 ? (
-            <div className={s.panelBody}>
-              <p className={s.note}>No name, nameserver or email requests.</p>
-            </div>
-          ) : (
-            <ul className={s.list}>
-              {d.requests.map((r) => (
-                <li key={`${r.kind}-${r.id}`}>
-                  <span className={s.grow}>
-                    <b>{REQUEST_KIND[r.kind]}</b> <Badge tone={REQUEST_STATUS[r.status].tone}>{REQUEST_STATUS[r.status].word}</Badge>
-                    <span className={`${s.cellSub} ${s.mono}`}>{r.summary}</span>
-                    {r.note && <span className={s.cellSub}>Note: {r.note}</span>}
-                  </span>
-                  <span className={s.when}>
-                    <When iso={r.createdAt} text={agoText(r.createdAt, now)} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
+      {d.reports.length === 0 && d.requests.length === 0 ? (
+        <p className={s.note}>No reports or requests about this name.</p>
+      ) : (
+        <div className={s.grid}>
+          <Panel id="reports" title="Reports">
+            {d.reports.length === 0 ? (
+              <div className={s.panelBody}>
+                <p className={s.note}>No abuse reports about this name.</p>
+              </div>
+            ) : (
+              <ul className={s.list}>
+                {d.reports.map((r) => (
+                  <li key={r.id}>
+                    <span className={s.grow}>
+                      <Link href={`/admin/reports/${r.id}`} className={s.cellLink}>
+                        Report {r.id}
+                      </Link>
+                      : {REASON_LABEL[r.reason] ?? r.reason} <Badge tone={REPORT_STATUS[r.status].tone}>{REPORT_STATUS[r.status].word}</Badge>
+                    </span>
+                    <span className={s.when}>
+                      <When iso={r.createdAt} text={agoText(r.createdAt, now)} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel id="requests" title="Requests">
+            {d.requests.length === 0 ? (
+              <div className={s.panelBody}>
+                <p className={s.note}>No name, nameserver or email requests.</p>
+              </div>
+            ) : (
+              <ul className={s.list}>
+                {d.requests.map((r) => (
+                  <li key={`${r.kind}-${r.id}`}>
+                    <span className={s.grow}>
+                      <b>{REQUEST_KIND[r.kind]}</b> <Badge tone={REQUEST_STATUS[r.status].tone}>{REQUEST_STATUS[r.status].word}</Badge>
+                      <span className={`${s.cellSub} ${s.mono}`}>{r.summary}</span>
+                      {r.note && <span className={s.cellSub}>Note: {r.note}</span>}
+                    </span>
+                    <span className={s.when}>
+                      <When iso={r.createdAt} text={agoText(r.createdAt, now)} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      )}
 
       <Section id="history" title="History" aside={<Link href={`/admin/audit?pod=${encodeURIComponent(p.name)}`} className={s.tapLink}>Full audit log</Link>}>
         {d.audit.length === 0 ? (
@@ -393,7 +420,9 @@ export default async function AdminPodPage({ params }: { params: Promise<{ name:
                       <td className={tableCell.wrap}>
                         <span className={s.badges}>
                           <Badge tone={k.tone}>{k.word}</Badge>
-                          <span className={s.wrapText}>{auditText(a)}</span>
+                          <Clamp lines={1} className={s.wrapText}>
+                            {auditText(a)}
+                          </Clamp>
                         </span>
                       </td>
                     </tr>

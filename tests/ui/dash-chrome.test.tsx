@@ -6,8 +6,6 @@ const h = vi.hoisted(() => ({ pathname: '/pods' }));
 vi.mock('next/navigation', () => ({ usePathname: () => h.pathname }));
 
 import { Sidebar } from '@/components/dash/sidebar';
-import { TabBar } from '@/components/dash/tab-bar';
-import { AdminStrip } from '@/components/dash/admin-strip';
 import { AccountMenu } from '@/components/dash/account-menu';
 import { Breadcrumbs } from '@/components/dash/breadcrumbs';
 import { CrumbBar } from '@/components/dash/crumb-bar';
@@ -18,8 +16,8 @@ import type { DashCounts } from '@/lib/dash/counts';
 const USER = { id: 583231, login: 'octo', admin: false };
 const ADMIN = { id: 1, login: 'boss', admin: true };
 const GUIDES = 'https://www.podu.dev/guides';
-const COUNTS: DashCounts = { pods: 2, openRequests: 1, admin: null };
-const ADMIN_COUNTS: DashCounts = { pods: 3, openRequests: 0, admin: { openReports: 2, openQueue: 4 } };
+const COUNTS: DashCounts = { pods: 2, openRequests: 1, limit: 15, admin: null };
+const ADMIN_COUNTS: DashCounts = { pods: 3, openRequests: 0, limit: 15, admin: { openReports: 2, openQueue: 4 } };
 const css = () => readFileSync('src/components/dash/dash.module.css', 'utf8');
 
 const side = (over: Partial<Parameters<typeof Sidebar>[0]> = {}) =>
@@ -36,24 +34,23 @@ beforeEach(() => {
 });
 
 describe('Sidebar', () => {
-  it('wordmark links to My Pods; a user gets My Pods, Claim a pod, Requests and no Admin group', () => {
+  it('wordmark links to My Pods; Claim a pod is the button above; a user gets My Pods, Requests, Account and no Admin group', () => {
     side();
     expect(screen.getByRole('link', { name: 'Podu, go to My Pods' })).toHaveAttribute('href', '/pods');
-    expect(within(dashNav()).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/pods', '/claim', '/requests']);
+    const claim = screen.getByRole('link', { name: 'Claim a pod' });
+    expect(claim).toHaveAttribute('href', '/claim');
+    expect(dashNav()).not.toContainElement(claim);
+    expect(within(dashNav()).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/pods', '/requests', '/account']);
     expect(screen.queryByText('Admin')).toBeNull();
     expect(screen.queryByRole('list', { name: 'Admin' })).toBeNull();
   });
 
-  it('an admin also gets the Admin group in its order, and "Admin" under the login', () => {
+  it('an admin also gets the Admin and Site groups in their order', () => {
     side({ viewer: ADMIN, counts: ADMIN_COUNTS });
     const group = within(dashNav()).getByRole('list', { name: 'Admin' });
-    expect(within(group).getAllByRole('link').map((a) => a.textContent?.replace(/\d.*$/, ''))).toEqual([
-      'Overview',
-      'Reports',
-      'Requests',
-      'Pods',
-      'Users',
-      'Reserved names',
+    expect(within(group).getAllByRole('link').map((a) => a.textContent?.replace(/\d.*$/, ''))).toEqual(['Overview', 'Reports', 'Request queue', 'Pods', 'Users', 'Reserved names']);
+    const site = within(dashNav()).getByRole('list', { name: 'Site' });
+    expect(within(site).getAllByRole('link').map((a) => a.textContent)).toEqual([
       'Announcements',
       'Email',
       'System',
@@ -71,8 +68,6 @@ describe('Sidebar', () => {
       '/admin/system',
       '/admin/audit',
     ]);
-    const button = screen.getByRole('button', { name: /boss/ });
-    expect(within(button).getByText('Admin')).toBeInTheDocument();
   });
 
   it('counts: pods always (0 too), open requests only when there are some; spoken with their meaning', () => {
@@ -82,7 +77,7 @@ describe('Sidebar', () => {
   });
 
   it('zero open requests: no Requests number; one pod: "1 pod"', () => {
-    side({ counts: { pods: 1, openRequests: 0, admin: null } });
+    side({ counts: { pods: 1, openRequests: 0, limit: 15, admin: null } });
     expect(within(dashNav()).getByRole('link', { name: 'My Pods (1 pod)' })).toBeInTheDocument();
     expect(within(dashNav()).getByRole('link', { name: 'Requests' })).toBeInTheDocument();
   });
@@ -93,12 +88,12 @@ describe('Sidebar', () => {
     expect(within(dashNav()).getByRole('link', { name: 'Reports' })).toBeInTheDocument();
   });
 
-  it('admin counts: open reports in the "hot" style, the open queue beside Requests; none when zero', () => {
+  it('admin counts: open reports in the "hot" style, the open queue beside Request queue; none when zero', () => {
     const { unmount } = side({ viewer: ADMIN, counts: ADMIN_COUNTS });
     const group = within(dashNav()).getByRole('list', { name: 'Admin' });
     const reports = within(group).getByRole('link', { name: 'Reports (2 open)' });
     expect(reports.querySelector('[aria-hidden="true"]:not(svg)')!.className).toMatch(/hot/);
-    expect(within(group).getByRole('link', { name: 'Requests (4 open)' })).toHaveAttribute('href', '/admin/queue');
+    expect(within(group).getByRole('link', { name: 'Request queue (4 open)' })).toHaveAttribute('href', '/admin/queue');
     unmount();
     side({ viewer: ADMIN, counts: { ...ADMIN_COUNTS, admin: { openReports: 0, openQueue: 0 } } });
     expect(within(screen.getByRole('list', { name: 'Admin' })).getByRole('link', { name: 'Reports' })).toBeInTheDocument();
@@ -118,7 +113,7 @@ describe('Sidebar', () => {
       ['/admin/system', ['/admin/system']],
       ['/admin/dns', ['/admin/system']],
       ['/admin/export', []],
-      ['/account', []],
+      ['/account', ['/account']],
     ];
     for (const [path, want] of cases) {
       h.pathname = path;
@@ -128,32 +123,39 @@ describe('Sidebar', () => {
     }
   });
 
-  it('Host guides: the absolute www link, new tab, noopener, says so to screen readers', () => {
+  it('Claim a pod has aria-current on /claim', () => {
+    h.pathname = '/claim';
     side();
-    const guides = screen.getByRole('link', { name: /^Host guides/ });
-    expect(guides).toHaveAttribute('href', 'https://www.podu.dev/guides');
+    expect(screen.getByRole('link', { name: 'Claim a pod' })).toHaveAttribute('aria-current', 'page');
+    expect(currentHrefs(dashNav())).toEqual([]);
+  });
+
+  it('the foot holds Host guides (new tab) and the account button', () => {
+    side();
+    const guides = screen.getByRole('link', { name: 'Host guides (opens in a new tab)' });
+    expect(guides).toHaveAttribute('href', GUIDES);
     expect(guides).toHaveAttribute('target', '_blank');
-    expect(guides.getAttribute('rel')).toMatch(/\bnoopener\b/);
-    expect(guides).toHaveAccessibleName('Host guides (opens in a new tab)');
+    expect(screen.getByRole('button', { name: 'Account menu for octo' })).toBeInTheDocument();
   });
 
-  it('avatar: an initials badge, no image and no request to GitHub', () => {
-    side();
-    const button = screen.getByRole('button', { name: /octo/ });
-    expect(button.querySelector('img')).toBeNull();
-    const badge = button.querySelector('[data-avatar]')!;
-    expect(badge).toHaveTextContent(/^O$/);
-    expect(badge).toHaveAttribute('aria-hidden', 'true');
-    expect(button).toHaveAccessibleName(/^octo ?, account menu$/);
-    expect(document.body.innerHTML).not.toContain('avatars.githubusercontent.com');
+  it('Pods used: the used count against the limit and what is left; none without counts', () => {
+    const { unmount } = side();
+    expect(screen.getByText('Pods used')).toBeInTheDocument();
+    expect(screen.getByText('2 / 15')).toBeInTheDocument();
+    expect(screen.getByText('13 more you can claim')).toBeInTheDocument();
+    unmount();
+    const r = side({ counts: { pods: 2, openRequests: 0, limit: 2, admin: null } });
+    expect(screen.getByText('No more pods left to claim')).toBeInTheDocument();
+    r.unmount();
+    side({ counts: null });
+    expect(screen.queryByText('Pods used')).toBeNull();
   });
 
-  it('a 39-character login is kept whole for screen readers and in the title, cut with an ellipsis on screen', () => {
-    const login = 'a-very-long-github-login-name-39-chars1';
-    side({ viewer: { ...USER, login } });
-    const button = screen.getByRole('button', { name: new RegExp(`^${login} ?, account menu$`) });
-    expect(button).toHaveAttribute('title', login);
-    expect(css()).toMatch(/\.login \{[^}]*text-overflow: ellipsis/);
+  it('phones: one dark band at the top; from 820 px a sticky column; nav items are 44px targets', () => {
+    expect(css()).toMatch(/\.side \{[^}]*background: var\(--night\)/);
+    expect(css()).toMatch(/@media \(min-width: 820px\) \{[\s\S]*\.side \{[^}]*position: sticky/);
+    expect(css()).toMatch(/\.sideNav \{[^}]*overflow-x: auto/);
+    expect(css()).not.toMatch(/\.navItem \{ min-height: (3\d|4[0-3])px/);
   });
 });
 
@@ -161,7 +163,7 @@ describe('AccountMenu', () => {
   const menu = (over: Partial<Parameters<typeof AccountMenu>[0]> = {}) =>
     render(
       <>
-        <AccountMenu viewer={USER} guidesUrl={GUIDES} signOutAction={vi.fn()} variant="side" {...over} />
+        <AccountMenu viewer={USER} guidesUrl={GUIDES} signOutAction={vi.fn()} {...over} />
         <a href="/after">after</a>
       </>,
     );
@@ -182,39 +184,47 @@ describe('AccountMenu', () => {
     expect(list).toBeVisible();
   });
 
-  it('items: Account and data, Help (support email), Sign out; no Admin or guides in the sidebar menu', () => {
+  it('items: who is signed in, Account and data, Host guides, Help (support email), Sign out; no Admin in the top bar menu', () => {
     menu({ viewer: { ...USER, admin: true } });
     open();
     expect(screen.getByRole('link', { name: 'Account and data' })).toHaveAttribute('href', '/account');
     expect(screen.getByRole('link', { name: /^Help/ })).toHaveAttribute('href', 'mailto:support@podu.dev');
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull();
-    expect(screen.queryByRole('link', { name: /guides/i })).toBeNull();
+    const guides = screen.getByRole('link', { name: 'Host guides (opens in a new tab)' });
+    expect(guides).toHaveAttribute('href', GUIDES);
+    expect(guides).toHaveAttribute('target', '_blank');
+    expect(guides.getAttribute('rel')).toMatch(/\bnoopener\b/);
   });
 
-  it('phone: an icon button named for the login; the menu adds Host guides, and Admin for admins only', () => {
-    const { unmount } = menu({ variant: 'phone' });
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu for octo' }));
-    expect(screen.getByRole('link', { name: 'Host guides (opens in a new tab)' })).toHaveAttribute('target', '_blank');
-    expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull();
-    unmount();
-    menu({ variant: 'phone', viewer: ADMIN });
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu for boss' }));
-    expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin');
+  it('avatar: an initials badge, no image and no request to GitHub', () => {
+    menu();
+    const button = screen.getByRole('button', { name: 'Account menu for octo' });
+    expect(button.querySelector('img')).toBeNull();
+    const badge = button.querySelector('[data-avatar]')!;
+    expect(badge).toHaveTextContent(/^O$/);
+    expect(badge).toHaveAttribute('aria-hidden', 'true');
+    expect(document.body.innerHTML).not.toContain('avatars.githubusercontent.com');
+  });
+
+  it('a 39-character login is kept whole in the name and the title, cut with an ellipsis on screen', () => {
+    const login = 'a-very-long-github-login-name-39-chars1';
+    menu({ viewer: { ...USER, login } });
+    const button = screen.getByRole('button', { name: `Account menu for ${login}` });
+    expect(button).toHaveAttribute('title', login);
+    expect(css()).toMatch(/\.login \{[^}]*text-overflow: ellipsis/);
   });
 
   it('shows the account signed in with: its provider mark and its login there, named for screen readers and in the title', () => {
-    const { unmount } = menu({ viewer: { ...USER, signIn: { provider: 'gitlab', login: 'octo-gl' } } });
-    const button = screen.getByRole('button', { name: /octo-gl/ });
-    expect(button).toHaveAccessibleName(/^octo-gl ?, signed in with GitLab, account menu$/);
+    menu({ viewer: { ...USER, signIn: { provider: 'gitlab', login: 'octo-gl' } } });
+    const button = screen.getByRole('button', { name: 'Account menu for octo-gl (GitLab)' });
     expect(button).toHaveAttribute('title', 'GitLab @octo-gl');
-    const mark = button.querySelector('svg[data-provider]')!;
+    expect(button.querySelector('[data-avatar]')).toHaveTextContent(/^O$/);
+    fireEvent.click(button);
+    const mark = document.querySelector('svg[data-provider]')!;
     expect(mark).toHaveAttribute('data-provider', 'gitlab');
     expect(mark).toHaveAttribute('aria-hidden', 'true');
-    expect(button.querySelector('[data-avatar]')).toHaveTextContent(/^O$/);
-    unmount();
-    menu({ variant: 'phone', viewer: { ...USER, signIn: { provider: 'github', login: 'octo' } } });
-    expect(screen.getByRole('button', { name: 'Account menu for octo (GitHub)' })).toBeInTheDocument();
+    expect(mark.parentElement).toHaveTextContent('octo-gl');
   });
 
   it('Escape closes it and returns focus to the button', () => {
@@ -256,7 +266,7 @@ describe('AccountMenu', () => {
     h.pathname = '/claim';
     rerender(
       <>
-        <AccountMenu viewer={USER} guidesUrl={GUIDES} signOutAction={vi.fn()} variant="side" />
+        <AccountMenu viewer={USER} guidesUrl={GUIDES} signOutAction={vi.fn()} />
         <a href="/after">after</a>
       </>,
     );
@@ -275,66 +285,8 @@ describe('AccountMenu', () => {
     expect(signOutAction).toHaveBeenCalledTimes(1);
   });
 
-  it('menu items, nav items, the phone account button and crumb links are 44px targets', () => {
-    for (const cls of ['menuItem', 'navItem', 'stripItem', 'crumbLink']) expect(css()).toMatch(new RegExp(`\\.${cls} \\{[^}]*min-height: (4[4-9]|5\\d)px`));
-    expect(css()).toMatch(/\.meIcon \{[^}]*width: 44px; height: 44px/);
-  });
-});
-
-describe('TabBar (phones)', () => {
-  const tabs = () => screen.getByRole('navigation', { name: 'Dashboard tabs' });
-
-  it('four tabs for everyone: My Pods, Claim, Requests, Account; the current one has aria-current', () => {
-    h.pathname = '/claim';
-    render(<TabBar />);
-    const links = within(tabs()).getAllByRole('link');
-    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['My Pods', '/pods'],
-      ['Claim', '/claim'],
-      ['Requests', '/requests'],
-      ['Account', '/account'],
-    ]);
-    expect(currentHrefs(tabs())).toEqual(['/claim']);
-  });
-
-  it('sub-pages light their tab (a pod page is My Pods); admin pages light none', () => {
-    h.pathname = '/pods/alice';
-    const { unmount } = render(<TabBar />);
-    expect(currentHrefs(tabs())).toEqual(['/pods']);
-    unmount();
-    h.pathname = '/admin/users';
-    render(<TabBar />);
-    expect(currentHrefs(tabs())).toEqual([]);
-  });
-
-  it('is fixed to the bottom with the safe-area inset, 58px targets, and hidden from 820px', () => {
-    expect(css()).toMatch(/\.tabBar \{[^}]*position: fixed[^}]*bottom: 0/);
-    expect(css()).toMatch(/\.tabBar \{[^}]*env\(safe-area-inset-bottom/);
-    expect(css()).toMatch(/\.tab \{[^}]*min-height: 58px/);
-    expect(css()).toMatch(/@media \(min-width: 820px\) \{[\s\S]*\.phoneHeader, \.strip, \.tabBar \{ display: none; \}/);
-  });
-});
-
-describe('AdminStrip (phones, admin pages)', () => {
-  const strip = () => screen.getByRole('navigation', { name: 'Admin sections' });
-
-  it('only under /admin', () => {
-    h.pathname = '/pods';
-    const { container } = render(<AdminStrip counts={ADMIN_COUNTS} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('the Admin group with counts; the current section marked', () => {
-    h.pathname = '/admin/mx';
-    render(<AdminStrip counts={ADMIN_COUNTS} />);
-    expect(within(strip()).getAllByRole('link')).toHaveLength(10);
-    expect(within(strip()).getByRole('link', { name: 'System' })).toHaveAttribute('href', '/admin/system');
-    expect(within(strip()).getByRole('link', { name: 'Reports (2 open)' })).toBeInTheDocument();
-    expect(currentHrefs(strip())).toEqual(['/admin/queue']);
-  });
-
-  it('the scroller contains its absolutely positioned sr-only counts (no page-wide sideways scroll)', () => {
-    expect(css()).toMatch(/\.stripList \{[^}]*position: relative[^}]*overflow-x: auto/);
+  it('menu items, nav items, the account button and crumb links are 44px targets', () => {
+    for (const cls of ['menuItem', 'navItem', 'crumbLink', 'me']) expect(css()).toMatch(new RegExp(`\\.${cls} \\{[^}]*min-height: (4[4-9]|5\\d)px`));
   });
 });
 

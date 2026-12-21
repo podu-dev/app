@@ -1,14 +1,17 @@
 /* Buttons: pills, 44 px tall everywhere (touch targets), Podu tokens only. */
 .primary, .secondary, .danger, .link, .ghost, .dangerFill, .dark {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 44px; padding: 0 24px; border-radius: 999px; border: 1.5px solid transparent;
-  font: 600 16px/1 var(--body); text-decoration: none; cursor: pointer; white-space: nowrap;
+  min-height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid transparent;
+  font: 600 15px/1 var(--body); text-decoration: none; cursor: pointer; white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 100ms ease;
 }
-.primary { background: var(--pea); color: var(--on-pea); }
-.primary:hover { background: color-mix(in srgb, var(--pea) 88%, var(--ink)); }
-.secondary { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
-.secondary:hover { border-color: var(--control); }
-.danger { background: var(--surface); color: var(--danger); border-color: var(--danger); }
+.primary:active, .secondary:active, .danger:active, .dangerFill:active, .dark:active { transform: translateY(1px); }
+.primary { background: var(--pea); color: var(--on-pea); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 2px rgba(15, 27, 22, 0.16); }
+.primary:hover { background: color-mix(in srgb, var(--pea) 92%, var(--ink)); color: var(--on-pea); }
+.secondary { background: var(--surface); color: var(--ink); border-color: var(--line-strong); box-shadow: 0 1px 2px rgba(15, 27, 22, 0.06); }
+.secondary:hover { background: var(--paper); border-color: var(--control); color: var(--ink); }
+.danger { background: var(--surface); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, var(--surface)); }
+.danger:hover { background: var(--bad-bg); border-color: var(--danger); }
 .dangerFill { background: var(--danger); color: var(--surface); }
 .dangerFill:hover { background: color-mix(in srgb, var(--danger) 88%, var(--ink)); }
 .dark { background: var(--night); color: var(--on-night); }
@@ -16,7 +19,7 @@
 .ghost:hover { background: var(--paper-2); }
 .link { background: none; color: var(--bridge); padding: 0 8px; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
 /* Compact: smaller type and padding, same 44 px target. Add next to a variant: `${btn.secondary} ${btn.sm}`. */
-.sm { padding: 0 14px; font-size: 14px; gap: 6px; }
+.sm { padding: 0 15px; font-size: 14px; gap: 6px; }
 /* Icon only: a 44 px circle; give it an aria-label. */
 .icon { width: 44px; padding: 0; }
 .primary:disabled, .secondary:disabled, .danger:disabled, .link:disabled, .ghost:disabled, .dangerFill:disabled, .dark:disabled,

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Clamp } from '@/components/ui/clamp';
 import btn from '@/components/button.module.css';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/states';
@@ -95,7 +96,9 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
                   </td>
                   <td className={tableCell.wrap}>
                     <b>{REASON_LABEL[rep.reason] ?? rep.reason}</b>
-                    <span className={`${s.cellSub} ${s.wrapText}`}>{rep.details.length > 120 ? `${rep.details.slice(0, 120)}…` : rep.details}</span>
+                    <Clamp lines={1} className={`${s.cellSub} ${s.wrapText}`}>
+                      {rep.details}
+                    </Clamp>
                   </td>
                   <td className={s.ownerCell}>{rep.owner ? `@${rep.owner}` : <span className={s.muted}>–</span>}</td>
                   <td>

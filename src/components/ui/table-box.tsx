@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { CardLabels } from './card-labels';
 import { Icon } from './icon';
 import s from './table-box.module.css';
 
@@ -13,6 +14,7 @@ export function TableBox({ label, children, footer }: BoxProps) {
     <div className={s.box}>
       <div className={s.scroll} role="region" aria-label={label} tabIndex={0}>
         {children}
+        <CardLabels />
       </div>
       {footer}
     </div>

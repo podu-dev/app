@@ -27,11 +27,13 @@ export default async function AdminOverviewPage() {
         <NeedsList items={ov.needs} empty={<Callout tone="ok" title="Nothing needs you." />} />
       </Section>
 
-      <Stats label="Totals" columns={3}>
+      <Section id="totals" title="Totals">
+      <Stats label="Totals" columns={3} cards>
         <Stat label="Pods" value={live} sub={ov.pods ? `Live now, ${ov.pods.total} in total` : undefined} />
         <Stat label="Users" value={ov.users?.activeWeek} sub={ov.users ? `Signed in this week, ${ov.users.total} in total` : undefined} />
         <Stat label="Open requests" value={openReq} sub={p ? `${p.mx.open} MX, ${p.ns.open} NS, ${p.names.open} name` : undefined} />
       </Stats>
+      </Section>
 
       <div className={s.grid}>
         <Panel

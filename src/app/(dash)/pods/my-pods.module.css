@@ -3,36 +3,71 @@
 .small { font-size: 13.5px; line-height: 20px; color: var(--muted); }
 .muted { color: var(--muted); }
 .num { font-variant-numeric: tabular-nums; }
-.meter { max-width: 280px; margin-top: 4px; }
-.calloutLink { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.used { font-size: 14px; color: var(--muted); }
+.used b { font: 500 14px/1 var(--mono); color: var(--ink); }
+.requestLine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 14px; }
+.calloutLink { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* Claim action at the pod limit: only the reason */
 .reason { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 21px; color: var(--muted); max-width: 40ch; }
 .reason > svg { flex: none; }
 
-/* Search, status filter, sort */
-.listSection { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.resultLine { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
-.resultLine:has(p:empty):not(:has(button)) { display: none; }
+/* Status strip: four counts in one panel, each a toggle for the status filter. */
+.strip {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--panel-line); border-radius: 16px; box-shadow: var(--panel-shadow);
+}
+.strip > li { flex: 1 1 180px; display: flex; min-width: 0; box-shadow: -1px 0 0 var(--panel-line), 0 -1px 0 var(--panel-line); }
+.cell {
+  flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 18px 22px; border: 0; background: none; color: var(--ink);
+  font: inherit; text-align: left; cursor: pointer; transition: background-color 150ms ease; min-height: 44px;
+}
+.cell:hover { background: color-mix(in srgb, var(--paper) 60%, var(--surface)); }
+.cell[aria-pressed='true'] { background: var(--paper-2); box-shadow: inset 0 -2px 0 var(--ink); }
+.cell:focus-visible { outline-offset: -2px; }
+.cellHead { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; }
+.cellBody { display: flex; align-items: baseline; gap: 10px; }
+.big { font: 500 32px/1 var(--display); letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+/* Phones: two by two, the count above its short line. */
+@media (max-width: 519px) {
+  .strip > li { flex-basis: 50%; }
+  .cell { padding: 14px 16px; }
+  .cellBody { flex-direction: column; gap: 4px; }
+  .big { font-size: 28px; }
+}
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+
+/* Search, status filter, sort: the top of the list panel */
+.find { padding: 14px 16px; border-bottom: 1px solid var(--panel-line); }
+
+.listSection { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.resultLine { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; padding: 6px 20px; border-bottom: 1px solid var(--panel-line); }
+/* Empty: collapsed but still in the page, so the status region stays live. */
+.resultLine[data-empty] { padding: 0; border-bottom: 0; height: 0; overflow: hidden; }
 .clear { padding: 0 8px; font-size: 14px; }
 
 /*
  * The list: one panel, a heading row, a row per pod. A container query picks the layout from the
  * list's own width (the sidebar takes room on wide screens): columns from 760 px, stacked below.
  */
-.pods { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; container-type: inline-size; min-width: 0; }
+.pods {
+  background: var(--surface); border: 1px solid var(--panel-line); border-radius: 16px; container-type: inline-size; min-width: 0;
+  box-shadow: var(--panel-shadow); overflow: hidden;
+}
+.pods > section, .pods > div:not([class]) { border: 0; box-shadow: none; border-radius: 0; }
 .list { list-style: none; margin: 0; padding: 0; }
-.item { border-bottom: 1px solid var(--line); }
+.item { border-bottom: 1px solid var(--panel-line); transition: background-color 120ms ease; }
+.item:hover { background: color-mix(in srgb, var(--paper) 50%, var(--surface)); }
 .item:last-child { border-bottom: 0; }
 .pod { min-width: 0; }
 
 .grid {
-  display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 0.9fr) 96px;
-  grid-template-areas: "first host status check act"; gap: 16px; align-items: center; padding: 12px 20px; min-height: 68px;
+  display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.9fr) minmax(0, 0.9fr) 104px;
+  grid-template-areas: "first host status check act"; gap: 16px; align-items: start; padding: 15px 16px; min-height: 68px;
 }
 .head {
-  min-height: 38px; padding-top: 0; padding-bottom: 0; background: var(--paper-2); border-bottom: 1px solid var(--line);
-  border-radius: 11px 11px 0 0; font: 600 11.5px/16px var(--body); letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted);
+  min-height: 44px; padding-top: 0; padding-bottom: 0; align-items: center; border-bottom: 1px solid var(--panel-line);
+  background: color-mix(in srgb, var(--paper) 55%, var(--surface)); font: 500 12.5px/18px var(--body); color: var(--faint);
 }
 .head > :nth-child(1) { grid-area: first; }
 .head > :nth-child(2) { grid-area: host; }
@@ -40,46 +75,32 @@
 .head > :nth-child(4) { grid-area: check; }
 .head > :nth-child(5) { grid-area: act; }
 .first { grid-area: first; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.host { grid-area: host; min-width: 0; overflow-wrap: anywhere; font-size: 14.5px; line-height: 21px; }
-.status { grid-area: status; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
-.check { grid-area: check; display: flex; flex-direction: column; min-width: 0; font-size: 14.5px; line-height: 21px; }
+.act { align-self: center; }
+.host { grid-area: host; min-width: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 22px; padding-top: 2px; }
+.status { grid-area: status; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
+.why { font-size: 13.5px; line-height: 20px; color: var(--ink); max-width: 300px; overflow-wrap: anywhere; }
+.why b { font-weight: 600; }
+.target { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+.arrow { color: var(--bridge); }
+.targetText { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.check { grid-area: check; display: flex; flex-direction: column; min-width: 0; font-size: 14px; line-height: 22px; padding-top: 2px; color: var(--muted); white-space: nowrap; }
 .act { grid-area: act; justify-self: end; }
 .addrHeading { font: inherit; margin: 0; min-width: 0; }
 /* inline-block, not flex: flex would blockify the two spans and screen readers would read "alice .podu.dev". */
-.addrHeading a { display: inline-block; padding: 10px 0; }
+.addrHeading a { display: inline-block; padding: 10px 0; margin: -10px 0; text-decoration: none; }
 /* In the column layout the headings row names the cells; the labels are for screen readers only. */
 .cellLabel {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
-/* Notes under a row */
-.note {
-  display: flex; gap: 10px; align-items: flex-start; margin: 0 20px 14px; padding: 10px 12px; border-radius: 8px;
-  background: var(--paper-2); font-size: 13.5px; line-height: 20px; color: var(--ink); overflow-wrap: anywhere;
-}
-.note > svg { margin-top: 2px; color: var(--muted); }
-.note a { color: var(--bridge); }
-.noteWarn { background: var(--warn-bg); }
-.noteWarn > svg { color: var(--amber); }
-.noteBad { background: var(--bad-bg); }
-.noteBad > svg { color: var(--danger); }
-
-/* Stacked rows when the list is narrow: address first, then status and the next step, then host and last check. */
+/* Stacked rows when the list is narrow: the address, then its status and the next step. Host and last check are left to
+   the pod's own page, where they are explained; the row stays two lines. */
 @container (max-width: 759px) {
   .head { display: none; }
   .grid {
-    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "first first" "status act" "host check";
-    gap: 8px 12px; padding: 14px 16px; min-height: 0;
+    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "first first" "status act";
+    gap: 10px 12px; padding: 16px; min-height: 0; align-items: center;
   }
-  .host, .check { display: block; font-size: 13.5px; line-height: 20px; color: var(--muted); }
-  .check { justify-self: end; text-align: right; }
-  .check .small { margin-left: 4px; }
-  .check .small::before { content: "· "; }
-  .cellLabel { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: normal; }
-  .note { margin: 0 16px 14px; }
-}
-@container (max-width: 419px) {
-  .grid { grid-template-areas: "first first" "status act" "host host" "check check"; }
-  .check { justify-self: start; text-align: left; }
+  .host, .check { display: none; }
 }

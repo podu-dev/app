@@ -192,11 +192,9 @@ export function PointSection(props: { pod: PatchPod; login: string; siteUrl: str
         </>
       ) : (
         <PanelBody>
-          <p className={s.small}>
-            {delegated
-              ? 'This pod uses its own nameservers. Point it at a host and Podu answers for it again; the nameservers go.'
-              : 'Change the record type or paste a new value. Old records are replaced, not stacked.'}
-          </p>
+          {delegated && (
+            <p className={s.small}>This pod uses its own nameservers. Point it at a host and Podu answers for it again; the nameservers go.</p>
+          )}
           <div className={s.row}>
             <button
               ref={button}

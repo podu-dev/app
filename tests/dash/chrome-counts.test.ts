@@ -4,18 +4,21 @@ import { abuseReports, mxRequests, nameRequests, nsRequests, pods, users } from 
 import type { Db } from '@/db/client';
 
 vi.mock('@/auth', () => ({ auth: async () => null }));
+import { effectivePodLimit } from '@/lib/pods/service';
 import { countsOrNull, dashCounts, userChromeCounts } from '@/lib/dash/counts';
 
 let db: Db;
 const t = new Date(Date.UTC(2026, 10, 1));
 const recs = { '@': { A: ['203.0.113.7'] } };
 
+const DEFAULT = effectivePodLimit({ podLimit: null });
+
 beforeAll(async () => {
   db = await createTestDb();
   await db.insert(users).values([
     { id: 1, login: 'alice', ghCreatedAt: t },
     { id: 2, login: 'bob', ghCreatedAt: t },
-    { id: 3, login: 'carol', ghCreatedAt: t },
+    { id: 3, login: 'carol', ghCreatedAt: t, podLimit: 8, podLimitReason: 'Test personal limit' },
   ]);
   const [a1, a2, , b1] = await db
     .insert(pods)
@@ -49,19 +52,19 @@ beforeAll(async () => {
 
 describe('userChromeCounts', () => {
   it('counts every pod of the user and only their open NS, MX and name requests', async () => {
-    expect(await userChromeCounts(db, 1)).toEqual({ pods: 3, openRequests: 3 });
-    expect(await userChromeCounts(db, 2)).toEqual({ pods: 1, openRequests: 1 });
-    expect(await userChromeCounts(db, 3)).toEqual({ pods: 0, openRequests: 1 });
+    expect(await userChromeCounts(db, 1)).toEqual({ pods: 3, openRequests: 3, limit: DEFAULT });
+    expect(await userChromeCounts(db, 2)).toEqual({ pods: 1, openRequests: 1, limit: DEFAULT });
+    expect(await userChromeCounts(db, 3)).toEqual({ pods: 0, openRequests: 1, limit: 8 });
   });
 
   it('zero for a user with nothing (or no row)', async () => {
-    expect(await userChromeCounts(db, 999)).toEqual({ pods: 0, openRequests: 0 });
+    expect(await userChromeCounts(db, 999)).toEqual({ pods: 0, openRequests: 0, limit: DEFAULT });
   });
 });
 
 describe('dashCounts (one round trip for the sidebar)', () => {
   it('an admin: their own numbers plus open abuse reports and the open queue across all users', async () => {
-    expect(await dashCounts(db, 1, true)).toEqual({ pods: 3, openRequests: 3, admin: { openReports: 2, openQueue: 5 } });
+    expect(await dashCounts(db, 1, true)).toEqual({ pods: 3, openRequests: 3, limit: DEFAULT, admin: { openReports: 2, openQueue: 5 } });
   });
 
   it('anyone else: their own numbers and admin null; the admin tables are never queried', async () => {
@@ -71,7 +74,7 @@ describe('dashCounts (one round trip for the sidebar)', () => {
       sqls.push(JSON.stringify(q));
       return real(q);
     }) as typeof db.execute);
-    expect(await dashCounts(db, 2, false)).toEqual({ pods: 1, openRequests: 1, admin: null });
+    expect(await dashCounts(db, 2, false)).toEqual({ pods: 1, openRequests: 1, limit: DEFAULT, admin: null });
     watch.mockRestore();
     expect(sqls).toHaveLength(1);
     expect(sqls[0]).not.toContain('abuse_reports');

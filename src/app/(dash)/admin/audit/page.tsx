@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { Clamp } from '@/components/ui/clamp';
+import { MoreDetails } from '@/components/ui/more-details';
 import btn from '@/components/button.module.css';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/states';
@@ -37,8 +39,6 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: S
           <SearchField label="Pod name" placeholder="Pod name" name="pod" defaultValue={q.pod} maxLength={63} />
           <SearchField label="Who: @username or system" placeholder="Who: @username or system" name="actor" defaultValue={q.actor} maxLength={40} />
           <SelectField label="Kind" name="group" defaultValue={q.group} options={GROUP_OPTIONS} />
-          <DateField label="From" name="from" defaultValue={q.from} />
-          <DateField label="To" name="to" defaultValue={q.to} />
           <button type="submit" className={`${btn.secondary} ${btn.sm}`}>
             Show
           </button>
@@ -48,6 +48,12 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: S
             </Link>
           )}
         </Toolbar>
+        <MoreDetails summary="Date range" open={!!(q.from || q.to)}>
+          <div className={s.filters}>
+            <DateField label="From" name="from" defaultValue={q.from} />
+            <DateField label="To" name="to" defaultValue={q.to} />
+          </div>
+        </MoreDetails>
       </form>
       {r.rows.length === 0 ? (
         <EmptyState title={filtered ? 'Nothing matches' : 'The log is empty'} icon="history">
@@ -90,7 +96,9 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: S
                     <td className={tableCell.wrap}>
                       <span className={s.badges}>
                         <Badge tone={k.tone}>{k.word}</Badge>
-                        <span className={s.wrapText}>{auditText(a, r.logins)}</span>
+                        <Clamp lines={1} className={s.wrapText}>
+                          {auditText(a, r.logins)}
+                        </Clamp>
                       </span>
                     </td>
                     <td className={s.podCell}>{t.kind === 'pod' ? <Addr name={t.name} /> : t.text ? t.text : <span className={s.muted}>–</span>}</td>

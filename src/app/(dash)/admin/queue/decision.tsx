@@ -93,12 +93,12 @@ export function QueueDecision({ approveUrl, rejectUrl, approveLabel, subject, re
         )}
         </div>
       </div>
-      <div className={s.panelFoot} role="group" aria-label={`Decision on the ${subject}`}>
-        <button type="button" className={`${btn.primary} ${btn.sm}`} onClick={() => void decide('approve')} disabled={busy !== null} aria-busy={busy === 'approve' || undefined}>
-          {busy === 'approve' ? 'Approving…' : approveLabel}
-        </button>
+      <div className={`${s.panelFoot} ${s.decisionFoot}`} role="group" aria-label={`Decision on the ${subject}`}>
         <button type="button" className={`${btn.danger} ${btn.sm}`} onClick={() => void decide('reject')} disabled={busy !== null} aria-busy={busy === 'reject' || undefined}>
           {busy === 'reject' ? 'Rejecting…' : 'Reject'}
+        </button>
+        <button type="button" className={`${btn.primary} ${btn.sm}`} onClick={() => void decide('approve')} disabled={busy !== null} aria-busy={busy === 'approve' || undefined}>
+          {busy === 'approve' ? 'Approving…' : approveLabel}
         </button>
         <span className={s.ok} role="status">
           {done ?? ''}

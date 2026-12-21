@@ -5,7 +5,7 @@
 }
 .dialog {
   width: 440px; max-width: 100%; max-height: calc(100dvh - 32px); overflow-y: auto; margin: auto;
-  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px;
   display: flex; flex-direction: column;
 }
 .dialog:focus { outline: none; }

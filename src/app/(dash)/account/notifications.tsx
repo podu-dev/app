@@ -41,16 +41,12 @@ export function NotificationSettings({ initialHealth, email }: { initialHealth: 
       >
         {({ titleId, descriptionId }) => <Switch checked={health} onChange={(v) => void change(v)} labelledBy={titleId} describedBy={descriptionId} busy={busy} />}
       </SettingRow>
-      <SettingRow level={3} title="Reminders before a release" description="Always on. We tell you before a pod you haven't pointed, or one that stopped working, is released.">
-        {({ titleId, descriptionId }) => <Switch checked labelledBy={titleId} describedBy={descriptionId} disabled />}
-      </SettingRow>
-      <SettingRow level={3} title="Decisions and takedowns" description="Always on. Answers to your requests, and any action we take on your pods or account.">
-        {({ titleId, descriptionId }) => <Switch checked labelledBy={titleId} describedBy={descriptionId} disabled />}
-      </SettingRow>
       <p className={s.foot}>
         {email ? (
           <>
-            We send them to <b className={s.ink}>{email}</b>, the email from the account you first signed in with.
+            Reminders before a pod is released, answers to your requests and any action we take on your pods or account are
+            always sent. We send everything to <b className={s.ink}>{email}</b>, the email from the account you first signed in
+            with.
           </>
         ) : (
           "The account you first signed in with doesn't share an email address, so we can't email you. Add one there and sign in again."

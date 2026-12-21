@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import btn from '@/components/button.module.css';
 import { Badge } from '@/components/ui/badge';
+import { Clamp } from '@/components/ui/clamp';
 import { EmptyState } from '@/components/ui/states';
 import { Pager, SortHeader, TableBox, tableCell, type SortDirection } from '@/components/ui/table-box';
 import { SearchField, SelectField, Toolbar } from '@/components/ui/toolbar';
@@ -58,6 +59,7 @@ function limitTitle(u: { podLimit: number | null; podLimitReason: string | null 
 
 function SignIns({ user }: { user: AdminUser }) {
   if (user.providers.length === 0) return null;
+  if (user.providers.length === 1 && user.providers[0].login === user.login) return null;
   return (
     <ul className={uc.signIns} aria-label={`Sign-ins of @${user.login}`}>
       {user.providers.map((p) => (
@@ -70,7 +72,13 @@ function SignIns({ user }: { user: AdminUser }) {
 }
 
 function Status({ u, admin }: { u: AdminUser; admin: boolean }) {
-  if (u.banned) return <Badge tone="bad">Banned</Badge>;
+  if (u.banned)
+    return (
+      <>
+        <Badge tone="bad">Banned</Badge>
+        {u.banReason && <Clamp lines={1} className={`${s.cellSub} ${uc.reason}`}>{u.banReason}</Clamp>}
+      </>
+    );
   if (admin) return <Badge tone="outline">{u.adminVia ? `Admin · ${PROVIDER_NAMES[u.adminVia]}` : 'Admin'}</Badge>;
   return (
     <Badge tone="ok" dot>
@@ -128,7 +136,6 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: S
                   <SortHeader label="User" {...sortProps(q, 'login')} />
                   <SortHeader label="Pods" {...sortProps(q, 'pods')} />
                   <SortHeader label="Last sign-in" {...sortProps(q, 'seen')} />
-                  <SortHeader label="Joined" {...sortProps(q, 'joined')} />
                   <th scope="col">Status</th>
                   <th scope="col" className={`${tableCell.r} ${uc.actionsCol}`}>
                     <span className="sr-only">Actions</span>
@@ -154,12 +161,8 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: S
                       )}
                     </td>
                     <td>{u.lastLoginAt ? <When iso={u.lastLoginAt} text={agoText(u.lastLoginAt, now)} /> : <span className={s.muted}>Never</span>}</td>
-                    <td>
-                      <When iso={u.joinedAt} text={agoText(u.joinedAt, now)} />
-                    </td>
                     <td className={uc.statusCell}>
                       <Status u={u} admin={u.admin} />
-                      {u.banned && u.banReason && <span className={`${s.cellSub} ${uc.reason}`}>{u.banReason}</span>}
                     </td>
                     <td className={`${tableCell.r} ${uc.actionsCol}`}>
                       <UserActions user={{ id: u.id, login: u.login, podLimit: u.podLimit, pods: u.pods, defaultLimit: effectivePodLimit({ podLimit: null }), banned: u.banned }} />

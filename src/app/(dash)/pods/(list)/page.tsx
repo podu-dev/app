@@ -1,7 +1,5 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { Callout } from '@/components/ui/callout';
-import { Meter } from '@/components/ui/meter';
 import { Page, PageHead } from '@/components/ui/page';
 import { Addr } from '@/components/ui/rec-line';
 import { EmptyState } from '@/components/ui/states';
@@ -47,11 +45,19 @@ export default async function PodsPage({ searchParams }: Props) {
       <PageHead
         title="My Pods"
         sub={`A pod you claim but don't point is released after ${RESERVE_DAYS} days.`}
-        actions={pods.length > 0 && <ClaimAction availability={availability} label="Claim a pod" />}
+        actions={
+          pods.length > 0 && (
+            <>
+              {availability.kind !== 'full' && (
+                <span className={s.used}>
+                  <b>{pods.length}</b> of {limit} {plural(limit)} used · always free
+                </span>
+              )}
+              <ClaimAction availability={availability} label="Claim a pod" />
+            </>
+          )
+        }
       >
-        <div className={s.meter}>
-          <Meter value={pods.length} max={limit} label="Pods used" text={`${pods.length} of ${limit} ${plural(limit)}`} />
-        </div>
         {personal ? (
           <p className={s.small}>
             Your account has a personal limit of {limit} {plural(limit)}.
@@ -62,16 +68,13 @@ export default async function PodsPage({ searchParams }: Props) {
       </PageHead>
 
       {openRequests > 0 && (
-        <Callout
-          icon="inbox"
-          action={
-            <Link href="/requests" className={s.calloutLink}>
-              See requests
-            </Link>
-          }
-        >
-          {openRequests === 1 ? '1 open request, waiting for review.' : `${openRequests} open requests, waiting for review.`}
-        </Callout>
+        <p className={s.requestLine}>
+          <span className={s.dot} style={{ color: 'var(--bridge)' }} aria-hidden="true" />
+          <span>{openRequests === 1 ? 'You have 1 open request waiting for review.' : `You have ${openRequests} open requests waiting for review.`}</span>
+          <Link href="/requests" className={s.calloutLink}>
+            See requests
+          </Link>
+        </p>
       )}
 
       {pods.length === 0 ? (
@@ -83,7 +86,7 @@ export default async function PodsPage({ searchParams }: Props) {
       )}
 
       <p className={s.small}>
-        We email the address on your account when a pod stops reaching your site, and before an unused pod is released.
+        We email you when a pod stops reaching your site, and before an unused pod is released.
       </p>
     </Page>
   );

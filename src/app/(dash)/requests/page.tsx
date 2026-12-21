@@ -42,10 +42,10 @@ function Row({ r }: { r: RequestRow }) {
           <Badge tone={TONE[r.status]} dot={r.status !== 'rejected'}>
             {STATUS_LABEL[r.status]}
           </Badge>
-          {r.note && <span className={s.note}>Note: {r.note}</span>}
           {r.decided ? <span className={s.sub}>Decided {r.decided}</span> : <span className={s.sub}>Usually within a day</span>}
         </span>
       </td>
+      <td className={tableCell.wrap}>{r.note && <span className={s.note}>{r.note}</span>}</td>
       <td className={tableCell.r}>
         {r.action && (
           <Link href={r.action.href} className={`${r.action.label === 'Point it' ? btn.primary : btn.ghost} ${btn.sm}`}>
@@ -124,6 +124,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
                         Sent
                       </th>
                       <th scope="col">Status</th>
+                      <th scope="col">Reviewer note</th>
                       <th scope="col" className={tableCell.r}>
                         <span className="sr-only">Actions</span>
                       </th>

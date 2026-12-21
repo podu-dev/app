@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   dashCounts: vi.fn(async (_db: unknown, _id: number, admin: boolean) => ({
     pods: 2,
     openRequests: 1,
+    limit: 15,
     admin: admin ? { openReports: 2, openQueue: 3 } : null,
   })),
   signOut: vi.fn(async () => undefined),
@@ -71,10 +72,10 @@ describe('(dash) layout: the signed-in chrome', () => {
   it('the account menu shows the account signed in with: its mark and its login at that provider', async () => {
     h.session = USER;
     await dash();
-    const button = within(screen.getByRole('complementary', { name: 'Sidebar' })).getByRole('button', { name: /account menu/ });
-    expect(button).toHaveAttribute('title', 'GitHub @octo-at-github');
-    expect(button.querySelector('svg[data-provider="github"]')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Account menu for octo-at-github (GitHub)' })).toBeInTheDocument();
+    const buttons = screen.getAllByRole('button', { name: 'Account menu for octo-at-github (GitHub)' });
+    expect(buttons).toHaveLength(1);
+    for (const b of buttons) expect(b).toHaveAttribute('title', 'GitHub @octo-at-github');
+    expect(document.querySelector('svg[data-provider="github"]')).not.toBeNull();
   });
 
   it('a failed sign-in read keeps the chrome, with the account login and the session provider', async () => {
@@ -82,11 +83,11 @@ describe('(dash) layout: the signed-in chrome', () => {
     h.signInLogin.mockRejectedValueOnce(new Error('db down'));
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await dash();
-    expect(within(screen.getByRole('complementary', { name: 'Sidebar' })).getByRole('button', { name: /account menu/ })).toHaveAttribute('title', 'GitHub @octo');
+    expect(screen.getAllByRole('button', { name: /account menu/i })[0]).toHaveAttribute('title', 'GitHub @octo');
     log.mockRestore();
   });
 
-  it('a user: sidebar with counts, breadcrumbs, the page in main#main, the phone tab bar; no Admin anywhere', async () => {
+  it('a user: sidebar with counts, breadcrumbs, the page in main#main, no phone tab bar or drawer; no Admin anywhere', async () => {
     h.session = USER;
     await dash();
     expect(within(sidebar()).getByRole('link', { name: 'My Pods (2 pods)' })).toBeInTheDocument();
@@ -94,7 +95,9 @@ describe('(dash) layout: the signed-in chrome', () => {
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main');
     expect(within(screen.getByRole('main')).getByText('page body')).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Dashboard tabs' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Dashboard tabs' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
+    expect(screen.getByText('Pods used')).toBeInTheDocument();
     expect(screen.queryByText('Admin')).toBeNull();
     expect(h.dashCounts).toHaveBeenCalledWith(expect.anything(), 9, false);
   });
@@ -120,25 +123,24 @@ describe('(dash) layout: the signed-in chrome', () => {
     expect(html).not.toContain('Reports');
   });
 
-  it('an admin (in the admins table): the Admin group with counts from the same single query, "Admin" under the login', async () => {
+  it('an admin (in the admins table): the Admin group with counts from the same single query', async () => {
     h.session = ADMIN;
     h.pathname = '/admin/users';
     await dash();
     const group = within(sidebar()).getByRole('list', { name: 'Admin' });
     expect(within(group).getByRole('link', { name: 'Reports (2 open)' })).toBeInTheDocument();
     expect(within(group).getByRole('link', { current: 'page' })).toHaveAttribute('href', '/admin/users');
-    expect(within(screen.getByRole('button', { name: /^boss/ })).getByText('Admin')).toBeInTheDocument();
     expect(h.dashCounts).toHaveBeenCalledTimes(1);
     expect(h.dashCounts).toHaveBeenCalledWith(expect.anything(), 1, true);
   });
 
-  it('an admin on an admin page: the phone section strip and the flags that are on', async () => {
+  it('an admin on an admin page: the Site group and the flags that are on', async () => {
     h.session = ADMIN;
     h.pathname = '/admin';
     vi.stubEnv('DNS_DRY_RUN', '1');
     vi.stubEnv('PRELAUNCH', '');
     await dash();
-    expect(screen.getByRole('navigation', { name: 'Admin sections' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Site' })).toBeInTheDocument();
     expect(screen.getByText('DNS dry-run on')).toBeInTheDocument();
     expect(screen.queryByText('Early access on')).toBeNull();
   });
@@ -155,7 +157,7 @@ describe('(dash) layout: the signed-in chrome', () => {
     vi.stubEnv('PUBLIC_SITE_URL', 'https://www.podu.dev');
     h.session = USER;
     await dash();
-    expect(within(sidebar().parentElement!).getByRole('link', { name: /^Host guides/ })).toHaveAttribute('href', 'https://www.podu.dev/guides');
+    expect(screen.getAllByRole('link', { name: /^Host guides/, hidden: true })[0]).toHaveAttribute('href', 'https://www.podu.dev/guides');
   });
 
   it('the count query failing still draws the chrome (labels without numbers) and logs it', async () => {
@@ -181,7 +183,7 @@ describe('(dash) layout: the signed-in chrome', () => {
     const html = renderToStaticMarkup(await DashLayout({ children: null }));
     const d = new DOMParser().parseFromString(html, 'text/html');
     const buttons = [...d.querySelectorAll('button')].filter((b) => b.textContent === 'Sign out');
-    expect(buttons).toHaveLength(2);
+    expect(buttons).toHaveLength(1);
     for (const b of buttons) {
       expect(b.getAttribute('type')).toBe('submit');
       expect(b.closest('form')).not.toBeNull();

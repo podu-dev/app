@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Callout } from '@/components/ui/callout';
 import { EmptyState } from '@/components/ui/states';
 import { Tabs } from '@/components/ui/tabs';
-import { Pager, SortHeader, TableBox, tableCell, type SortDirection } from '@/components/ui/table-box';
+import { Pager, SortHeader, TableBox, type SortDirection } from '@/components/ui/table-box';
 import { SearchField, SelectField, Toolbar } from '@/components/ui/toolbar';
 import { pathWithQuery, requireAdminPage } from '@/lib/auth/require';
 import { listPodsPage, podQuery, type AdminPodRow, type PodFilter, type PodQuery, type PodSort } from '@/lib/admin/pod-list';
@@ -55,12 +55,11 @@ function sortProps(q: PodQuery, col: PodSort): { direction?: SortDirection; href
 }
 
 function PointsTo({ p }: { p: AdminPodRow }) {
-  if (p.status === 'suspended') return <span className={s.muted}>Records removed</span>;
-  if (!p.pointsAt) return <span className={s.muted}>Not pointed</span>;
+  if (p.status === 'suspended' || !p.pointsAt) return null;
   const prefix = p.pointsAt.type === 'NS' ? 'Nameservers: ' : '';
   const shown = shortTarget(p.pointsAt.value);
   return (
-    <span className={s.mono} title={shown === p.pointsAt.value ? undefined : p.pointsAt.value}>
+    <span className={`${s.cellSub} ${s.monoSub}`} title={shown === p.pointsAt.value ? undefined : p.pointsAt.value}>
       {prefix}
       {shown}
     </span>
@@ -81,7 +80,6 @@ function StateCell({ p, now }: { p: AdminPodRow; now: Date }) {
           {daysLeftShort(left)}
         </span>
       )}
-      {p.ownerBanned && p.status === 'suspended' && <span className={s.countdown}>Owner banned</span>}
       {p.aiFlagged && p.status !== 'suspended' && (
         <>
           {' '}
@@ -153,19 +151,18 @@ export default async function AdminPodsPage({ searchParams }: { searchParams: Se
               <tr>
                 <SortHeader label="Pod" {...sortProps(q, 'name')} />
                 <th scope="col">Owner</th>
-                <th scope="col">Points to</th>
                 <th scope="col">Status</th>
                 <SortHeader label="Claimed" {...sortProps(q, 'claimed')} />
-                <th scope="col" className={tableCell.r}>
-                  <span className="sr-only">Open</span>
-                </th>
               </tr>
             </thead>
             <tbody>
               {r.rows.map((p) => (
                 <tr key={p.id}>
                   <td className={s.podCell}>
-                    <Addr name={p.name} />
+                    <Link href={`/admin/pods/${p.name}`} className={s.rowLink}>
+                      <Addr name={p.name} />
+                    </Link>
+                    <PointsTo p={p} />
                   </td>
                   <td className={s.ownerCell}>
                     @{p.owner}
@@ -176,19 +173,11 @@ export default async function AdminPodsPage({ searchParams }: { searchParams: Se
                       </>
                     )}
                   </td>
-                  <td className={s.podCell}>
-                    <PointsTo p={p} />
-                  </td>
                   <td>
                     <StateCell p={p} now={now} />
                   </td>
                   <td>
                     <When iso={p.createdAt} text={dayText(p.createdAt, now)} />
-                  </td>
-                  <td className={tableCell.r}>
-                    <Link href={`/admin/pods/${p.name}`} className={`${btn.secondary} ${btn.sm}`} aria-label={`View ${p.name}.podu.dev`}>
-                      View
-                    </Link>
                   </td>
                 </tr>
               ))}

@@ -1,0 +1,16 @@
+/* MoreDetails: a disclosure with a turning chevron; the body sits under the summary. */
+.more { min-width: 0; }
+.summary {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px 0 0; cursor: pointer;
+  list-style: none; color: var(--bridge); font: 500 14px/20px var(--body); border-radius: 8px;
+}
+.summary::-webkit-details-marker { display: none; }
+.summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.summary:focus-visible { outline: 2px solid var(--bridge); outline-offset: 2px; }
+.chev {
+  width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg); transition: transform 150ms ease; flex: none;
+}
+.more[open] > .summary .chev { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+.body { padding-top: 12px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }

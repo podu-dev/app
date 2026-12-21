@@ -8,5 +8,5 @@
 .signIn { display: flex; min-width: 0; max-width: 100%; font-size: 13px; line-height: 20px; color: var(--muted); }
 .table td.podsCell { white-space: nowrap; }
 .table td.statusCell { white-space: normal; min-width: 104px; max-width: 220px; }
-.reason { overflow-wrap: anywhere; margin-top: 4px; }
+.reason { margin-top: 4px; max-width: 280px; }
 .table .actionsCol { width: 1%; }

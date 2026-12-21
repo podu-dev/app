@@ -14,6 +14,7 @@ import { KIND_LABEL, STATE_CHIP, WHERE_LABEL, WHO_LABEL } from './labels';
 import s from './announcements.module.css';
 import ops from '../ops.module.css';
 
+const WHERE_PHRASE: Record<keyof typeof WHERE_LABEL, string> = { dash: 'the dashboard', www: 'the website', both: 'the dashboard and website' };
 export const dynamic = 'force-dynamic';
 export const generateMetadata = adminMetadata('Announcements');
 
@@ -50,10 +51,7 @@ export default async function AdminAnnouncementsPage({ searchParams }: { searchP
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Title</th>
-                  <th scope="col">Kind</th>
-                  <th scope="col">Where</th>
-                  <th scope="col">Who</th>
+                  <th scope="col">Announcement</th>
                   <th scope="col">Status</th>
                   <th scope="col" className={tableCell.r}>
                     <span className="sr-only">On or off, and delete</span>
@@ -70,10 +68,10 @@ export default async function AdminAnnouncementsPage({ searchParams }: { searchP
                         <Link href={`/admin/announcements/${a.id}`} className={ops.cellLink}>
                           {a.title}
                         </Link>
+                        <span className={ops.cellSub}>
+                          {KIND_LABEL[a.kind]} on {WHERE_PHRASE[a.where]}, for {WHO_LABEL[a.audience].toLowerCase()}
+                        </span>
                       </td>
-                      <td>{KIND_LABEL[a.kind]}</td>
-                      <td>{WHERE_LABEL[a.where]}</td>
-                      <td>{WHO_LABEL[a.audience]}</td>
                       <td>
                         <Badge tone={chip.tone} dot>
                           {chip.word}

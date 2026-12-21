@@ -101,7 +101,7 @@ function Request({ i, because, now }: { i: QueueItem; because: Map<string, strin
         </span>
       </div>
       <div className={s.panelBody}>
-        <KvList items={f.kv} />
+        <KvList items={f.kv} className={s.kvRows} />
         {f.code && (
           <pre className={s.code} tabIndex={0} role="region" aria-label={`Requested ${i.kind === 'mx' ? 'MX' : 'NS'} records for ${i.pod}.podu.dev`}>
             {f.code}
@@ -110,6 +110,7 @@ function Request({ i, because, now }: { i: QueueItem; because: Map<string, strin
         <div className={s.badges}>{f.checks}</div>
         {decided && (
           <KvList
+            className={s.kvRows}
             items={[
               { key: 'by', label: 'Decided by', value: i.decidedBy ?? '–' },
               { key: 'at', label: 'Decided', value: <When iso={i.decidedAt} /> },

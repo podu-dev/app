@@ -70,7 +70,6 @@ afterEach(() => {
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const sent = (i = 0) => JSON.parse(fetchMock.mock.calls[i][1].body);
 const sectionIds = () => Array.from(document.querySelectorAll('section[id]')).map((s) => s.id);
-const navLinks = () => within(screen.getByRole('navigation', { name: 'Sections of this page' })).getAllByRole('link').map((a) => a.getAttribute('href'));
 
 describe('Pod page (/pods/<name>): server checks', () => {
   it('redirects signed-out visitors to sign in, coming back to the pod', async () => {
@@ -121,11 +120,14 @@ describe('Pod page: email (MX) and NS requests during early access', () => {
   };
   const requestButtons = () => screen.queryAllByRole('button', { name: /^Request (email \(MX\)|own nameservers|new nameservers)$/ });
 
-  it('PRELAUNCH=1, not an admin: each section says when its requests open, with no request button', async () => {
+  it('PRELAUNCH=1, not an admin: each section says in one line when its requests open, the rest under Read more, with no request button', async () => {
     process.env.PRELAUNCH = '1';
     await showPage();
-    expect(within(section('email')).getByText('Email (MX) requests open on 9 February 2027.')).toBeInTheDocument();
-    expect(within(section('nameservers')).getByText('NS delegation opens on 9 February 2027.')).toBeInTheDocument();
+    const line = within(section('email')).getByText('Email (MX) and nameserver (NS) requests open on 9 February 2027.');
+    expect(line.closest('details')).toBeNull();
+    expect(within(section('email')).getByRole('heading', { level: 2 })).toHaveTextContent('Email and nameservers');
+    expect(document.getElementById('nameservers')).not.toBeNull();
+    expect(within(section('email')).getByText('Read more')).toBeInTheDocument();
     expect(requestButtons()).toEqual([]);
   });
 
@@ -161,11 +163,12 @@ describe('Sections per lifecycle state', () => {
     ['live', pod({ lastCheck: { at: '2026-11-23T09:00:00.000Z', reaches: true, resolves: true } }), 'Live'],
     ['not-reaching', pod({ status: 'broken' }), 'Not reaching site'],
     ['needs-attention', pod({ status: 'pending', rawDnsError: 'permanent: Protected name' }), 'Needs attention'],
-  ])('%s: every section, in order, each in the section nav, and its state chip', (key, p, chip) => {
+  ])('%s: every section in order (Point it inside Overview once pointed), deep-linkable, and its state chip', (key, p, chip) => {
     expect(p.state.key).toBe(key);
     renderPod(p);
-    expect(sectionIds()).toEqual(ALL);
-    expect(navLinks()).toEqual(ALL.map((id) => `#${id}`));
+    expect(sectionIds()).toEqual(ALL.filter((id) => id !== (key === 'reserved' ? 'overview' : 'point')));
+    expect(document.getElementById('point')).not.toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Sections of this page' })).toBeNull();
     expect(screen.getAllByText(chip, { exact: true }).length).toBeGreaterThan(0);
   });
 
@@ -191,8 +194,7 @@ describe('Sections per lifecycle state', () => {
     expect(screen.getByRole('form', { name: 'Point alice.podu.dev' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Point alice' })).toBeInTheDocument();
     expect(screen.getByText('13 days left · Point it by 6 Dec 2026. Claimed 1 Nov 2026.')).toBeInTheDocument();
-    expect(section('overview')).toHaveTextContent('Points toNot pointed yet');
-    expect(section('overview')).toHaveTextContent('Point it by6 Dec 2026 (13 days left)');
+    expect(document.getElementById('overview')).toBeNull();
     expect(section('point').className).toMatch(/strong/);
     expect(within(section('records')).getByRole('table')).toHaveTextContent('Set when you point it');
     expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
@@ -203,8 +205,9 @@ describe('Sections per lifecycle state', () => {
     expect(screen.queryByRole('form', { name: /^Point / })).toBeNull();
     expect(screen.getByRole('button', { name: 'Change where it points' })).toHaveAttribute('aria-expanded', 'false');
     expect(within(section('overview')).getByText('cname.vercel-dns.com')).toBeInTheDocument();
-    expect(section('overview')).toHaveTextContent('Record and hostCNAME · Vercel');
-    expect(section('overview')).toHaveTextContent('Vercel provides the certificate. Podu never issues or stores certificates.');
+    expect(section('overview')).toHaveTextContent('cname.vercel-dns.comCNAME · Vercel');
+    expect(section('overview')).toContainElement(screen.getByRole('button', { name: 'Change where it points' }));
+    expect(section('overview')).not.toHaveTextContent('provides the certificate');
   });
 
   it('not-reaching and needs-attention say what to do', () => {
@@ -219,7 +222,7 @@ describe('Sections per lifecycle state', () => {
 describe('Overview: last check and Check now', () => {
   it('shows the last scan in words', () => {
     renderPod(pod({ lastCheck: { at: '2026-11-23T07:00:00.000Z', reaches: false, resolves: true } }));
-    expect(section('overview')).toHaveTextContent("3 h ago · resolves · not reaching your site");
+    expect(section('overview')).toHaveTextContent("Last checkNot reaching your site3 h ago · resolves");
   });
 
   it('Check now POSTs to the check route and shows the answer in a live region', async () => {
@@ -731,5 +734,19 @@ describe('Copy address', () => {
     click('Copy address');
     expect(await screen.findByText('Copied.')).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith('alice.podu.dev');
+  });
+});
+
+describe('Overview: safety scan', () => {
+  const at = '2026-11-23T07:00:00.000Z';
+  it('not flagged reads Clean, flagged reads Flagged, never scanned says so', () => {
+    const { unmount } = renderPod(pod({ lastCheck: { at, reaches: true, resolves: true, flagged: false } }));
+    expect(section('overview')).toHaveTextContent('Safety scanClean');
+    unmount();
+    const r2 = renderPod(pod({ lastCheck: { at, reaches: true, resolves: true, flagged: true } }));
+    expect(section('overview')).toHaveTextContent('Safety scanFlagged');
+    r2.unmount();
+    renderPod(pod({ lastCheck: null }));
+    expect(section('overview')).toHaveTextContent('Safety scanNot scanned yet');
   });
 });

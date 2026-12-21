@@ -1,3 +1,4 @@
+import { MoreDetails } from '@/components/ui/more-details';
 import type { Metadata } from 'next';
 import btn from '@/components/button.module.css';
 import { StateChip } from '@/components/dash/state-chip';
@@ -40,16 +41,21 @@ function SignIns({ p }: { p: AccountProfile }) {
   );
 }
 
-function identity(p: AccountProfile, now: Date) {
-  const first = p.providers[0]?.provider;
+function identity(p: AccountProfile) {
   return [
     { key: 'login', label: 'Username', value: `@${p.login}` },
     { key: 'signins', label: 'Sign in with', value: <SignIns p={p} /> },
+    { key: 'email', label: 'Email', value: p.email ?? 'None shared' },
+    { key: 'member', label: 'Podu member since', value: dayText(p.memberSince) },
+  ];
+}
+
+function identityMore(p: AccountProfile, now: Date) {
+  const first = p.providers[0]?.provider;
+  return [
     { key: 'id', label: 'Account id', value: String(p.id) },
     { key: 'gh', label: first ? `On ${PROVIDER_NAMES[first]} since` : 'Account made', value: `${dayText(p.githubSince)} (${ageText(p.githubSince, now)})` },
-    { key: 'member', label: 'Podu member since', value: dayText(p.memberSince) },
     { key: 'last', label: 'Last sign-in', value: p.lastSignIn ? dayText(p.lastSignIn) : 'Not recorded' },
-    { key: 'email', label: 'Email', value: p.email ?? 'None shared' },
   ];
 }
 
@@ -74,7 +80,14 @@ export default async function AccountPage() {
       <PageHead title="Account and data" sub="Your sign-ins, your pods, the emails we send and the data we keep." />
 
       <div className={pageCss.panel}>
-        <SettingRow level={2} title="Your account" extra={<KvList className={s.kv} items={identity(profile, now)} />}>
+        <SettingRow level={2} title="Your account" extra={
+            <>
+              <KvList className={s.kv} items={identity(profile)} />
+              <MoreDetails>
+                <KvList className={s.kv} items={identityMore(profile, now)} />
+              </MoreDetails>
+            </>
+          }>
           <form action={signOutAction} className={s.signout}>
             <button type="submit" className={`${btn.secondary} ${btn.sm}`}>
               <Icon name="signout" small />

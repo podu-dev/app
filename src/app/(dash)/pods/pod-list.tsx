@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { applyListQuery, DEFAULT_QUERY, listQueryString, normaliseSearch, SORTS, STATUS_FILTERS, type ListQuery, type SortKey, type StatusFilter } from './list-state';
+import { applyListQuery, DEFAULT_QUERY, listQueryString, matchesStatus, normaliseSearch, SORTS, STATUS_FILTERS, type ListQuery, type SortKey, type StatusFilter } from './list-state';
 import type { PodSummary } from './pod-summary';
 import btn from '@/components/button.module.css';
 import { EmptyState } from '@/components/ui/states';
@@ -9,12 +9,19 @@ import { SearchField, SelectField, Toolbar } from '@/components/ui/toolbar';
 import { PodRow } from './pod-row';
 import s from './my-pods.module.css';
 
+const STRIP: readonly { key: StatusFilter; label: string; sub: string; dot: string }[] = [
+  { key: 'live', label: 'Live', sub: 'reaching your site', dot: 'var(--pea)' },
+  { key: 'setting-up', label: 'Setting up', sub: 'waiting for your host', dot: 'var(--bridge)' },
+  { key: 'needs-you', label: 'Needs you', sub: 'not reaching site', dot: 'var(--dot-warn)' },
+  { key: 'reserved', label: 'Reserved', sub: 'not pointed yet', dot: 'var(--control)' },
+];
+
 export function PodList({ pods, initial }: { pods: PodSummary[]; initial: ListQuery }) {
   const [query, setQuery] = useState<ListQuery>(initial);
   const shown = useMemo(() => applyListQuery(pods, query), [pods, query]);
   const counts = useMemo(() => {
-    const c = new Map<StatusFilter, number>([['all', pods.length]]);
-    for (const p of pods) if (p.state.key !== 'deleting') c.set(p.state.key, (c.get(p.state.key) ?? 0) + 1);
+    const c = new Map<StatusFilter, number>();
+    for (const f of STATUS_FILTERS) c.set(f.key, pods.filter((p) => matchesStatus(p.state.key, f.key)).length);
     return c;
   }, [pods]);
   const filtered = query.q !== '' || query.status !== 'all';
@@ -28,11 +35,32 @@ export function PodList({ pods, initial }: { pods: PodSummary[]; initial: ListQu
 
   return (
     <section className={s.listSection} aria-label="Your pods">
-      <div role="search" aria-label="Find pods">
+      <ul className={s.strip} aria-label="Pods by status">
+        {STRIP.map((c) => {
+          const on = query.status === c.key;
+          return (
+            <li key={c.key}>
+              <button type="button" className={s.cell} aria-pressed={on} onClick={() => update({ ...query, status: on ? 'all' : c.key })}>
+                <span className={s.cellHead}>
+                  <span className={s.dot} style={{ color: c.dot }} aria-hidden="true" />
+                  {c.label}
+                </span>
+                <span className={s.cellBody}>
+                  <span className={s.big}>{counts.get(c.key) ?? 0}</span>
+                  <span className={s.small}>{c.sub}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className={s.pods}>
+      <div role="search" aria-label="Find pods" className={s.find}>
         <Toolbar>
           <SearchField
             label="Search pods"
-            placeholder="Search by name"
+            placeholder="Search pods"
             value={query.q}
             onChange={(e) => update({ ...query, q: normaliseSearch(e.target.value) })}
             autoComplete="off"
@@ -55,7 +83,7 @@ export function PodList({ pods, initial }: { pods: PodSummary[]; initial: ListQu
         </Toolbar>
       </div>
 
-      <div className={s.resultLine}>
+      <div className={s.resultLine} data-empty={!filtered || undefined}>
         <p role="status" className={s.small}>
           {filtered ? `Showing ${shown.length} of ${pods.length} ${pods.length === 1 ? 'pod' : 'pods'}` : ''}
         </p>
@@ -79,7 +107,7 @@ export function PodList({ pods, initial }: { pods: PodSummary[]; initial: ListQu
           No pods match your search and filter.
         </EmptyState>
       ) : (
-        <div className={s.pods}>
+        <>
           <div className={`${s.grid} ${s.head}`} aria-hidden="true">
             <span>Pod</span>
             <span>Host</span>
@@ -94,8 +122,9 @@ export function PodList({ pods, initial }: { pods: PodSummary[]; initial: ListQu
               </li>
             ))}
           </ul>
-        </div>
+        </>
       )}
+      </div>
     </section>
   );
 }

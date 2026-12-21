@@ -14,10 +14,8 @@ async function regionViolations() {
 }
 
 describe('chrome landmarks', () => {
-  it('the sidebar (brand, Host guides, account button) is inside a landmark', async () => {
-    const { unmount } = render(
-      <Sidebar viewer={{ id: 1, login: 'boss', admin: true }} counts={null} guidesUrl="https://www.podu.dev/guides" signOutAction={vi.fn()} />,
-    );
+  it('the sidebar (brand, sections, collapse button) is inside a landmark', async () => {
+    const { unmount } = render(<Sidebar viewer={{ id: 1, login: 'boss', admin: true }} counts={null} guidesUrl="https://www.podu.dev/guides" signOutAction={() => undefined} />);
     expect(await regionViolations()).toEqual([]);
     unmount();
   });

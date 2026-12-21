@@ -63,8 +63,16 @@ export function systemProblems(h: Health, now: Date): NeedsItem[] {
       detail: h.backup.latestCopy ? `The latest copy is from ${h.backup.latestCopy}.` : 'No recent complete copy is known.',
     });
   if (h.cron === null) out.push({ key: 'cron-read', tone: 'warn', title: 'Cron job runs are not readable.' });
+  const never = (h.cron ?? []).filter((j) => j.state === 'never');
+  if (never.length > 1)
+    out.push({
+      key: 'cron-never',
+      tone: 'warn',
+      title: `${never.length} scheduled jobs have never run.`,
+      detail: never.map((j) => j.label).join(', ') + '.',
+    });
   for (const j of h.cron ?? []) {
-    if (j.state === 'ok') continue;
+    if (j.state === 'ok' || (j.state === 'never' && never.length > 1)) continue;
     const title =
       j.state === 'failed'
         ? `${j.label} failed${j.lastError ? ` (${j.lastError})` : ''}.`

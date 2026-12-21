@@ -1,9 +1,12 @@
 .label { display: block; font: 600 14px/21px var(--body); color: var(--ink); margin-bottom: 6px; }
 .input {
   display: block; width: 100%; min-height: 44px; padding: 10px 14px;
-  border: 1.5px solid var(--muted); border-radius: 6px; background: var(--surface); color: var(--ink);
-  font: 400 16px/24px var(--body);
+  border: 1px solid var(--control); border-radius: 10px; background: var(--surface); color: var(--ink);
+  font: 400 16px/24px var(--body); box-shadow: inset 0 1px 2px rgba(15, 27, 22, 0.04);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
+.input:hover { border-color: var(--muted); }
+.input:focus-visible { outline: none; border-color: var(--bridge); box-shadow: 0 0 0 4px color-mix(in srgb, var(--bridge) 16%, transparent); }
 .input[aria-invalid="true"] { border-color: var(--danger); }
 .hint { margin: 6px 0 0; font-size: 14px; line-height: 21px; color: var(--muted); }
 .error { margin: 6px 0 0; font-size: 14px; line-height: 21px; color: var(--danger); font-weight: 600; }

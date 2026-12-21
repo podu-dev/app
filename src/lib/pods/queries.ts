@@ -22,7 +22,7 @@ export type MyPod = {
   brokenSince: string | null;
   dnsError: string | null;
   sharedTxt: SharedTxtEntry[];
-  lastCheck: { at: string; reaches: boolean | null; resolves?: boolean | null } | null;
+  lastCheck: { at: string; reaches: boolean | null; resolves?: boolean | null; flagged?: boolean | null } | null;
 };
 export type PublicPod = {
   name: string;
@@ -56,11 +56,16 @@ function publicScan(raw: unknown): PublicPod['lastScan'] {
 
 function ownerCheck(raw: unknown): MyPod['lastCheck'] {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const { at, reaches, resolves } = raw as Record<string, unknown>;
+  const { at, reaches, resolves, safe_browsing: safe } = raw as Record<string, unknown>;
   if (typeof at !== 'string') return null;
   const when = new Date(at);
   if (Number.isNaN(when.getTime())) return null;
-  return { at: when.toISOString(), reaches: typeof reaches === 'boolean' ? reaches : null, resolves: typeof resolves === 'boolean' ? resolves : null };
+  return {
+    at: when.toISOString(),
+    reaches: typeof reaches === 'boolean' ? reaches : null,
+    resolves: typeof resolves === 'boolean' ? resolves : null,
+    flagged: typeof safe === 'boolean' ? safe : null,
+  };
 }
 
 const HISTORY_ACTION = { claim: 'claimed', update: 'changed', takedown: 'taken-down' } as const;

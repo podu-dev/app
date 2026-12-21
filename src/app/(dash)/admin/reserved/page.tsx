@@ -78,7 +78,7 @@ export default async function AdminReservedPage({ searchParams }: { searchParams
   return (
     <AdminPage
       title="Reserved names"
-      sub="Names nobody can claim, or only on request: Podu’s own and technical names, well-known brands, short and sensitive names. The built-in list changes with the code; your own entries change here and reach the name check within a minute."
+      sub="Names nobody can claim, or only on request. Your entries reach the name check within a minute."
     >
       <AddOverride />
 
@@ -148,9 +148,6 @@ export default async function AdminReservedPage({ searchParams }: { searchParams
                 <th scope="col">Category</th>
                 <th scope="col">Names</th>
                 <th scope="col">Rule</th>
-                <th scope="col">
-                  <span className="sr-only">Source</span>
-                </th>
               </tr>
             </thead>
             <tbody>
@@ -170,9 +167,6 @@ export default async function AdminReservedPage({ searchParams }: { searchParams
                     )}
                   </td>
                   <td className={tableCell.wrap}>{g.requestOnly ? 'On request' : g.category === 'technical' ? 'Never, can’t be allowed' : 'Never claimable'}</td>
-                  <td>
-                    <Badge tone="outline">Built-in</Badge>
-                  </td>
                 </tr>
               ))}
               <tr>
@@ -181,9 +175,6 @@ export default async function AdminReservedPage({ searchParams }: { searchParams
                   <span className={s.muted}>From the open offensive word list (not shown)</span>
                 </td>
                 <td className={tableCell.wrap}>Never, can’t be allowed</td>
-                <td>
-                  <Badge tone="outline">Built-in</Badge>
-                </td>
               </tr>
             </tbody>
           </table>

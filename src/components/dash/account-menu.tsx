@@ -13,7 +13,6 @@ type Props = {
   viewer: DashViewer;
   guidesUrl: string;
   signOutAction: () => void | Promise<void>;
-  variant: 'side' | 'phone';
 };
 
 export function Avatar({ login }: { login: string }) {
@@ -24,14 +23,13 @@ export function Avatar({ login }: { login: string }) {
   );
 }
 
-export function AccountMenu({ viewer, guidesUrl, signOutAction, variant }: Props) {
+export function AccountMenu({ viewer, guidesUrl, signOutAction }: Props) {
   const pathname = usePathname() ?? '';
   const [openOn, setOpenOn] = useState<string | null>(null);
   const open = openOn === pathname;
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
-  const phone = variant === 'phone';
   const signIn = viewer.signIn?.provider ? viewer.signIn : null;
   const shown = signIn?.login ?? viewer.login;
   const via = signIn?.provider ? PROVIDER_NAMES[signIn.provider] : null;
@@ -60,37 +58,32 @@ export function AccountMenu({ viewer, guidesUrl, signOutAction, variant }: Props
   };
 
   return (
-    <div ref={root} className={phone ? `${s.acct} ${s.acctPhone}` : s.acct} onBlur={onBlur}>
+    <div ref={root} className={s.acct} onBlur={onBlur}>
       <button
         ref={button}
         type="button"
-        className={phone ? s.meIcon : s.me}
+        className={s.me}
         aria-expanded={open}
         aria-controls={menuId}
-        aria-label={phone ? `Account menu for ${shown}${via ? ` (${via})` : ''}` : undefined}
-        title={phone ? undefined : signIn ? loginText(signIn) : viewer.login}
+        aria-label={`Account menu for ${shown}${via ? ` (${via})` : ''}`}
+        title={signIn ? loginText(signIn) : viewer.login}
         onClick={() => setOpenOn(open ? null : pathname)}
       >
         <Avatar login={viewer.login} />
-        {!phone && (
-          <>
-            <span className={s.who}>
-              <span className={s.loginRow}>
-                {signIn?.provider && <ProviderIcon provider={signIn.provider} />}
-                <span className={s.login}>
-                  {shown}
-                  <span className="sr-only">
-                    {via ? `, signed in with ${via}` : ''}, account menu
-                  </span>
-                </span>
-              </span>
-              {viewer.admin && <small className={s.role}>Admin</small>}
-            </span>
-            <Icon name="updown" small className={s.updown} />
-          </>
-        )}
+        <span className={s.who} aria-hidden="true">
+          <span className={s.login}>{viewer.login}</span>
+          <span className={s.role}>{signIn ? loginText(signIn) : viewer.admin ? 'Admin' : 'Account'}</span>
+        </span>
+        <span className={s.updown} aria-hidden="true">
+          <Icon name="updown" small />
+        </span>
       </button>
       <div id={menuId} className={s.menu} hidden={!open}>
+        <p className={s.menuWho}>
+          {signIn?.provider && <ProviderIcon provider={signIn.provider} />}
+          <span className={s.login}>{shown}</span>
+          {viewer.admin && <small className={s.role}>Admin</small>}
+        </p>
         <ul className={s.menuList}>
           <li>
             <Link href="/account" className={s.menuItem} aria-current={pathname === '/account' ? 'page' : undefined}>
@@ -98,24 +91,14 @@ export function AccountMenu({ viewer, guidesUrl, signOutAction, variant }: Props
               Account and data
             </Link>
           </li>
-          {phone && viewer.admin && (
-            <li>
-              <Link href="/admin" className={s.menuItem}>
-                <Icon name="gauge" small />
-                Admin
-              </Link>
-            </li>
-          )}
-          {phone && (
-            <li>
-              <a href={guidesUrl} target="_blank" rel="noopener noreferrer" className={s.menuItem}>
-                <Icon name="book" small />
-                Host guides
-                <Icon name="external" small />
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            </li>
-          )}
+          <li>
+            <a href={guidesUrl} target="_blank" rel="noopener noreferrer" className={s.menuItem}>
+              <Icon name="book" small />
+              Host guides
+              <Icon name="external" small />
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </li>
           <li>
             <a href={HELP_MAILTO} className={s.menuItem}>
               <Icon name="help" small />

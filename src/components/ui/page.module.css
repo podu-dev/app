@@ -3,16 +3,16 @@
  * page. Podu tokens only, so light and dark follow prefers-color-scheme. One breakpoint at 820 px, like the chrome.
  */
 .page {
-  width: 100%; max-width: 1120px; padding: 28px 32px 64px; min-width: 0;
+  width: 100%; max-width: 1200px; margin: 0 auto; padding: 32px 32px 56px; min-width: 0;
   display: flex; flex-direction: column; gap: 24px; position: relative;
 }
 .page > * { min-width: 0; max-width: 100%; }
-.narrow { max-width: 800px; }
+.narrow { max-width: 800px; margin: 0; }
 .centred { margin: 0 auto; }
 
 .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; }
 .headText { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1 1 320px; }
-.title { font: 500 28px/34px var(--display); letter-spacing: -0.4px; overflow-wrap: anywhere; }
+.title { font: 500 36px/1.1 var(--display); letter-spacing: -1.1px; overflow-wrap: anywhere; }
 .title:focus { outline: none; }
 .title:focus-visible { outline: 2px solid var(--bridge); outline-offset: 2px; }
 .sub { font-size: 15px; line-height: 22px; color: var(--muted); max-width: 68ch; }
@@ -22,16 +22,19 @@
 .grow { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
 .aside { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.panel {
+  background: var(--surface); border: 1px solid var(--panel-line); border-radius: 16px; min-width: 0;
+  box-shadow: var(--panel-shadow);
+}
 .panelBody { padding: 20px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .panelFoot {
   display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line);
   flex-wrap: wrap; min-width: 0;
 }
-.panelFootQuiet { background: var(--paper-2); border-radius: 0 0 11px 11px; }
+.panelFootQuiet { background: var(--paper-2); border-radius: 0 0 15px 15px; }
 
 .section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.sectionTitle { font: 500 20px/26px var(--display); letter-spacing: -0.2px; }
+.sectionTitle { font: 500 21px/1.3 var(--display); letter-spacing: -0.3px; }
 .rule { border: 0; border-top: 1px solid var(--line); margin: 0; }
 .small { font-size: 14px; line-height: 21px; color: var(--muted); }
 .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -47,8 +50,9 @@
 }
 .steps b { color: var(--ink); font-weight: 600; }
 
+@media (max-width: 520px) { .page { padding: 20px 16px 40px; } }
 @media (max-width: 819px) {
-  .page { padding: 20px 16px 48px; }
-  .title { font-size: 24px; line-height: 30px; }
+  .page { padding: 24px 20px 48px; }
+  .title { font-size: 28px; letter-spacing: -0.7px; }
   .aside { flex-basis: 100%; }
 }

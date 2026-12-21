@@ -19,15 +19,17 @@ export type NavItem = {
 };
 
 export const USER_NAV = [
-  { href: '/pods', label: 'My Pods', icon: 'pods' },
-  { href: '/claim', label: 'Claim a pod', icon: 'plus' },
+  { href: '/pods', label: 'My Pods', icon: 'box' },
   { href: '/requests', label: 'Requests', icon: 'inbox' },
+  { href: '/account', label: 'Account', icon: 'user' },
 ] as const satisfies readonly NavItem[];
+
+export const CLAIM_NAV = { href: '/claim', label: 'Claim a pod', icon: 'plus' } as const satisfies NavItem;
 
 export const ADMIN_NAV = [
   { href: '/admin', label: 'Overview', icon: 'gauge', exact: true },
   { href: '/admin/reports', label: 'Reports', icon: 'flag' },
-  { href: '/admin/queue', label: 'Requests', icon: 'inbox', also: ['/admin/ns', '/admin/mx', '/admin/names'] },
+  { href: '/admin/queue', label: 'Request queue', icon: 'inbox', also: ['/admin/ns', '/admin/mx', '/admin/names'] },
   { href: '/admin/pods', label: 'Pods', icon: 'globe' },
   { href: '/admin/users', label: 'Users', icon: 'users' },
   { href: '/admin/reserved', label: 'Reserved names', icon: 'lock' },
@@ -37,12 +39,10 @@ export const ADMIN_NAV = [
   { href: '/admin/audit', label: 'Audit log', icon: 'history' },
 ] as const satisfies readonly NavItem[];
 
-export const TAB_NAV = [
-  { href: '/pods', label: 'My Pods', icon: 'pods' },
-  { href: '/claim', label: 'Claim', icon: 'plus' },
-  { href: '/requests', label: 'Requests', icon: 'inbox' },
-  { href: '/account', label: 'Account', icon: 'user' },
-] as const satisfies readonly NavItem[];
+export const ADMIN_GROUPS = [
+  { id: 'admin', label: 'Admin', items: ADMIN_NAV.slice(0, 6) },
+  { id: 'site', label: 'Site', items: ADMIN_NAV.slice(6) },
+] as const;
 
 export function isCurrent(pathname: string, item: NavItem): boolean {
   const own = item.exact ? pathname === item.href : isWithin(pathname, item.href);

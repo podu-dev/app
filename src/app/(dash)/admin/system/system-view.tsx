@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Callout } from '@/components/ui/callout';
-import { KvList } from '@/components/ui/kv-list';
 import { TableBox } from '@/components/ui/table-box';
 import { agoText } from '@/app/(dash)/pods/pod-summary';
 import type { Health } from '@/lib/admin/health';
@@ -202,9 +201,14 @@ export function SystemView({ health, ai, now }: { health: Health; ai?: AiCheckSt
         </Section>
       )}
       <Panel id="health" title="System health">
-        <div className={s.panelBody}>
-          <KvList items={[...healthItems(health, now), ...aiItem(ai)]} />
-        </div>
+        <dl className={s.healthRows}>
+          {[...healthItems(health, now), ...aiItem(ai)].map((i) => (
+            <div key={i.key} className={s.healthRow}>
+              <dt>{i.label}</dt>
+              <dd>{i.value}</dd>
+            </div>
+          ))}
+        </dl>
       </Panel>
       <Section id="jobs" title="Scheduled jobs">
         {health.cron ? <JobsTable jobs={health.cron} now={now} /> : <Callout tone="warn" title="Job runs are not readable right now." />}

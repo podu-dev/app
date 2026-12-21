@@ -101,7 +101,7 @@ describe('Check now on the pod page: the reason and the host step', () => {
     renderPod(pod());
     click('Check now');
     expect(await screen.findByText('Checked just now.')).toBeInTheDocument();
-    const live = within(section('overview')).getByRole('status');
+    const live = within(section('overview')).getAllByRole('status').at(-1)!;
     expect(live).toHaveAttribute('aria-live', 'polite');
     expect(live).toHaveTextContent(HTTPS_PROBLEM_TEXT['name-mismatch']);
     expect(live).toHaveTextContent('Open your project, go to Settings › Domains and add this address.');
@@ -140,7 +140,7 @@ describe('Check now runs once by itself after Point it saves', () => {
     await repoint('alice.netlify.app');
     expect(await screen.findByText('Checked just now.')).toBeInTheDocument();
     expect(checkCalls()).toEqual([[CHECK_URL, { method: 'POST' }]]);
-    const live = within(section('overview')).getByRole('status');
+    const live = within(section('overview')).getAllByRole('status').at(-1)!;
     expect(live).toHaveTextContent(HTTPS_PROBLEM_TEXT['name-mismatch']);
     expect(live).toHaveTextContent('In Domain management, add this address as a custom domain');
     expect(live).toHaveTextContent(HTTPS_SETTLING);
